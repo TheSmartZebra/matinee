@@ -1,0 +1,2 @@
+FROM docker.io/library/debian:trixie-slim
+RUN dpkg --add-architecture i386 && apt-get update && apt-get install -y --no-install-recommends nsis gcc-mingw-w64-x86-64 librsvg2-bin imagemagick icoutils wine wine64 xvfb xauth ca-certificates 7zip && rm -rf /var/lib/apt/lists/*

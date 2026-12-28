@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matinee: help and licences</title>
+<meta name="description" content="How to use and remove Matinee, what it needs, what stays private, and the licences of everything inside it.">
+<link rel="icon" href="img/icon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="./"><img src="icon.svg" width="34" height="34" alt="">Matinee</a>
+  <nav aria-label="Main">
+    <a href="./#how">How it works</a>
+    <a href="./#install">Install</a>
+    <a href="help.html">Help</a>
+    <a href="https://github.com/TheSmartZebra/matinee">Source</a>
+  </nav>
+</header>
+<main class="doc" id="main">
+<h1>Help and licences</h1>
+<p>To install Matinee, see <a href="index.html#install">the steps for your system</a>.</p>
+
+<h2 id="use">Make a family version</h2>
+<ol>
+<li>Open Matinee and pick a film from your computer. Common files such as .mkv, .mp4, .mov and .avi work. Films with copy protection don’t.</li>
+<li>Click <b>Go through the film</b>. A long film can take an hour or more on a laptop. You can use the computer meanwhile.</li>
+<li>Under <b>Who is watching?</b>, pick an age: 3, 6, 9 or 13, or <b>Just the worst</b>. You can also set each kind of scene and each level of language yourself.</li>
+<li>Look through the lists. <b>Going</b> is what will be taken out, <b>Staying</b> is what was found but kept, and <b>Joins</b> shows how well each cut is hidden. Change anything you like, and use <b>Preview join</b> on the ones marked “Worth checking”.</li>
+<li>Click <b>Make the film</b>. Matinee saves a new file and leaves your original as it is.</li>
+</ol>
+<p>If you don’t want to make a copy, <b>Watch edited</b> skips and silences those parts while the film plays. <b>Save Kodi skip list</b> does the same in Kodi, a free media player.</p>
+<p>No scan is perfect, so look through the lists before you show a film to a child. The flashing lights setting is a help, not a medical test.</p>
+
+<h2 id="privacy">Second look and privacy</h2>
+<p>Matinee has no account, and it goes through your films on your own computer. It finds words well by itself, but makes more mistakes with pictures. A second look by a more careful AI helper helps with those. You choose who does it:</p>
+<ul>
+<li><b>Nobody.</b> Nothing is sent.</li>
+<li><b>Your computer.</b> A free AI model, downloaded once from inside the app (3.4 GB). Nothing about your film is sent. It’s slower without a graphics card.</li>
+<li><b>An online service.</b> Your Claude Code sign-in, or a key for Anthropic, OpenAI, Google Gemini or a similar service, if you already have one. Small still pictures and lines of dialogue are sent to that service, never the film itself. The service may charge you.</li>
+</ul>
+<p>This website sets no cookies and has no trackers. It is hosted by GitHub, which <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">has its own privacy statement</a>.</p>
+
+<h2 id="needs">What it needs</h2>
+<ul>
+<li><b>Windows:</b> Windows 10 or 11, 64-bit. Not tried on computers with an ARM chip, such as laptops with Snapdragon inside.</li>
+<li><b>Mac:</b> macOS 13 or newer, with an Apple or Intel chip. Not yet tried on a real Mac with an Apple chip.</li>
+<li><b>Linux:</b> 64-bit Intel or AMD.</li>
+<li><b>Space:</b> about 5 GB free for the download and the program, and more for the films you make.</li>
+</ul>
+<p>It doesn’t run on phones, tablets or Chromebooks, but the films it makes are ordinary video files that you can copy to other devices.</p>
+
+<h2 id="remove">Remove it</h2>
+<ul>
+<li><b>Windows:</b> open Settings, then Apps, then Installed apps (Apps &amp; features on Windows 10). Find Matinee and choose Uninstall. It asks whether to delete its working files too.</li>
+<li><b>Mac:</b> drag Matinee from Applications to the Trash. Its working files are in <code>~/Library/Application Support/Matinee</code>.</li>
+<li><b>Linux:</b> run <code>sh Matinee-linux.run --uninstall</code>. Its working files are in <code>~/.local/share/matinee</code>.</li>
+</ul>
+<p>Your films, and the ones you made, stay where they are. The working files are only Matinee’s notes, small previews, settings, saved keys and, if you downloaded it, the second-look model.</p>
+
+<h2 id="law">Is this allowed?</h2>
+<p>Matinee is for films you own, at home. In the US, the <a href="https://www.law.cornell.edu/uscode/text/17/110">Family Movie Act</a> covers skipping and muting while you watch, as long as no edited copy is saved. A saved copy falls outside it, and other countries differ. “Watch edited” and the Kodi skip list make no copy. This isn’t legal advice.</p>
+
+<h2 id="licence">Licence</h2>
+<p>Matinee is free and open source under the MIT licence. You may use, copy, change and share it, as long as the text below stays with it. The <a href="https://github.com/TheSmartZebra/matinee">source code</a> is on GitHub.</p>
+<details>
+<summary>Read the MIT licence</summary>
+<p>MIT License</p>
+<p>Copyright (c) 2026 the Matinee authors</p>
+<p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:</p>
+<p>The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>
+<p>THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p>
+</details>
+
+<h2 id="parts">Made by others</h2>
+<p>Matinee is built on these. Each keeps its own licence.</p>
+<div class="scroll" tabindex="0" role="region" aria-labelledby="parts">
+<table>
+<thead><tr><th scope="col">Part</th><th scope="col">Used for</th><th scope="col">Licence</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/facebookresearch/demucs">HT-Demucs FT</a>, <a href="https://huggingface.co/StemSplitio/htdemucs-ft-vocals-onnx">ONNX export</a></td><td>Lifting voices out of the sound</td><td>MIT</td></tr>
+<tr><td><a href="https://github.com/openai/whisper">Whisper large-v3-turbo</a>, <a href="https://huggingface.co/Zoont/faster-whisper-large-v3-turbo-int8-ct2">int8 copy</a>, <a href="https://github.com/SYSTRAN/faster-whisper">faster-whisper</a></td><td>Hearing every word</td><td>MIT</td></tr>
+<tr><td><a href="https://huggingface.co/google/siglip2-base-patch16-224">SigLIP 2</a>, <a href="https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX">ONNX export</a></td><td>The fast look at pictures</td><td>Apache 2.0</td></tr>
+<tr><td><a href="https://github.com/soCzech/TransNetV2">TransNet V2</a>, <a href="https://huggingface.co/elya5/transnetv2">ONNX export</a></td><td>Finding camera cuts</td><td>MIT</td></tr>
+<tr><td><a href="https://github.com/RicherMans/CED">CED</a>, <a href="https://huggingface.co/k2-fsa/sherpa-onnx-ced-small-audio-tagging-2024-04-19">ONNX export</a></td><td>Recognising sounds</td><td>Apache 2.0</td></tr>
+<tr><td><a href="https://huggingface.co/unsloth/Qwen3.5-4B-GGUF">Qwen3.5 4B</a> (optional download)</td><td>The on-device second look</td><td>Apache 2.0</td></tr>
+<tr><td><a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a></td><td>Running the second look on your computer</td><td>MIT</td></tr>
+<tr><td><a href="https://ffmpeg.org">FFmpeg</a>, <a href="https://github.com/BtbN/FFmpeg-Builds">Windows and Linux build</a>, <a href="https://ffmpeg.martin-riedl.de">Mac build</a> with x264 and x265</td><td>Reading and writing films. A separate program. Exact source: Windows and Linux <a href="https://github.com/FFmpeg/FFmpeg/tree/aa9f7a5289e6f597d472ac07999080a699975ce7">FFmpeg aa9f7a5289</a> with <a href="https://github.com/BtbN/FFmpeg-Builds/tree/autobuild-2026-12-27-12-42">these build scripts</a>; Mac <a href="https://ffmpeg.org/releases/ffmpeg-8.1.2.tar.xz">FFmpeg 8.1.2</a> with <a href="https://git.martin-riedl.de/ffmpeg/build-script">these</a></td><td>GPL 3</td></tr>
+<tr><td>Python, NumPy, SciPy, Pillow, PyAV, CTranslate2, ONNX Runtime, tokenizers</td><td>Running it all</td><td>Their own open licences, in <code>lib/*.dist-info</code></td></tr>
+<tr><td><a href="https://github.com/ronaldoussoren/pyobjc">PyObjC</a></td><td>The Mac window</td><td>MIT</td></tr>
+<tr><td><a href="https://github.com/microsoft/DirectML">DirectML</a></td><td>Using the graphics card on Windows</td><td>Microsoft’s own terms, free to redistribute</td></tr>
+<tr><td>Microsoft Visual C++ runtime</td><td>Needed by the above on Windows</td><td>Microsoft redistributable terms</td></tr>
+</tbody>
+</table>
+</div>
+<p>FFmpeg is a separate program that Matinee starts when it reads or writes a film. The builds inside Matinee are under the GNU General Public License, version 3, and their source is at the links in the table.</p>
+<p>Ideas came from studying <a href="https://github.com/mauza/cleanflix">cleanflix</a>, <a href="https://github.com/ALNassrME/FamilyFilm">FamilyFilm</a>, <a href="https://github.com/mmguero/cleanvid">cleanvid</a>, <a href="https://github.com/mmguero/monkeyplug">monkeyplug</a> and <a href="https://github.com/adeel-raza/profanity-filter">profanity-filter</a>. No code was copied from them.</p>
+
+<h2 id="pictures">Pictures and lettering on this site</h2>
+<p>Film pictures: <a href="https://mango.blender.org/">Tears of Steel</a> (2012), (CC) Blender Foundation | mango.blender.org, and <a href="https://durian.blender.org/">Sintel</a> (2010), © Blender Foundation | durian.blender.org. Both are under <a href="https://creativecommons.org/licenses/by/3.0/">Creative Commons Attribution 3.0</a>. They were shortened, cropped and joined for these pictures. The people who made or act in these films have nothing to do with Matinee.</p>
+<p>The headline is set in <a href="https://www.theleagueofmoveabletype.com/league-gothic">League Gothic</a>, under the <a href="fonts/OFL.txt">SIL Open Font License</a>.</p>
+</main>
+<footer class="foot"><div class="wrap">
+  <p>Matinee, MIT licence. Film pictures: <i>Tears of Steel</i> and <i>Sintel</i>, © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>, shortened, cropped and joined. <a href="help.html#pictures">All credits</a></p>
+</div></footer>
+</body>
+</html>

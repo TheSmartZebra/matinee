@@ -1,0 +1,8 @@
+pack/cache/
+pack/stage/
+dist/
+__pycache__/
+*.pyc
+pack/stage-linux/
+pack/stage-mac/
+site/TEAM.md

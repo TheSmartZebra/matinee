@@ -1,0 +1,13 @@
+Matinee makes a family version of a film you own.
+
+To install: drag Matinee onto Applications.
+
+The first time you open it, macOS says it could not verify Matinee. That is because
+Matinee is free and isn't registered with Apple, which costs money every year.
+  1. Click Done in that message.
+  2. Open System Settings > Privacy & Security and scroll down to Security.
+  3. Next to the line about Matinee, click Open Anyway twice, then type your Mac password.
+You only do this once.
+
+Needs macOS 13 or newer, on an Apple or Intel chip.
+Your films stay on this Mac, unless you pick an online helper in Matinee yourself.

@@ -1,0 +1,61 @@
+#!/bin/sh
+# Matinee @VERSION@ for Linux. Everything is inside this file; nothing is downloaded and no root is needed.
+#   sh Matinee-linux.run              install or update
+#   sh Matinee-linux.run --uninstall  remove the program (films and choices stay)
+set -eu
+to="${MATINEE_APP:-$HOME/.local/opt/matinee}"
+bin="$HOME/.local/bin/matinee"
+data="${XDG_DATA_HOME:-$HOME/.local/share}"
+entry="$data/applications/matinee.desktop"
+icon="$data/icons/hicolor/scalable/apps/matinee.svg"
+if [ "${1:-}" = "--uninstall" ]; then
+    [ -f "$to/matinee.sh" ] || { echo "Matinee isn't installed in $to."; exit 0; }
+    rm -rf "$to"
+    if [ "$(readlink "$bin" 2>/dev/null || true)" = "$to/matinee.sh" ]; then rm -f "$bin"; fi
+    rm -f "$entry" "$icon"
+    echo "Matinee is removed. Its working files are still in $HOME/.local/share/matinee; delete that folder too if you don't want them."
+    exit 0
+fi
+[ "$(uname -m)" = "x86_64" ] || { echo "This version needs a 64-bit Intel or AMD computer."; exit 1; }
+for t in tar gzip awk; do command -v "$t" >/dev/null || { echo "Matinee's installer needs '$t'. Install it and try again."; exit 1; }; done
+if [ -e "$to" ] && [ ! -f "$to/matinee.sh" ]; then echo "$to exists and isn't Matinee. Move it away first."; exit 1; fi
+mkdir -p "$(dirname "$to")" "$(dirname "$bin")" "$(dirname "$entry")" "$(dirname "$icon")" 2>/dev/null || { echo "Can't write in your home folder ($HOME)."; exit 1; }
+free=$(df -Pk "$(dirname "$to")" | awk 'NR==2 {print $4}')
+[ "$free" -gt 3500000 ] || { echo "Matinee needs about 3.5 GB of free space."; exit 1; }
+echo "Installing Matinee into $to ..."
+new="$to.new"
+rm -rf "$new"
+mkdir "$new"
+start=$(awk '/^__FILES__$/ {print NR + 1; exit}' "$0")
+tail -n +"$start" "$0" | tar -xzf - -C "$new" || { rm -rf "$new"; echo "This file is damaged. Download it again."; exit 1; }
+# Try the new copy before the old one goes
+if ! PYTHONPATH="$new/lib" "$new/python/bin/python3.12" -c "import numpy, scipy.signal, av, ctranslate2, onnxruntime" >/dev/null 2>&1 || ! "$new/ffmpeg/ffmpeg" -version >/dev/null 2>&1; then
+    rm -rf "$new"
+    echo "Matinee can't run on this computer. It needs glibc 2.28 or newer (most Linux systems since 2018) and a home folder that programs may run from."
+    exit 1
+fi
+rm -rf "$to"
+mv "$new" "$to"
+if [ -e "$bin" ] && [ "$(readlink "$bin" || true)" != "$to/matinee.sh" ]; then
+    echo "Left your own $bin alone."
+else
+    ln -sf "$to/matinee.sh" "$bin"
+fi
+cp "$to/matinee/web/icon.svg" "$icon"
+exec=$(printf %s "$to/matinee.sh" | sed 's/[\\"`$]/\\\\&/g; s/%/%%/g')
+cat > "$entry" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Matinee
+Comment=Make a family version of a film you own
+Exec="$exec"
+Icon=matinee
+Categories=AudioVideo;Video;AudioVideoEditing;
+Keywords=film;movie;family;filter;clean;
+EOF
+case ":$PATH:" in
+    *":$(dirname "$bin"):"*) echo "Done. Open Matinee from your app menu, or type: matinee" ;;
+    *) echo "Done. Open Matinee from your app menu, or run: $to/matinee.sh" ;;
+esac
+exit 0
+__FILES__

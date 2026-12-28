@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Matinee</string>
+<key>CFBundleDisplayName</key><string>Matinee</string>
+<key>CFBundleIdentifier</key><string>app.matinee.Matinee</string>
+<key>CFBundleExecutable</key><string>Matinee</string>
+<key>CFBundleIconFile</key><string>Matinee</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>@VERSION@</string>
+<key>CFBundleVersion</key><string>@VERSION@</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>LSApplicationCategoryType</key><string>public.app-category.video</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSRequiresAquaSystemAppearance</key><false/>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+<key>NSDownloadsFolderUsageDescription</key><string>To open the films you keep in Downloads and save the family version there.</string>
+<key>NSDesktopFolderUsageDescription</key><string>To open the films you keep on the Desktop and save the family version there.</string>
+<key>NSDocumentsFolderUsageDescription</key><string>To open the films you keep in Documents and save the family version there.</string>
+<key>NSRemovableVolumesUsageDescription</key><string>To open films on this drive and save the family version there.</string>
+<key>NSNetworkVolumesUsageDescription</key><string>To open films on this drive and save the family version there.</string>
+</dict></plist>

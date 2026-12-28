@@ -1,0 +1,38 @@
+# Matinee
+
+Makes a family version of a film you own. Matinee watches and listens to the whole film, shows you everything it found, and saves a new copy without the parts you don't want. The original is never changed.
+
+- **Scenes**: about 40 kinds, from fighting, blood and monsters to kissing, drinking and flashing lights. Pick an age, or set each kind yourself.
+- **Language**: 11 levels, from the F-word down to "oh my goodness". A word is lifted out of the voices while music and background carry on.
+- **Joins**: cuts land on the film's own camera cuts where possible, and the sound is carried across them. Each join gets a grade and a preview.
+- **Private**: it all runs on your computer. A more careful second look can use a free model on your computer, your Claude Code sign-in, or an Anthropic, OpenAI, Gemini or compatible key. Only that choice sends anything out: small still pictures and lines of dialogue.
+
+## Install
+
+| | File | First start |
+|---|---|---|
+| Windows 10/11 | `MatineeSetup.exe` | Windows may say "Windows protected your PC": More info > Run anyway. If Smart App Control blocks it, there is no such button |
+| macOS 13+, Apple or Intel chip | `Matinee.dmg` | System Settings > Privacy & Security > Open Anyway |
+| Linux, 64-bit | `sh Matinee-linux.run` | none; no root needed. `--uninstall` removes it |
+
+Both warnings appear because the files aren't signed with a paid certificate. Everything needed is inside the file, and it takes about 5 GB of space in all. The window opens as an app on a Mac, and through an installed browser (Edge, Chrome, Brave or another) on Windows and Linux. The on-device second look is a separate 3.4 GB download, offered in the app.
+
+## Good to know
+
+- No scan is perfect. Look through the lists before showing a film to a child.
+- A cut can't always be hidden: continuous music or a single long shot may give it away. Matinee marks those joins "Worth checking".
+- For films you own, at home. In the US, the Family Movie Act covers skipping and muting while you watch, as long as no edited copy is saved. A saved copy falls outside it, and other countries differ. "Watch edited" and the Kodi skip list make no copy.
+- Films with copy protection can't be opened, and Matinee doesn't remove protection.
+
+## From the command line
+
+    matinee cli FILM --age kid --review local --out "Film (family).mkv"
+    matinee cli FILM --age toddler --list
+
+## Build
+
+    python pack/build.py windows
+    python pack/build.py linux
+    python pack/build.py mac      # then pack/stage-mac/make-dmg.sh on a Mac
+
+Tests: `python -m unittest tests.test_edit`. MIT licence; parts by others are listed in `THIRD-PARTY.md`.

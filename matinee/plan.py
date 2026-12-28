@@ -1,0 +1,275 @@
+"""Turns findings plus the user's limits into cuts that are hard to notice.
+
+Picture: a cut lands on the film's own camera cuts, where the eye already expects a change.
+Sound: the join may sit a little before or after the picture cut, in a gap between words, with a fade as long as the
+moment allows. That is how film editors hide a join.
+"""
+import hashlib
+
+import numpy as np
+
+from . import catalog, media
+
+REACH = 6.0      # how far (s) a cut may stretch to reach a camera cut
+OWN_REACH = 1.0  # the same for a cut the user timed by hand
+SCRAP = 1.6      # a leftover shorter than this between two cuts goes too
+
+
+def _id(*x):
+    return hashlib.sha1("|".join(map(str, x)).encode()).hexdigest()[:10]
+
+
+def findings(folder, info, data, quick):
+    """Everything found, whatever the limits: scenes from the review (or the fast models), words, flashes, bangs."""
+    f, every = float(media.fps(info)), data["every"]
+    review, out = folder.read("review.json", {}), []
+    shots = data["shots"]
+    starts = np.array([s[0] for s in shots])
+
+    def frames_of(stills, lo, hi):
+        """Whole shots that hold the marked stills; inside a very long shot, just the part around them."""
+        spans = []
+        for s in sorted(set(stills)):
+            fr = min(max(s * every, lo), hi - 1)
+            a, b = shots[int(np.searchsorted(starts, fr, "right")) - 1]
+            if (b - a) / f > 14:
+                a, b = max(a, int(fr - 1.2 * f)), min(b, int(fr + 1.2 * f))
+            if spans and a <= spans[-1][1] + f:
+                spans[-1][1] = max(b, spans[-1][1])
+            else:
+                spans.append([a, b])
+        return spans
+
+    for i, q in enumerate(quick):
+        lo, hi = q["frames"]
+        r = review.get(str(i))
+        if r:
+            for x in r["found"]:
+                for a, b in frames_of(x["stills"], lo, hi):
+                    out.append({"kind": "scene", "what": x["what"], "strength": x["strength"], "a": a, "b": b, "note": x["why"] or r["about"], "by": "review", "sure": 0.9})
+        for c, s in q["scores"].items():
+            own = c.startswith("custom:")
+            if (r and (not own or any(x["what"] == c for x in r["found"]))) or s < 0.65 or not q["where"].get(c):
+                continue
+            for a, b in frames_of(q["where"][c], lo, hi):
+                out.append({"kind": "scene", "what": c, "strength": 3 if s > 0.85 else 2, "a": a, "b": b, "note": "", "by": "quick look", "sure": round(s, 2)})
+    for a, b in data["flashes"]:
+        out.append({"kind": "scene", "what": "flashing", "strength": 3, "a": a, "b": b, "note": "Rapid light and dark", "by": "measured", "sure": 0.9})
+    for a, b, rise in data["bangs"]:
+        out.append({"kind": "sound", "what": "loud", "strength": 3 if rise > 32 else 2 if rise > 26 else 1, "a": int(a * f), "b": int(b * f), "note": f"{rise:.0f} dB louder than just before", "by": "measured", "sure": 0.9})
+    # The same thing in neighbouring stretches is one scene
+    out.sort(key=lambda x: (x["what"], x["a"]))
+    merged = []
+    for x in out:
+        m = merged[-1] if merged else None
+        if m and m["what"] == x["what"] and m["strength"] == x["strength"] and x["a"] <= m["b"] + f:
+            m["b"], m["sure"] = max(m["b"], x["b"]), max(m["sure"], x["sure"])
+        else:
+            merged.append(dict(x))
+    own = [w for w in data["found_words"] if w["what"] == "custom"]
+    for w in data["found_words"]:
+        if w["what"] != "custom" and any(o["start"] < w["end"] and o["end"] > w["start"] for o in own):
+            continue   # already there as the user's own word
+        merged.append({**w, "a": int(w["start"] * f), "b": int(np.ceil(w["end"] * f)), "note": w["line"], "by": w.get("by", "heard")})
+    for x in merged:
+        x["id"] = _id(x["kind"], x["what"], x["a"], x["b"], x.get("text", ""))
+        x["a"], x["b"] = max(0, int(x["a"])), min(data["frames"], int(x["b"]))
+        x["name"] = x["what"][7:] if x["what"].startswith("custom:") else "Your words" if x["what"] == "custom" else (catalog.WORDS[x["what"]][0] if x["kind"] == "word" else catalog.SCENES[x["what"]][1])
+    return sorted([x for x in merged if x["b"] > x["a"]], key=lambda x: x["a"])
+
+
+def wanted(x, settings):
+    """Should this finding go, by the user's limits and their own choices?"""
+    pick = settings.get("picks", {}).get(x["id"])
+    if pick is not None:
+        return pick == "remove"
+    if x["kind"] == "word":
+        return x["what"] == "custom" or bool(settings["words"].get(x["what"]))
+    if x["what"].startswith("custom:"):
+        return x["what"][7:] in settings.get("own_scenes", [])
+    limit = settings["scenes"].get(x["what"], 0)
+    return limit > 0 and x["strength"] > 4 - limit
+
+
+# --- choosing where to cut ---
+
+class Seams:
+    def __init__(self, folder, info, data):
+        self.f, self.n = float(media.fps(info)), data["frames"]
+        self.keep = np.load(folder / "keep.npy", mmap_mode="r")
+        self.bounds = np.array([s[0] for s in data["shots"]] + [self.n])
+        self.words = np.array([[w[0], w[1]] for w in data["words"]] + [[w["start"], w["end"]] for w in data["found_words"] if w.get("by") == "subtitles"]).reshape(-1, 2)
+        z = np.load(folder / "scores.npz")
+        self.env = z["env"].astype(np.float32)
+
+    def loud(self, t, w=0.15):
+        i = int(t * 100)
+        e = self.env[max(0, i - int(w * 100)):i + int(w * 100) + 1]
+        return float(e.mean()) if len(e) else -90.0
+
+    def peak(self, a, b):
+        e = self.env[max(0, int(a * 100)):int(b * 100) + 1]
+        return float(e.max()) if len(e) else -90.0
+
+    def talking(self, a, b):
+        """Seconds of talking in [a, b]."""
+        if not len(self.words) or b <= a:
+            return 0.0
+        return float(np.clip(np.minimum(self.words[:, 1], b) - np.maximum(self.words[:, 0], a), 0, None).sum())
+
+    def alike(self, i, j):
+        """0 = different pictures, 1 = same view."""
+        if not (0 <= i < self.n and 0 <= j < self.n):
+            return 0.0
+        a, b = self.keep[i].astype(np.float32), self.keep[j].astype(np.float32)
+        x, y = a - a.mean(), b - b.mean()
+        c = float((x * y).sum() / (np.sqrt((x * x).sum() * (y * y).sum()) + 1e-3))
+        return max(0.0, c) * max(0.0, 1 - abs(float(a.mean() - b.mean())) / 60)
+
+    def still(self, i, j):
+        """Nearly the same frame: a join here can't be seen at all."""
+        return 0 <= i < self.n and 0 <= j < self.n and np.abs(self.keep[i].astype(np.int16) - self.keep[j].astype(np.int16)).mean() < 1.6
+
+    def join(self, a, b):
+        """How well frame a-1 can be followed by frame b. Returns (cost, on camera cuts?, jump 0-1)."""
+        if a <= 0 or b >= self.n:
+            return 0.0, True, 0.0
+        clean = (a in self.bounds) + (b in self.bounds)
+        jump = 0.0 if self.still(a - 1, b) else max(0.0, (self.alike(a - 1, b) - 0.75) / 0.25)
+        return (2 - clean) * 2.0 + jump * 3.0, clean == 2, jump
+
+    def sound(self, a, b):
+        """The best moment and fade for the sound join: (offset from the picture cut, fade length, cost)."""
+        ta, tb = a / self.f, b / self.f
+        if a <= 0 or b >= self.n:
+            return 0.0, 0.03, 0.0
+        best = (0.0, 0.03, 99.0)
+        calm = max(self.peak(ta - 0.5, ta - 0.05), self.peak(tb + 0.05, tb + 0.5)) + 3
+        for d in np.arange(-0.7, 0.701, 0.05):
+            # Sound taken from the removed part must hold no talking; talking that stays must not be lost
+            lost = (self.talking(ta, ta + d) + self.talking(tb, tb + d)) if d > 0 else (self.talking(ta + d, ta) + self.talking(tb + d, tb)) if d < 0 else 0
+            base = lost * 40 + abs(d) * 0.8
+            la, lb = self.loud(ta + d), self.loud(tb + d)
+            if d > 0:
+                base += max(0, self.loud(ta + d / 2, d / 2) - self.loud(ta - 0.3, 0.3) - 5) * 0.4
+            elif d < 0:
+                base += max(0, self.loud(tb + d / 2, -d / 2) - self.loud(tb + 0.3, 0.3) - 5) * 0.4
+            for fade in (0.03, 0.08, 0.2, 0.45, 0.9, 1.4):
+                h = fade / 2
+                cut = self.talking(ta + d - h, ta + d + h) + self.talking(tb + d - h, tb + d + h)
+                step = abs(la - lb) / (1 + 5 * fade)
+                # A scream from the removed part must not leak into a long fade
+                leak = max(0, (self.peak(ta, ta + d + h) if d + h > 0 else -90) - calm) + max(0, (self.peak(tb + d - h, tb) if d - h < 0 else -90) - calm)
+                cost = base + cut * 30 + step * 0.12 + (0.9 - min(fade, 0.9)) * 0.5 + leak * (0.02 + 0.2 * min(1, h + abs(d)))
+                if cost < best[2]:
+                    best = (round(float(d), 3), fade, cost)
+        return best
+
+
+def edges(seams, a, b, reach=REACH):
+    """The least noticeable way to remove at least frames [a, b)."""
+    f, reach = seams.f, int(reach * seams.f)
+    near = seams.bounds if reach == REACH else seams.bounds[(seams.bounds > 0) & (seams.bounds < seams.n)]   # a short cut by hand never swallows the start
+    ins = sorted({a, max(0, a - int(0.25 * f)), *near[(near <= a) & (near >= a - reach)].tolist()})
+    outs = sorted({b, min(seams.n, b + int(0.25 * f)), *near[(near >= b) & (near <= b + reach)].tolist()})
+    best = None
+    for i in ins:
+        for o in outs:
+            cost, clean, jump = seams.join(i, o)
+            t0, t1 = i / f, o / f
+            # Leave whole sentences: starting or stopping mid-word is the easiest edit to notice
+            tail = seams.talking(t0 - 0.02, t0 + 0.02) + seams.talking(t1 - 0.02, t1 + 0.02)
+            cost += tail * 60 + ((a - i) + (o - b)) / f * 0.35 + abs(seams.loud(t0 - 0.2) - seams.loud(t1 + 0.2)) * 0.04
+            if best is None or cost < best[0]:
+                best = (cost, i, o, clean, jump)
+    return best[1:]
+
+
+def make(folder, info, data, found, settings):
+    """The edit: cuts (picture and sound), silenced words, softened bangs, and how good each join is."""
+    f, n = float(media.fps(info)), data["frames"]
+    seams = Seams(folder, info, data)
+    gone = [x for x in found if wanted(x, settings)]
+    way = settings.get("word_way", "lift")
+    spans = []
+    for x in gone:
+        if x["kind"] == "scene":
+            spans.append([x["a"], x["b"], [x["id"]]])
+        elif x["kind"] == "word" and way == "cut":
+            spans.append([max(0, x["a"] - 1), x["b"] + 1, [x["id"]]])
+    for m in settings.get("mine", []):
+        if m["way"] == "cut" and m["a"] * f < n:
+            spans.append([int(m["a"] * f), int(np.ceil(m["b"] * f)), [m["id"]]])
+    spans.sort()
+
+    def merge(s, gap):
+        out = []
+        for a, b, ids in sorted(s):
+            if out and a - out[-1][1] <= gap:
+                out[-1] = [out[-1][0], max(out[-1][1], b), out[-1][2] + ids]
+            else:
+                out.append([a, b, list(ids)])
+        return out
+
+    mine = {m["id"] for m in settings.get("mine", [])}
+    by_hand = lambda ids: set(ids) <= mine
+    spans = merge(spans, SCRAP * f)
+    for _ in range(3):   # widening one cut can run into the next, so go round until it settles
+        wide = [[*edges(seams, max(0, a), min(n, b), OWN_REACH if by_hand(ids) else REACH)[:2], ids] for a, b, ids in spans]
+        again = merge(wide, SCRAP * f)
+        if len(again) == len(spans):
+            spans = again
+            break
+        spans = again
+    cuts = []
+    for a, b, ids in spans:
+        if not by_hand(ids):
+            a = 0 if a < SCRAP * f else a
+            b = n if n - b < SCRAP * f else b
+        cost, clean, jump = seams.join(a, b)
+        d, fade, sc = seams.sound(a, b)
+        # A cut inside one continuous view would jump; a very short blend hides it
+        blend = 0 if clean and jump < 0.6 or a == 0 or b == n or seams.still(a - 1, b) else max(4, round(f * (0.25 if jump > 0.3 else 0.17)))
+        blend = 0 if blend and (seams.talking(a / f - blend / f, a / f) + seams.talking(b / f, (b + blend) / f)) > 0.08 else blend
+        ends = a == 0 or b == n
+        grade = 100 if ends else int(max(5, min(100, 100 - (0 if clean else 18) - jump * (22 if blend else 45) - min(35, sc * 4))))
+        cuts.append({"id": _id("cut", a, b), "a": int(a), "b": int(b), "ids": sorted(set(ids)), "shift": d, "fade": fade, "blend": int(blend), "clean": bool(clean), "grade": grade})
+    inside = lambda t0, t1: any(c["a"] / f <= t0 and t1 <= c["b"] / f + 0.05 for c in cuts)
+    lifts = [{"a": x["start"], "b": x["end"], "ids": [x["id"]], "text": x["text"], "what": [x["what"]], "sure": x["sure"]} for x in gone if x["kind"] == "word" and way != "cut" and not inside(x["start"], x["end"])]
+    lifts += [{"a": m["a"], "b": m["b"], "ids": [m["id"]], "text": "", "what": [], "sure": 1} for m in settings.get("mine", []) if m["way"] == "mute" and m["a"] * f < n]
+    lifts.sort(key=lambda x: x["a"])
+    joined = []
+    for x in lifts:   # "damn, damn it": one lift, not two with a chirp between them
+        if joined and x["a"] - joined[-1]["b"] < 0.12 and x["b"] - joined[-1]["a"] < 5:
+            joined[-1].update(b=max(joined[-1]["b"], x["b"]), text=joined[-1]["text"] + " " + x["text"], ids=joined[-1]["ids"] + x["ids"], what=joined[-1]["what"] + x["what"], sure=min(joined[-1]["sure"], x["sure"]))
+        else:
+            joined.append(dict(x))
+    softs = [{"a": x["a"] / f, "b": x["b"] / f, "ids": [x["id"]]} for x in gone if x["kind"] == "sound" and not inside(x["a"] / f, x["b"] / f)]
+    removed = sum(c["b"] - c["a"] for c in cuts)
+    return {"cuts": cuts, "lifts": joined, "softs": softs, "keep": round((n - removed) / f, 2), "total": round(n / f, 2), "gone": [x["id"] for x in gone]}
+
+
+def kept(plan, n):
+    """The parts that stay: [(first frame, after-last frame)]."""
+    out, at = [], 0
+    for c in plan["cuts"]:
+        if c["a"] > at:
+            out.append((at, c["a"]))
+        at = c["b"]
+    if at < n:
+        out.append((at, n))
+    return out
+
+
+def mapper(plan, f):
+    """Old time to new time, for subtitles and chapters. None = that moment is gone."""
+    def at(t):
+        gone = 0.0
+        for c in plan["cuts"]:
+            a, b = c["a"] / f, c["b"] / f
+            if t >= b:
+                gone += b - a + (c["blend"] / f if a > 0 else 0)
+            elif t > a:
+                return None
+        return t - gone
+    return at

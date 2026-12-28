@@ -1,0 +1,480 @@
+"""Makes the finished film. Picture frames flow through one single encode, so the file has no joins of its own."""
+import json
+import os
+import queue
+import re
+import secrets
+import shutil
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+
+from . import media, models, plan as planner, scan, voice
+from .media import RATE
+
+
+class Stopped(Exception):
+    pass
+
+
+# --- sound ---
+
+def decode_audio(info, dest, index=None, start=None, length=None):
+    """The film's sound as raw 48 kHz samples on disk, so hours of surround sound never have to fit in memory."""
+    a = next(s for s in info["audio"] if s["index"] == (info["aindex"] if index is None else index))
+    ch = 1 if a["channels"] == 1 else 2 if a["channels"] < 5 else 6 if a["channels"] < 8 else 8
+    layout = {1: "mono", 2: "stereo", 6: "5.1", 8: "7.1"}[ch]
+    seek = ["-ss", f"{start:.3f}", "-t", f"{length:.3f}"] if start is not None else []
+    media.run([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", *seek, "-i", info["path"], "-map", f"0:{a['index']}",
+               "-af", f"aresample={RATE}:async=1:first_pts=0,aformat=channel_layouts={layout}", "-f", "f32le", dest])
+    size = os.path.getsize(dest) // (4 * ch)
+    return np.memmap(dest, np.float32, "r+", shape=(size, ch)), layout
+
+
+def mono16(x):
+    """For listening back: 16 kHz mono, leaning on the centre channel."""
+    from scipy.signal import resample_poly
+    m = x[:, 0] if x.shape[1] == 1 else x.mean(1) if x.shape[1] == 2 else 0.7 * x[:, 2] + 0.25 * x[:, 0] + 0.25 * x[:, 1]
+    return resample_poly(m, 1, 3).astype(np.float32)
+
+
+def clean_words(audio, plan, words, settings, tick=lambda f: None, stop=lambda: False, offset=0.0, check=True):
+    """Lifts each word out, listens back, and tries harder if the word can still be heard. Returns a report per word."""
+    report, own = [], settings.get("own_words", [])
+    shifted = [[w[0] - offset, w[1] - offset, *w[2:]] for w in words if offset - 5 < w[1] and w[0] < offset + len(audio) / RATE + 5]
+    for k, x in enumerate(plan["lifts"]):
+        a, b = x["a"] - offset, x["b"] - offset
+        if stop():
+            raise Stopped()
+        if b <= 0 or a >= len(audio) / RATE:
+            continue
+        i, j = int(max(0, a - 2.5) * RATE), int(min(len(audio) / RATE, b + 2.5) * RATE)
+        before, state = np.array(audio[i:j]), "removed"
+        used = voice.lift(audio, [(a, b)], shifted)[0]
+        if check:
+            def still_there():
+                # Listening to the stretch alone, with nothing hinted, is the fairest test
+                p, q = int(max(0, used[0] - 0.9) * RATE), int(min(len(audio) / RATE, used[1] + 0.9) * RATE)
+                got, _ = models.words(mono16(np.array(audio[p:q])), "en", quick=True, offset=p / RATE)
+                tiers = {h["what"] for h in scan.match([[0, 0, w, 1] for w in x["text"].split()], own)} if x["text"] else None
+                return any((tiers is None or h["what"] in tiers) and got[h["first"]][0] < used[1] + 0.1 and got[h["last"]][1] > used[0] - 0.1 for h in scan.match(got, own))
+            if still_there():
+                audio[i:j] = before
+                wide = (max(0, a - 0.05), b + 0.08)
+                used = voice.lift(audio, [wide], shifted, strength=2)[0]
+                state = "check this one" if still_there() else "removed on the second try"
+        report.append({"text": x["text"], "at": round(x["a"], 2), "state": state, "ids": x["ids"]})
+        tick((k + 1) / len(plan["lifts"]))
+    return report
+
+
+def layout_of(plan, n):
+    """Kept parts with their place in the new film: [(first, after-last, new start)], in frames. A blend overlaps two parts."""
+    parts, out, at = planner.kept(plan, n), [], 0
+    blend = {c["b"]: c["blend"] for c in plan["cuts"]}
+    for k, (a, b) in enumerate(parts):
+        if k:
+            at -= min(blend.get(a, 0), b - a - 1, parts[k - 1][1] - parts[k - 1][0] - 1)
+        out.append((a, b, at))
+        at += b - a
+    return out, at
+
+
+def sound_out(audio, plan, n, f, block=RATE * 10):
+    """The edited sound in blocks. Each join fades between the two sides, at its own best moment and length."""
+    parts, total = layout_of(plan, n)
+    cut = {c["b"]: c for c in plan["cuts"]}
+    off = [int(round((a - s) / f * RATE)) for a, _, s in parts]      # source sample = new sample + off
+    joins, prev = [], 0
+    for k in range(1, len(parts)):
+        c, a, s = cut[parts[k][0]], parts[k][0], parts[k][2]
+        mid = (s + (parts[k - 1][2] + parts[k - 1][1] - parts[k - 1][0])) / 2 / f + c["shift"]
+        nxt = (parts[k][2] + parts[k][1] - parts[k][0]) / f
+        half = min(c["fade"] / 2, max(0.005, mid - prev / RATE - 0.01), max(0.005, nxt - mid - 0.01))
+        i, j = max(prev, int((mid - half) * RATE)), int((mid + half) * RATE)
+        joins.append((i, max(j, i + 2)))
+        prev = joins[-1][1]
+    end = int(round(total / f * RATE))
+
+    def src(o, i, j):
+        a, b = i + o, j + o
+        x = np.zeros((j - i, audio.shape[1]), np.float32)
+        p, q = max(0, a), min(len(audio), b)
+        if q > p:
+            x[p - a:q - a] = audio[p:q]
+        return x
+
+    at = 0
+    for k, o in enumerate(off):
+        stop = joins[k][0] if k < len(joins) else end
+        while at < stop:
+            e = min(stop, at + block)
+            yield src(o, at, e)
+            at = e
+        if k < len(joins):
+            i, j = joins[k]
+            A, B = src(o, i, j), src(off[k + 1], i, j)
+            t = np.linspace(0, 1, j - i, dtype=np.float32)[:, None]
+            # Two copies of the same sound add up differently from two strangers; this keeps the level even for both
+            r = float((A * B).sum() / (np.sqrt((A * A).sum() * (B * B).sum()) + 1e-9))
+            g, h = np.cos(t * np.pi / 2), np.sin(t * np.pi / 2)
+            yield (A * g + B * h) / np.sqrt(1 + 2 * max(0, r) * g * h)
+            at = j
+
+
+# --- picture ---
+
+def _fast_args(kind, q):
+    q = str(q)
+    return {"nvenc": ["-preset", "p6", "-rc", "vbr", "-cq", q, "-b:v", "0"], "qsv": ["-preset", "slow", "-global_quality", q],
+            "amf": ["-quality", "quality", "-rc", "cqp", "-qp_i", q, "-qp_p", q], "videotoolbox": ["-q:v", "65"]}[kind]
+
+
+SLOW = {"h264": "libx264", "hevc": "libx265"}
+
+
+def encoders():
+    """Which encoders work here, tried for real. The graphics card's are fast; x264 and x265 look best."""
+    names = subprocess.run([media.tool("ffmpeg"), "-hide_banner", "-encoders"], capture_output=True, text=True, **media.HIDE).stdout
+    out = dict(SLOW)
+    for codec in ("h264", "hevc"):
+        for kind in ("nvenc", "qsv", "amf", "videotoolbox"):
+            e = f"{codec}_{kind}"
+            if e in names and subprocess.run([media.tool("ffmpeg"), "-v", "error", "-f", "lavfi", "-i", "color=s=1280x720:d=0.2", "-vf", "format=" + ("yuv420p10le" if codec == "hevc" else "yuv420p"), "-c:v", e, *_fast_args(kind, 20), "-f", "null", "-"], capture_output=True, stdin=subprocess.DEVNULL, **media.HIDE).returncode == 0:
+                out[codec + "_fast"] = e
+                break
+    return out
+
+
+def _hdr10(info):
+    m = next((s for s in info["side"] if "Mastering" in s.get("side_data_type", "")), None)
+    c = next((s for s in info["side"] if "Content light" in s.get("side_data_type", "")), None)
+    q = lambda v, k: round(int(v.split("/")[0]) / int(v.split("/")[1]) * k)
+    p = []
+    if m and "red_x" in m and "max_luminance" in m:
+        p.append("master-display=G({},{})B({},{})R({},{})WP({},{})L({},{})".format(*(q(m[k], 50000) for k in ("green_x", "green_y", "blue_x", "blue_y", "red_x", "red_y", "white_point_x", "white_point_y")), q(m["max_luminance"], 10000), q(m["min_luminance"], 10000)))
+    if c:
+        p.append(f"max-cll={c['max_content']},{c['max_average']}")
+    name = [f"{a}={info['color'][b]}" for a, b in (("colorprim", "color_primaries"), ("transfer", "color_transfer"), ("colormatrix", "color_space")) if info["color"].get(b)]
+    return ":".join(["hdr-opt=1", "repeat-headers=1", *name, *p])
+
+
+def video_args(info, quality, height, have):
+    deep = "10" in info["pix"] or "12" in info["pix"] or info["hdr"]
+    codec = "hevc" if deep or height > 1100 else "h264"
+    crf = {"best": 16, "good": 19, "small": 23}[quality] if codec == "h264" else {"best": 17, "good": 20, "small": 24}[quality]
+    fast = have.get(codec + "_fast") if quality != "best" else None
+    if fast:
+        a = _fast_args(fast.split("_")[1], crf + 2)
+    else:
+        a = ["-preset", {"best": "slow", "good": "medium", "small": "medium"}[quality], "-crf", str(crf)]
+        a += ["-x265-params", "log-level=error" + (":" + _hdr10(info) if info["color"]["color_transfer"] == "smpte2084" else "")] if codec == "hevc" else []
+    return ["-c:v", fast or ("libx265" if codec == "hevc" else "libx264"), *a, *media.colour(info), *(["-tag:v", "hvc1"] if codec == "hevc" else [])], "yuv420p10le" if deep else "yuv420p"
+
+
+def frames(info, w, h, pix, first=0, last=None):
+    """Raw frames on the same grid the scan used."""
+    f = media.fps(info)
+    # Seek a little early, then count from the grid, so frame 1234 is always the same picture
+    seek, skip = [], first
+    if first > 200:
+        k = first - 100
+        seek, skip = ["-ss", f"{float(k / f):.6f}"], 100
+    vf = f"{media.grid(info)}" + (f",trim=start_frame={skip},setpts=PTS-STARTPTS" if skip else "") + f",scale={w}:{h}:flags=lanczos{':out_range=tv:out_color_matrix=bt709' if media.rgb(info) else ''},format={pix}"
+    p = media.popen([media.tool("ffmpeg"), "-nostdin", "-v", "error", *seek, "-i", info["path"], "-map", f"0:{info['vindex']}", "-vf", vf, *(["-frames:v", last - first] if last else []), "-f", "rawvideo", "-"], stdout=-1, stderr=subprocess.DEVNULL, bufsize=0)
+    size = w * h * 3 // 2 * (2 if "10" in pix else 1)
+    return p, size
+
+
+def picture_out(info, plan, n, w, h, pix, sink, tick, stop, first=0, last=None):
+    """Sends the kept frames to `sink`, blending the few joins that need it. Counts, never guesses."""
+    parts, total = layout_of(plan, n)
+    p, size = frames(info, w, h, pix, first, last)
+    kind, sent, held, src = np.dtype("<u2") if "10" in pix else np.uint8, 0, [], 0   # the plan counts from `first`
+    q = queue.Queue(12)
+
+    def feed():
+        try:
+            while True:
+                b = q.get()
+                if b is None:
+                    return
+                sink.write(b)
+        except (BrokenPipeError, OSError):
+            while q.get() is not None:
+                pass
+
+    t = threading.Thread(target=feed, daemon=True)
+    t.start()
+
+    def take():
+        nonlocal src
+        got = bytearray()
+        while len(got) < size:
+            b = p.stdout.read(size - len(got))
+            if not b:
+                return None
+            got += b
+        src += 1
+        return got
+
+    prev = None
+    try:
+        for k, (a, b, at) in enumerate(parts):
+            over = parts[k + 1][2] if k + 1 < len(parts) else None
+            while src < a:
+                if take() is None:
+                    break
+            tail = (at + b - a - over) if over is not None else 0   # frames shared with the next part
+            head, keep = held, []
+            for i in range(b - a):
+                fr = take() or prev      # a file that ends a frame early repeats its last picture
+                if fr is None:
+                    raise RuntimeError("The film's picture couldn't be read.")
+                prev = fr
+                if i < len(head):
+                    m = (i + 1) / (len(head) + 1)
+                    x = np.frombuffer(head[i], kind).astype(np.float32) * (1 - m) + np.frombuffer(fr, kind).astype(np.float32) * m
+                    fr = (x + 0.5).astype(kind).tobytes()
+                if i >= b - a - tail:
+                    keep.append(fr)
+                else:
+                    q.put(fr)
+                    sent += 1
+                    if sent % 24 == 0:
+                        tick(sent / total)
+                        if stop():
+                            raise Stopped()
+            held = keep
+        return sent
+    finally:
+        q.put(None)
+        t.join()
+        p.kill()
+        p.stdout.close()
+        p.wait()
+
+
+# --- subtitles and chapters ---
+
+def hush(text, kinds, own=()):
+    """Blanks every listed word of these kinds in a subtitle, however it is spelled there."""
+    plain = re.sub(r"<[^>]*>|\{[^}]*\}", lambda m: " " * len(m.group()), text)
+    parts = list(re.finditer(r"\S+", plain))
+    for h in reversed(scan.match([[0, 0, p.group(), 1] for p in parts], own)):
+        if h["what"] in kinds:
+            a = parts[h["first"]].start() + len(re.match(r"[^\w*]*", parts[h["first"]].group()).group())
+            last = parts[h["last"]]
+            b = last.start() + len(re.sub(r"[^\w*$#-]+$", "", last.group()))
+            text = text[:a] + text[max(a, b):]
+    return text
+
+
+def subtitles(cues, plan, f, lifts=(), own=(), total=None):
+    """Re-timed subtitles without the removed words."""
+    at, out = planner.mapper(plan, f), []
+    for a, b, text in cues:
+        x, y = at(a + 0.05), at(b - 0.05)
+        if x is None and y is None:
+            continue
+        x, y = at(a) if at(a) is not None else x, at(b) if at(b) is not None else y
+        if x is None or y is None:
+            c = next(c for c in plan["cuts"] if a < c["b"] / f and b > c["a"] / f)
+            x, y = (x, at(c["a"] / f)) if x is not None else (at(c["b"] / f), y)
+            if x is None or y is None or y - x < 0.6:
+                continue
+        near = [l for l in lifts if l["a"] < b + 0.6 and l["b"] > a - 0.6 and l["text"]]
+        text = hush(text, {w for l in near for w in l.get("what", [])}, own) if near else text
+        for l in near:
+            text = re.sub(r"\b" + r"\W+".join(map(re.escape, l["text"].split())) + r"\b", "", text, flags=re.I)
+        text = re.sub(r"[ \t]+([,.!?])", r"\1", re.sub(r"[ \t]{2,}", " ", text))
+        text = "\n".join(q for q in (re.sub(r"^[\s,.;:!?-]+(?=\s|$)|^\s+", "", r).strip() for r in text.split("\n")) if re.search(r"\w", re.sub(r"<[^>]*>", "", q)))
+        y = y if total is None else min(y, total)
+        if text and y > x:
+            out.append([x, y, text])
+    def s(t):
+        t = round(t * 1000)
+        return "%02d:%02d:%02d,%03d" % (t // 3600000, t // 60000 % 60, t // 1000 % 60, t % 1000)
+    return "".join(f"{i}\n{s(a)} --> {s(b)}\n{t}\n\n" for i, (a, b, t) in enumerate(out, 1))
+
+
+def chapters(info, plan, f, total):
+    at, marks = planner.mapper(plan, f), []
+    for c in info["chapters"]:
+        t = at(c["start"])
+        if t is None:
+            t = next((at(x["b"] / f) for x in plan["cuts"] if x["a"] / f <= c["start"] < x["b"] / f), None)
+        if t is not None and t < total - 5 and (not marks or t - marks[-1][0] > 5):
+            marks.append((t, c["title"]))
+    lines = [";FFMETADATA1"]
+    for (t, name), nxt in zip(marks, [m[0] for m in marks[1:]] + [total]):
+        lines += ["[CHAPTER]", "TIMEBASE=1/1000", f"START={int(t * 1000)}", f"END={int(nxt * 1000)}", "title=" + re.sub(r"([=;#\\\n])", r"\\\1", name)]
+    return "\n".join(lines) + "\n"
+
+
+# --- all together ---
+
+def free_name(path):
+    p, k = Path(path), 2
+    while p.exists():
+        p = Path(path).with_name(f"{Path(path).stem} {k}{Path(path).suffix}")
+        k += 1
+    return p
+
+
+def export(folder, info, data, plan, settings, dest, progress=lambda stage, f: None, stop=lambda: False, have=None):
+    f, n = float(media.fps(info)), data["frames"]
+    if info["dolby5"]:
+        raise RuntimeError("This film uses a Dolby Vision kind (profile 5) that would come out with wrong colours. Use an HDR10 or standard version.")
+    if not planner.kept(plan, n):
+        raise RuntimeError("With these settings nothing of the film would be left.")
+    dest = free_name(dest)
+    # The finished size is never known exactly; stop early rather than fill the disk
+    need = info["size"] * 1.3 + info["duration"] * RATE * 4 * 6
+    if shutil.disk_usage(folder.dir).free < need or shutil.disk_usage(dest.parent).free < info["size"] * 1.3:
+        raise RuntimeError(f"There isn't enough free space. This film needs about {need / 1e9:.0f} GB while it is being made.")
+    work = [folder / x for x in ("edit.raw", "edit.mka", "edit.srt", "edit.ffmeta")]
+    # A name nobody else has, made by us alone: what is written to and cleaned up can never be someone's film
+    part = dest.with_name(f".matinee-{secrets.token_hex(6)}{dest.suffix}")
+    report, enc, log = [], None, None
+    open(part, "xb").close()
+    try:
+        if info["aindex"] is not None:
+            progress("sound", 0)
+            audio, lay = decode_audio(info, work[0])
+            for s in plan["softs"]:
+                voice.soften(audio, s["a"], s["b"])
+            report = clean_words(audio, plan, data["words"], settings, lambda x: progress("sound", x * 0.9), stop)
+            ch = audio.shape[1]
+            codec = ["-c:a", "aac", "-b:a", "128k" if ch == 1 else "256k"] if ch <= 2 else ["-c:a", "eac3", "-b:a", "640k", *(["-ac", "6"] if ch > 6 else [])]
+            a = media.popen([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", RATE, "-ac", ch, "-channel_layout", lay, "-i", "-", *codec, work[1]], stdin=-1)
+            for b in sound_out(audio, plan, n, f):
+                a.stdin.write(np.clip(b, -1, 1).tobytes())
+                if stop():
+                    a.kill()
+                    raise Stopped()
+            a.stdin.close()
+            if a.wait():
+                raise RuntimeError("The sound couldn't be saved.")
+            del audio
+            models.rest()   # the picture needs the memory more
+        parts, total = layout_of(plan, n)
+        if not 0 < total <= n or any(not 0 <= c["a"] < c["b"] <= n for c in plan["cuts"]):
+            raise RuntimeError("One of the cuts lies outside the film. Remove it and try again.")
+        srt = subtitles(data["cues"], plan, f, plan["lifts"], settings.get("own_words", []), total / f)
+        work[2].write_text(srt, "utf8")
+        work[3].write_text(chapters(info, plan, f, total / f), "utf8")
+        w, h = info["width"] // 2 * 2, info["height"] // 2 * 2
+        r = media.fps(info)
+        mp4 = dest.suffix.lower() == ".mp4"
+        ins, maps, k = [], [], 1
+        if info["aindex"] is not None:
+            ins, maps, k = ["-i", work[1]], ["-map", "1:a"], 2
+            lang = next(s["language"] for s in info["audio"] if s["index"] == info["aindex"])
+            maps += ["-metadata:s:a:0", f"language={lang}"] if lang else []
+        if srt:
+            ins += ["-i", work[2]]
+            maps += ["-map", f"{k}:s", "-c:s", "mov_text" if mp4 else "srt", "-metadata:s:s:0", "language=eng"]
+            k += 1
+        ins += ["-i", work[3]]
+        sar = info["sar"].replace(":", "/") if info["sar"] not in ("0:1", "N/A") else "1/1"
+        have = have or encoders()
+        for have in (have, SLOW):
+            args, pix = video_args(info, settings.get("quality", "good"), h, have)
+            log = open(folder / "encode.log", "wb")
+            enc = media.popen([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", pix, "-s", f"{w}x{h}", "-r", f"{r.numerator}/{r.denominator}", *media.colour(info), "-i", "-", *ins,
+                               "-map", "0:v", *maps, "-map_metadata", k, "-map_chapters", k, "-vf", f"setsar={sar}", "-c:a", "copy", *args, *(["-movflags", "+faststart"] if mp4 else []), part], stdin=-1, stderr=log)
+            sent = picture_out(info, plan, n, w, h, pix, enc.stdin, lambda x: progress("picture", x), stop)
+            try:
+                enc.stdin.close()
+            except OSError:
+                pass   # it had already given up; the next lines say why
+            bad = enc.wait()
+            log.close()
+            if not bad:
+                break
+            if args[1] in SLOW.values():   # a graphics card's encoder that refuses this film gets a second try without it
+                raise RuntimeError("The film couldn't be saved. " + (folder / "encode.log").read_text("utf8", "replace")[-300:])
+        progress("check", 0.2)
+        report = {"words": report, **verify(part, sent, total, f, info["aindex"] is not None)}
+        dest = free_name(dest)   # something may have taken the name meanwhile
+        part.replace(dest)
+        progress("check", 1)
+        return {"file": str(dest), "seconds": round(total / f, 1), **report}
+    finally:
+        if enc and enc.poll() is None:
+            enc.kill()
+            enc.wait()
+        if log:
+            log.close()
+        for x in [*work, part]:
+            try:
+                Path(x).unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def verify(path, sent, total, f, sound):
+    """Opens the finished file and makes sure picture and sound are complete and the same length."""
+    d = json.loads(media.run([media.tool("ffprobe"), "-v", "error", "-count_packets", "-show_entries", "stream=codec_type,nb_read_packets,duration,start_time:stream_tags=DURATION:format=duration", "-of", "json", path]))
+    v = next(s for s in d["streams"] if s["codec_type"] == "video")
+    got = int(v["nb_read_packets"])
+    if sent != total or abs(got - total) > 1:
+        raise RuntimeError(f"The finished film has {got} pictures but should have {total}. It was not kept.")
+    if sound and not any(s["codec_type"] == "audio" for s in d["streams"]):
+        raise RuntimeError("The finished film has no sound. It was not kept.")
+    def long(s):
+        t = s.get("duration") or next(iter(s.get("tags", {}).values()), None)
+        return None if not t else float(t) if ":" not in t else sum(float(x) * k for x, k in zip(t.split(":"), (3600, 60, 1)))
+    heard = next((long(s) for s in d["streams"] if s["codec_type"] == "audio"), None)
+    if abs((heard or float(d["format"]["duration"])) - total / f) > 0.5:
+        raise RuntimeError("Picture and sound ended up with different lengths. The file was not kept.")
+    return {"frames": got}
+
+
+def preview(folder, info, data, plan, settings, at, dest, edited=True, side=4.0):
+    """A few seconds around one edit, made by the same code as the finished film, from the light copy."""
+    f, n = float(media.fps(info)), data["frames"]
+    lo, hi = at
+    first, last = max(0, int(lo - side * f)), min(n, int(hi + side * f))
+    small = {**info, "path": str(folder / "proxy.mp4"), "vindex": 0, "interlaced": False, "hdr": False}
+    pr = media.probe(small["path"])
+    small.update(audio=[{**s, "index": s["index"]} for s in pr["audio"]], aindex=pr["aindex"], sar="1:1", color=pr["color"], pix=pr["pix"])
+    use = plan if edited else {"cuts": [], "lifts": [], "softs": []}
+    near = {"cuts": [{**c, "a": max(0, c["a"] - first), "b": min(last, c["b"]) - first} for c in use["cuts"] if c["b"] > first and c["a"] < last], "lifts": use["lifts"], "softs": use["softs"]}
+    m, w, h = last - first, pr["width"], pr["height"]
+    raw, wav = folder / f"{Path(dest).stem}.raw", folder / f"{Path(dest).stem}.wav"
+    try:
+        ins = []
+        if small["aindex"] is not None:
+            whole, _ = decode_audio({**small}, raw, start=first / f, length=m / f + 1.5)
+            t0 = first / f
+            for s in near["softs"]:
+                voice.soften(whole, s["a"] - t0, s["b"] - t0)
+            clean_words(whole, {"lifts": [x for x in near["lifts"] if x["b"] > t0 and x["a"] < last / f]}, data["words"], settings, offset=t0)
+            a = media.popen([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", RATE, "-ac", whole.shape[1], "-i", "-", "-c:a", "pcm_s16le", wav], stdin=-1)
+            for b in sound_out(whole, near, m, f):
+                a.stdin.write(np.clip(b, -1, 1).tobytes())
+            a.stdin.close()
+            a.wait()
+            del whole
+            ins = ["-i", wav, "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "160k"]
+        r = media.fps(info)
+        enc = media.popen([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{w}x{h}", "-r", f"{r.numerator}/{r.denominator}", *media.colour(small), "-i", "-", *ins, *media.colour(small),
+                           "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-movflags", "+faststart", dest], stdin=-1)
+        picture_out(small, near, m, w, h, "yuv420p", enc.stdin, lambda x: None, lambda: False, first, last)
+        enc.stdin.close()
+        if enc.wait():
+            raise RuntimeError("The preview couldn't be made.")
+    finally:
+        for x in (raw, wav):
+            Path(x).unlink(missing_ok=True)
+
+
+def edl(plan, f, way="mpv"):
+    """The same edit as a list for Kodi, so the original can be watched filtered without making any copy."""
+    rows = [(c["a"] / f, c["b"] / f, 0) for c in plan["cuts"]] + [(x["a"] - 0.03, x["b"] + 0.05, 1) for x in plan["lifts"]]
+    return "".join(f"{a:.3f}\t{b:.3f}\t{k}\n" for a, b, k in sorted(rows))
