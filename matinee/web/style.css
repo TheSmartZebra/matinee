@@ -100,8 +100,12 @@ video{width:100%;background:#000;border-radius:10px;display:block;aspect-ratio:1
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);width:min(620px,94vw);padding:22px;max-height:90vh;overflow:auto}
 dialog::backdrop{background:#0a0e13a8}
 dialog h1{font-size:22px}
+#ask{width:min(440px,92vw)}
+button,summary,header,.chips{user-select:none;-webkit-user-select:none}img{-webkit-user-drag:none}
+body.drop::after{content:"Drop the film to open it";position:fixed;inset:10px;z-index:9;display:grid;place-items:center;border:2px dashed var(--word);border-radius:14px;background:color-mix(in srgb,var(--bg) 88%,transparent);font-size:22px;font-weight:650;pointer-events:none}
 .opt{display:flex;gap:11px;padding:10px;border:1px solid var(--line);border-radius:9px;margin:7px 0;cursor:pointer;align-items:start}
 .opt:has(input:checked){border-color:var(--ink);background:var(--field)}
+.opt.first{cursor:default;padding:16px;margin:14px 0;background:var(--card)}
 .opt input{margin-top:4px;accent-color:var(--act)}
 .end{display:flex;gap:9px;justify-content:flex-end;margin-top:18px}
 label.f{display:block;margin:12px 0 4px;font-size:13px;color:var(--dim)}

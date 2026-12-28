@@ -8,7 +8,7 @@ import hashlib
 
 import numpy as np
 
-from . import catalog, media
+from . import catalog, judge, look, media
 
 REACH = 6.0      # how far (s) a cut may stretch to reach a camera cut
 OWN_REACH = 1.0  # the same for a cut the user timed by hand
@@ -22,7 +22,7 @@ def _id(*x):
 def findings(folder, info, data, quick):
     """Everything found, whatever the limits: scenes from the review (or the fast models), words, flashes, bangs."""
     f, every = float(media.fps(info)), data["every"]
-    review, out = folder.read("review.json", {}), []
+    review, out, old = folder.read("review.json", {}), [], look.old(data)
     shots = data["shots"]
     starts = np.array([s[0] for s in shots])
 
@@ -49,10 +49,14 @@ def findings(folder, info, data, quick):
                     out.append({"kind": "scene", "what": x["what"], "strength": x["strength"], "a": a, "b": b, "note": x["why"] or r["about"], "by": "review", "sure": 0.9})
         for c, s in q["scores"].items():
             own = c.startswith("custom:")
-            if (r and (not own or any(x["what"] == c for x in r["found"]))) or s < 0.65 or not q["where"].get(c):
+            where = q["where"].get(c)
+            if r and (not own or any(x["what"] == c for x in r["found"])):
+                where = judge.unseen(q, r, c)
+            level = look.strength(c, s, old)
+            if not level or not where:
                 continue
-            for a, b in frames_of(q["where"][c], lo, hi):
-                out.append({"kind": "scene", "what": c, "strength": 3 if s > 0.85 else 2, "a": a, "b": b, "note": "", "by": "quick look", "sure": round(s, 2)})
+            for a, b in frames_of(where, lo, hi):
+                out.append({"kind": "scene", "what": c, "strength": level, "a": a, "b": b, "note": "", "by": "quick look", "sure": round(s, 2)})
     for a, b in data["flashes"]:
         out.append({"kind": "scene", "what": "flashing", "strength": 3, "a": a, "b": b, "note": "Rapid light and dark", "by": "measured", "sure": 0.9})
     for a, b, rise in data["bangs"]:
@@ -76,6 +80,41 @@ def findings(folder, info, data, quick):
         x["a"], x["b"] = max(0, int(x["a"])), min(data["frames"], int(x["b"]))
         x["name"] = x["what"][7:] if x["what"].startswith("custom:") else "Your words" if x["what"] == "custom" else (catalog.WORDS[x["what"]][0] if x["kind"] == "word" else catalog.SCENES[x["what"]][1])
     return sorted([x for x in merged if x["b"] > x["a"]], key=lambda x: x["a"])
+
+
+MARK = ("id", "kind", "what", "name", "strength", "a", "b", "start", "end", "text", "line", "note", "sure")
+
+
+def carry(found, picks, marks, f):
+    """The person's own Keep and Remove, moved to the findings of a new scan or second look.
+
+    `marks` remembers what each choice was about. Returns (findings, picks, marks); something they removed that is no
+    longer found stays in the list, because their word counts for more than the model's.
+    """
+    here, new, extra = {x["id"]: x for x in found}, {}, []
+    for id, way in picks.items():
+        m = marks.get(id)
+        if id in here:
+            new[id] = way
+        elif not m:
+            new.setdefault(id, way)
+        else:
+            shared = lambda x: min(x["b"], m["b"]) - max(x["a"], m["a"])
+            same = [x for x in found if x["kind"] == m["kind"] and x["what"] == m["what"]]
+            if m["kind"] == "word":
+                flat = lambda x: "".join(c for c in x.get("text", "").lower() if c.isalnum())
+                same = sorted((x for x in same if flat(x) == flat(m) and shared(x) > -0.5 * f), key=lambda x: abs(x["a"] - m["a"]))[:1]
+            else:   # a kept moment must not keep a much longer scene around it
+                same = [x for x in same if shared(x) >= 0.5 * (x["b"] - x["a"] if way == "keep" else min(x["b"] - x["a"], m["b"] - m["a"]))]
+            for x in same:
+                new[x["id"]] = "remove" if "remove" in (way, new.get(x["id"])) else way
+            if not same:
+                new[id] = way
+                if way == "remove":
+                    extra.append({**m, "by": "you"})
+    found = sorted(found + extra, key=lambda x: x["a"]) if extra else found
+    here = {x["id"]: x for x in found}
+    return found, new, {id: {k: here[id][k] for k in MARK if k in here[id]} if id in here else marks[id] for id in new if id in here or id in marks}
 
 
 def wanted(x, settings):

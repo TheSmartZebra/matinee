@@ -1,13 +1,18 @@
 """Watches and listens to a movie once and writes down everything it finds, so changing a setting later is instant."""
 import json
+import os
 import re
+import shutil
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
 from pathlib import Path
 
 import numpy as np
 
 from . import catalog, media, models
+from .look import MODEL
 
 TINY = (27, 48)
 KEEP = (9, 16)   # a thumbnail of every frame is kept, to choose cut points nobody can see
@@ -40,34 +45,45 @@ class Folder:
 
 # --- reading the file ---
 
-def _pictures(folder, info, tick, stop):
-    """One pass over the film: tiny frames for shot finding, two stills a second, and a light copy to play in the window."""
+def _pictures(folder, info, tick, stop, seen=lambda x, last: None):
+    """One pass over the film: tiny frames for shot finding (each batch goes to `seen`), two stills a second, and a light
+    copy to play in the window."""
     f = media.fps(info)
     every = max(1, round(float(f) / 2))
+    shutil.rmtree(folder / "stills", ignore_errors=True)
     (folder / "stills").mkdir(exist_ok=True)
     square = "scale=trunc(iw*sar/2)*2:ih,setsar=1"
     graph = (f"[0:{info['vindex']}]{media.grid(info)},split[a][b];[a]scale={TINY[1]}:{TINY[0]}:flags=area,format=rgb24[tiny];"
              f"[b]{square},scale=-2:'trunc(min(480,ih)/2)*2':flags=fast_bilinear,{media.tonemap(info)}format=yuv420p,split[p][q];[q]select='not(mod(n,{every}))',scale=-2:270[still]")
+    sound = ["-map", f"0:{info['aindex']}", "-af", "aresample=async=1:first_pts=0", "-ac", "2", "-c:a", "aac", "-b:a", "160k"] if info["aindex"] is not None else []
     err = open(folder / "decode.log", "wb")
     p = media.popen([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-i", info["path"], "-filter_complex", graph,
                      "-map", "[tiny]", "-f", "rawvideo", "-", "-map", "[still]", "-fps_mode", "passthrough", "-q:v", "4", "-start_number", "0", folder / "stills/%06d.jpg",
-                     "-map", "[p]", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25", "-g", str(int(float(f) * 2)), "-an", "-movflags", "+faststart", folder / "proxy-video.mp4"],
+                     "-map", "[p]", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25", "-g", str(int(float(f) * 2)), *sound, "-movflags", "+faststart", folder / "proxy.mp4"],
                     stdout=-1, stderr=err)
     size, n, guess = TINY[0] * TINY[1] * 3, 0, max(1, info["duration"] * float(f))
-    with open(folder / "tiny.raw", "wb") as out:
-        while True:
-            b = p.stdout.read(size * 64)
-            if not b:
-                break
-            out.write(b)
-            n += len(b) // size
-            tick(min(1, n / guess))
-            if stop():
-                p.kill()
-                raise Stopped()
-    err.close()
-    if p.wait() or not n:
-        raise RuntimeError("The film couldn't be read. " + (folder / "decode.log").read_text("utf8", "replace")[-300:])
+    try:
+        with open(folder / "tiny.raw", "wb", buffering=0) as out:
+            while True:
+                b = p.stdout.read(size * 64)
+                got = len(b) // size
+                if not got:
+                    break
+                out.write(b[:got * size])
+                n += got
+                seen(np.frombuffer(b, np.uint8, got * size).reshape(got, *TINY, 3), False)
+                tick(min(1, n / guess))
+                if stop():
+                    raise Stopped()
+        if p.wait() or not n:
+            raise RuntimeError("The film couldn't be read. " + (folder / "decode.log").read_text("utf8", "replace")[-300:])
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait()
+        p.stdout.close()
+        err.close()
+    seen(np.empty((0, *TINY, 3), np.uint8), True)
     return n, every
 
 
@@ -78,8 +94,7 @@ def _sound(folder, info):
     even = "aresample=async=1:first_pts=0"
     media.run([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-i", info["path"],
                "-map", f"0:{info['aindex']}", "-af", f"{even},{mono}", "-ar", "16000", "-f", "f32le", folder / "voice.raw",
-               "-map", f"0:{info['aindex']}", "-af", f"{even},aformat=channel_layouts=mono", "-ar", "16000", "-f", "f32le", folder / "mono.raw",
-               "-map", f"0:{info['aindex']}", "-af", even, "-ac", "2", "-c:a", "aac", "-b:a", "160k", folder / "proxy-audio.m4a"])
+               "-map", f"0:{info['aindex']}", "-af", f"{even},aformat=channel_layouts=mono", "-ar", "16000", "-f", "f32le", folder / "mono.raw"])
 
 
 def parse_srt(text):
@@ -176,7 +191,7 @@ def _alike(a, b):
     return a == b or SequenceMatcher(None, a, b).ratio() > 0.6
 
 
-def find_words(words, cues, custom=(), voice=None, language="en", listed=True):
+def find_words(words, cues, custom=(), voice=None, language="en", listed=True, tick=lambda f: None):
     """Listed words from what was heard, double-checked against the subtitles. With `listed` off, only the user's own."""
     out = [{"kind": "word", "what": h["what"], "text": h["text"], "start": words[h["first"]][0], "end": words[h["last"]][1],
             "line": line_of(words, h["first"], h["last"]), "sure": min(w[3] for w in words[h["first"]:h["last"] + 1])} for h in match(words, custom, listed)]
@@ -196,15 +211,16 @@ def find_words(words, cues, custom=(), voice=None, language="en", listed=True):
         if i not in done and j not in used and (cost < 1.5 or _alike(written[i]["text"], out[j]["text"])):
             done.add(i)
             used.add(j)
-    for i, w in enumerate(written):
-        if i in done:
-            continue
-        f, (c0, c1) = None, w["cue"]
-        if voice is not None:   # listen again, knowing what the line should be
-            a, b = max(0, c0 - 0.6), c1 + 0.8
-            again, _ = models.words(np.array(voice[int(a * 16000):int(b * 16000)]), language, " ".join(w["said"]), offset=a, quick=True)
-            for g in match(again, custom, listed):
-                x, y = again[g["first"]][0], again[g["last"]][1]
+    def again(w):   # listen again, knowing what the line should be
+        a, b = max(0, w["cue"][0] - 0.6), w["cue"][1] + 0.8
+        return models.words(np.array(voice[int(a * 16000):int(b * 16000)]), language, " ".join(w["said"]), offset=a)
+    open_ = [w for i, w in enumerate(written) if i not in done]
+    more = models.several(again, open_, tick) if voice is not None and open_ else [None] * len(open_)
+    for w, second in zip(open_, more):
+        f = None
+        if second:
+            for g in match(second, custom, listed):
+                x, y = second[g["first"]][0], second[g["last"]][1]
                 if g["what"] == w["what"] and not any(o["what"] == g["what"] and o["start"] < y and o["end"] > x for o in out):
                     f = (x, y, 0.7)
                     break
@@ -265,15 +281,9 @@ NOT_QUITE = {"kissing": ["two people standing close together talking"], "nudity"
              "monsters": ["an ordinary animal", "a statue"], "medical": ["a person holding a pen"]}
 
 
-def look(folder, count, tick, stop):
+def look(path):
     from PIL import Image
-    vecs, files = [], [folder / f"stills/{i:06d}.jpg" for i in range(count)]
-    for a in range(0, count, 16):
-        vecs.append(models.see(np.stack([np.asarray(Image.open(p).convert("RGB").resize((224, 224), Image.BILINEAR)) for p in files[a:a + 16]])))
-        tick((a + 16) / count)
-        if stop():
-            raise Stopped()
-    return np.concatenate(vecs).astype(np.float32)
+    return models.see(np.asarray(Image.open(path).convert("RGB").resize((224, 224), Image.BILINEAR))[None])[0].astype(np.float32)
 
 
 def picture_scores(vecs, custom=()):
@@ -297,17 +307,15 @@ def picture_scores(vecs, custom=()):
     return out
 
 
-def sound_events(mono, tick, stop):
-    """Chance of each AudioSet label for every 2.5-second step (5-second windows)."""
-    n, hop, size = len(mono), 40000, 80000
-    starts, out = list(range(0, max(1, n - hop), hop)), []
-    for a in range(0, len(starts), 16):
-        clip = np.stack([np.pad(np.array(mono[s:s + size]), (0, max(0, size - (n - s)))) for s in starts[a:a + 16]])
-        out.append(models.hear(clip))
-        tick((a + 16) / len(starts))
-        if stop():
-            raise Stopped()
-    return np.concatenate(out)
+def sound_starts(n):
+    """Every 2.5 seconds a window of 5 seconds."""
+    return list(range(0, max(1, n - 40000), 40000))
+
+
+def sound_event(mono, s):
+    """Chance of each AudioSet label for the 5 seconds from sample s."""
+    x = np.array(mono[s:s + 80000])
+    return models.hear(np.pad(x, (0, 80000 - len(x)))[None])[0]
 
 
 def flashes(luma, f):
@@ -337,8 +345,10 @@ def bangs(env):
     out, usual = [], np.percentile(env, 90)
     fast = np.convolve(env, np.ones(5) / 5, "same")
     for i in range(150, len(fast) - 30):
+        if fast[i] <= usual + 3:
+            continue
         before = np.median(fast[i - 120:i - 10])
-        if fast[i] > usual + 3 and fast[i] - before > 20:
+        if fast[i] - before > 20:
             if out and i / 100 - out[-1][1] < 0.6:
                 out[-1][1] = i / 100
             else:
@@ -348,97 +358,229 @@ def bangs(env):
 
 # --- the whole scan ---
 
-STAGES = [("read", "Reading the film", 0.24), ("hear", "Listening to every word", 0.32), ("cuts", "Finding every camera cut", 0.18), ("look", "Looking at the pictures", 0.18), ("sounds", "Listening for scary sounds", 0.05), ("sort", "Sorting what was found", 0.03)]
+STAGES = [("read", "Reading the film", 0.10), ("hear", "Listening to every word", 0.42), ("cuts", "Finding every camera cut", 0.12), ("look", "Looking at the pictures", 0.30), ("sounds", "Listening for scary sounds", 0.04), ("sort", "Sorting what was found", 0.02)]
+VERSION = 3   # raise it when a model or its use changes: half-done work of an older version is not used
+
+
+class Kept:
+    """Work done so far, saved now and then, so a scan that was stopped or cut off goes on where it was."""
+    def __init__(self, folder, info):
+        try:
+            s = os.stat(info["path"])
+            key = [VERSION, info["path"], s.st_size, s.st_mtime_ns, info["vindex"], info["aindex"], info["fps"]]
+        except OSError:
+            key = None
+        d = folder.read("half.json") or {}
+        d = d if key and d.get("key") == key else {}
+        self.folder, self.key, self.lock, self.last = folder, key, threading.Lock(), time.time()
+        self.words, self.cuts, self.sounds, self.vecs = d.get("words", {}), d.get("cuts", {}), {}, {}
+        try:
+            with np.load(folder / "half.npz") as z:
+                if d and str(z["key"]) == json.dumps(key):
+                    self.vecs = dict(zip(z["v"].tolist(), z["vecs"]))
+                    self.sounds = dict(zip(z["s"].tolist(), z["sounds"]))
+        except (OSError, ValueError, KeyError):
+            pass
+
+    def save(self, wait=60):
+        if time.time() - self.last < wait or not self.key:
+            return
+        with self.lock:
+            v, s = dict(self.vecs), dict(self.sounds)
+            self.folder.write("half.json", {"key": self.key, "words": dict(self.words), "cuts": dict(self.cuts)})
+            with open(self.folder / "half.part", "wb") as o:
+                np.savez(o, key=json.dumps(self.key), v=np.array(list(v), int), vecs=np.array(list(v.values()), np.float32), s=np.array(list(s), int), sounds=np.array(list(s.values()), np.float32))
+            os.replace(self.folder / "half.part", self.folder / "half.npz")
+            self.last = time.time()
+
+    def drop(self):
+        for x in ("half.json", "half.npz", "half.part"):
+            (self.folder / x).unlink(missing_ok=True)
+
+
+def room_for(info):
+    """Bytes a scan writes: raw sound, tiny frames, stills and the light copy."""
+    long = max(1, info["duration"])
+    return long * (2 * 64000 + float(media.fps(info)) * 3888 + 2 * 26000 + 420000) + 2e8
+
+
+def settle(new, folder):
+    """Puts a finished scan in the place of the last one. Until then the last one stays usable. If this is cut short, the
+    film counts as not scanned: the list goes first and comes back last, and never points at another scan's pictures.
+    The second look's answers are numbered by the old stretches, so they go too."""
+    for x in ("scan.json", "review.json"):
+        (folder / x).unlink(missing_ok=True)
+    for x in sorted(new.dir.iterdir(), key=lambda x: x.name == "scan.json"):
+        to = folder / x.name
+        for again in range(50):
+            try:
+                if to.is_dir():
+                    shutil.rmtree(to)
+                x.replace(to)
+                break
+            except PermissionError:   # Windows, while the window is still showing the old one
+                if again == 49:
+                    raise
+                time.sleep(0.2)
+    new.dir.rmdir()
 
 
 def scan(folder, info, custom=(), progress=lambda stage, f: None, stop=lambda: False):
-    """Fills the folder: info.json, scan.json, scores.npz, keep.npy, stills/, proxy.mp4."""
-    f = float(media.fps(info))
-    folder.write("info.json", info)
-    words, language, cues, fault, over = [], "en", [], [], threading.Event()
-    if info["aindex"] is not None:
-        _sound(folder, info)
-        cues = subtitles(folder, info)
-        voice, mono = (np.memmap(folder / x, np.float32, "r") for x in ("voice.raw", "mono.raw"))
+    """Fills the folder: info.json, scan.json, quick.json, scores.npz, keep.npy, stills/, proxy.mp4. Everything runs side by
+    side: the film is read once, and what is read is looked at and listened to at the same time."""
+    new = Folder(folder / "new")
+    need = room_for(info)
+    if shutil.disk_usage(new.dir).free < need:
+        raise RuntimeError(f"There isn't enough free space. Looking through this film needs about {need / 1e9:.0f} GB.")
+    new.write("info.json", info)
+    done, over = Kept(new, info), threading.Event()
+    crew, cutters = ThreadPoolExecutor(models.CREW), ThreadPoolExecutor(models.CUTTERS)
+    try:
+        with media.awake():
+            data = _scan(new, info, custom, progress, lambda: stop() or over.is_set(), done, crew, cutters, over)
+        if stop():   # the last moment to stop: the old scan is still untouched
+            raise Stopped()
+        done.drop()
+    except BaseException:
+        done.save(0)
+        raise
+    finally:
+        over.set()
+        crew.shutdown(cancel_futures=True)
+        cutters.shutdown(cancel_futures=True)
+        for x in ("tiny.raw", "mono.raw", "voice.raw", "decode.log"):
+            try:
+                (new / x).unlink(missing_ok=True)
+            except OSError:
+                pass   # Windows keeps mapped files open; they are overwritten by the next scan
+    settle(new, folder)
+    return data
+
+
+def _scan(folder, info, custom, progress, stop, done, crew, cutters, over):
+    f, fault, heard, cues = float(media.fps(info)), [], [[], "en"], []
+    voice = mono = None
+
+    def check():
+        if fault:
+            raise fault[0]
+        if stop():
+            raise Stopped()
+        done.save()
+
+    def job(part, key, work, *args):
+        """Sends one small job to the crew; its answer lands in `part`."""
+        def do():
+            if key not in part and not over.is_set():
+                part[key] = work(*args)
+        return crew.submit(do)
+
+    def finish(jobs, stage, before=0, whole=1):
+        """Waits for jobs, showing how far they are."""
+        for i, j in enumerate(jobs):
+            while not j.done():
+                check()
+                time.sleep(0.05)
+            j.result()
+            if i % 8 == 0:
+                progress(stage, before + (whole - before) * (i + 1) / len(jobs))
+        check()
+        progress(stage, 1)
 
     def talk():
-        nonlocal words, language
         try:
+            tag = next(s["language"] for s in info["audio"] if s["index"] == info["aindex"])
+
             def tick(x):
                 progress("hear", x)
-                if stop() or over.is_set():
+                if stop():
                     raise Stopped()
-            whole = np.array(voice)
-            words, language = models.words(whole, tick=lambda x: tick(x * 0.93))
-            words = sorted(words + models.missed(whole, words, language))
+            heard[:] = models.listen(voice, tag, tick, done.words)
             progress("hear", 1)
         except BaseException as e:
             fault.append(e)
 
-    t = threading.Thread(target=talk, daemon=True)
-    if info["aindex"] is not None and len(voice):
-        t.start()
+    ears = threading.Thread(target=talk, daemon=True)
+    if info["aindex"] is not None:
+        _sound(folder, info)
+        cues = subtitles(folder, info)
+        if (folder / "voice.raw").stat().st_size:
+            voice, mono = (np.memmap(folder / x, np.float32, "r") for x in ("voice.raw", "mono.raw"))
+    noises, stills, keep, luma, sent = [], [], [], [], 0
+    every, guess = max(1, round(f / 2)), max(1, info["duration"] * f)
+    tiny_size = TINY[0] * TINY[1] * 3
+
+    def small(a, b):
+        return np.fromfile(folder / "tiny.raw", np.uint8, (b - a) * tiny_size, offset=a * tiny_size).reshape(b - a, *TINY, 3)
+    cuts = models.Cuts(small, cutters.submit, done.cuts)
+
+    def seen(x, last):
+        nonlocal sent
+        k = np.empty((0, *KEEP, 3), np.uint8)
+        if len(x):
+            x = x.astype(np.float32)
+            k = x.reshape(len(x), KEEP[0], 3, KEEP[1], 3, 3).mean(axis=(2, 4)).round().astype(np.uint8)
+            keep.append(k)
+            luma.append((x @ np.array([0.299, 0.587, 0.114], np.float32)).mean(axis=(1, 2)))
+        cuts.more(k, last)
+        # A still is whole once the next one has been started
+        while (folder / f"stills/{sent + 1:06d}.jpg").exists() or (last and (folder / f"stills/{sent:06d}.jpg").exists()):
+            stills.append(job(done.vecs, sent, look, folder / f"stills/{sent:06d}.jpg"))
+            sent += 1
+        progress("cuts", min(1, sum(j.done() for j in cuts.jobs.values()) * cuts.STEP / guess))
+        progress("look", min(1, sum(j.done() for j in stills) * every / guess))
+        check()
+
+    if voice is not None:
+        ears.start()
     else:
         progress("hear", 1)
     try:
-        return _rest_of_scan(folder, info, custom, progress, stop, f, cues, t, fault, lambda: (words, language))
+        n, every = _pictures(folder, info, lambda x: progress("read", x), stop, seen)
+        progress("read", 1)
+        if voice is not None:   # after the pictures in the queue, but sent now, so nobody waits
+            noises = [job(done.sounds, s, sound_event, mono, s) for s in sound_starts(len(mono))]
+        finish(list(cuts.jobs.values()), "cuts")
+        finish(stills, "look")
+        finish(noises, "sounds")
+        while ears.is_alive():
+            check()
+            ears.join(0.2)
+        check()
     finally:
-        over.set()   # stopped or failed: the listener must not run on into the next scan
-        if t.is_alive():
-            t.join()
-
-
-def _rest_of_scan(folder, info, custom, progress, stop, f, cues, t, fault, heard):
-    voice, mono = (np.memmap(folder / x, np.float32, "r") for x in ("voice.raw", "mono.raw")) if info["aindex"] is not None else (None, None)
-    n, every = _pictures(folder, info, lambda x: progress("read", x), stop)
-    tiny = np.memmap(folder / "tiny.raw", np.uint8, "r", shape=(n, *TINY, 3))
-    keep = np.lib.format.open_memmap(folder / "keep.npy", "w+", np.uint8, (n, *KEEP, 3))
-    luma = np.empty(n, np.float32)
-    for a in range(0, n, 4096):
-        x = np.array(tiny[a:a + 4096], np.float32)
-        keep[a:a + 4096] = x.reshape(len(x), KEEP[0], 3, KEEP[1], 3, 3).mean(axis=(2, 4)).round()
-        luma[a:a + 4096] = (x @ np.array([0.299, 0.587, 0.114], np.float32)).mean(axis=(1, 2))
-    keep.flush()
-
-    def tick(x):
-        progress("cuts", x)
-        if stop():
-            raise Stopped()
-    shots = refine(shots_from(models.cuts(tiny, keep, tick), n), keep)
-    del tiny
-    count = len(list((folder / "stills").glob("*.jpg")))
-    vecs = look(folder, count, lambda x: progress("look", min(1, x)), stop)
-    if t.is_alive():
-        t.join()
-    if fault:
-        raise fault[0]
-    words, language = heard()
+        over.set()
+        if ears.is_alive():
+            ears.join()
+    over.clear()
+    keep, luma = np.concatenate(keep), np.concatenate(luma)
+    np.save(folder / "keep.npy", keep)
+    shots = refine(shots_from(cuts.chances(), n), keep)
+    vecs = np.array([done.vecs[i] for i in range(sent)])
+    words, language = heard
     env, ev = np.zeros(1), np.zeros((1, 527), np.float32)
-    if info["aindex"] is not None:
-        ev = sound_events(mono, lambda x: progress("sounds", min(1, x)), stop)
-        m = len(mono) // 160
-        env = 10 * np.log10((np.array(mono[:m * 160]).reshape(m, 160) ** 2).mean(1) + 1e-9)
     progress("sort", 0.1)
-    if info["aindex"] is not None:
-        found = find_words(words, cues, (), voice, language)
-        found += find_words(words, cues, custom, voice, language, listed=False) if custom else []
+    if voice is not None:
+        ev = np.array([done.sounds[s] for s in sound_starts(len(mono))])
+        m = len(mono) // 160
+        env = np.concatenate([10 * np.log10((np.array(mono[a * 160:min(m, a + 60000) * 160]).reshape(-1, 160) ** 2).mean(1) + 1e-9) for a in range(0, m, 60000)] or [env])
+
+        def tick(x):
+            progress("sort", 0.1 + 0.7 * x)
+            check()
+        found = find_words(words, cues, (), voice, language, tick=tick)
+        found += find_words(words, cues, custom, voice, language, listed=False, tick=tick) if custom else []
         found.sort(key=lambda w: w["start"])
-        media.run([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-i", folder / "proxy-video.mp4", "-i", folder / "proxy-audio.m4a", "-map", "0:v", "-map", "1:a", "-c", "copy", "-movflags", "+faststart", folder / "proxy.mp4"])
-        (folder / "proxy-audio.m4a").unlink()
-        (folder / "proxy-video.mp4").unlink()
     else:
         found = []
-        (folder / "proxy-video.mp4").replace(folder / "proxy.mp4")
+    del voice, mono
     np.savez(folder / "scores.npz", vecs=vecs.astype(np.float16), sounds=ev.astype(np.float16), env=env.astype(np.float16))
-    data = {"frames": n, "every": every, "stills": count, "shots": shots, "words": words, "cues": cues, "language": language, "found_words": found,
+    data = {"look": MODEL, "frames": n, "every": every, "stills": sent, "shots": shots, "words": words, "cues": cues, "language": language, "found_words": found,
             "flashes": flashes(luma, f), "bangs": bangs(env) if len(env) > 300 else []}
+    if not info["duration"]:   # some recordings don't say how long they are
+        info["duration"] = round(n / f, 3)
+        folder.write("info.json", info)
     folder.write("scan.json", data)
     folder.write("quick.json", quick_findings(folder, info, data))
-    for x in ("tiny.raw", "mono.raw", "decode.log"):
-        try:
-            (folder / x).unlink(missing_ok=True)
-        except OSError:
-            pass   # Windows keeps mapped files open; they are overwritten by the next scan
     models.unload("transnetv2.onnx", "siglip2/vision.onnx", "siglip2/text.onnx", "ced.onnx")
     progress("sort", 1)
     return data

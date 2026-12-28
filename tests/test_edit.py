@@ -160,6 +160,20 @@ class Plans(unittest.TestCase):
         self.assertIn("--> 00:00:20,000", s)
         self.assertNotIn("late", s)
 
+    def test_own_choices_outlive_a_new_scan(self):
+        scene = lambda id, a, b, what="blood": {"id": id, "kind": "scene", "what": what, "name": what, "strength": 3, "a": a, "b": b, "note": "", "sure": .9}
+        word = lambda id, a, text="damn": {"id": id, "kind": "word", "what": "mild", "name": "", "a": a, "b": a + 8, "start": a / 24, "end": a / 24 + .3, "text": text, "note": "", "sure": .9}
+        old = [scene("s", 100, 200), scene("k", 500, 560), word("w", 1000), word("v", 1040)]
+        _, picks, marks = plan.carry(old, {"s": "remove", "k": "keep", "w": "keep"}, {}, 24)
+        new = [scene("s2", 90, 180), scene("k2", 505, 555), word("v2", 1041), word("w2", 1001)]
+        found, picks2, marks2 = plan.carry(new, picks, marks, 24)
+        self.assertEqual(picks2, {"s2": "remove", "k2": "keep", "w2": "keep"})
+        self.assertEqual((found, set(marks2)), (new, set(picks2)))
+        self.assertEqual(plan.carry([scene("big", 0, 2000)], {"k": "keep"}, marks, 24)[1], {"k": "keep"})   # one kept moment doesn't keep the whole scene
+        found, picks3, marks3 = plan.carry([], picks, marks, 24)   # no longer found: what they removed still goes
+        self.assertEqual([(x["id"], x["by"]) for x in found], [("s", "you")])
+        self.assertEqual(plan.carry([], picks3, marks3, 24)[0], found)
+
     def test_limits(self):
         x = {"id": "a", "kind": "scene", "what": "blood", "strength": 2, "sure": .9, "by": "review"}
         for limit, gone in ((0, False), (1, False), (2, False), (3, True), (4, True)):
@@ -189,6 +203,23 @@ class Words(unittest.TestCase):
                            "Jesus, is that you?": "deity", "dickwad": "sexual", "sexy": "sexual", "damnation": "mild", "Shiiit!": "strong"}.items():
             self.assertIn(what, [h[0] for h in self.hits(text)], text)
 
+    def test_more_that_is_said(self):
+        for text, what in {"God, this is awful": "deity", "God, you're annoying": "deity", "God, make it stop": "deity", "God, are you stupid?": "deity", "for the love of God": "deity", "a god-awful mess": "deity", "Lord have mercy": "deity", "screw off": "mild", "you're screwed": "mild", "he's screwing her": "mild",
+                           "kicked in the balls": "sexual", "you hoes": "sexual", "hey mofo": "fword", "homo": "slurs", "a negro": "slurs", "you towelhead": "slurs", "sod it": "strong", "you suck up": "mild", "go hang yourself": "threat"}.items():
+            self.assertIn(what, [h[0] for h in self.hits(text)], text)
+        for text in ("tit for tat", "rape seed oil", "Dyke Road", "a coon hound", "gypsy moth", "a cock-eyed plan", "the breast stroke", "breaststroke", "Homo sapiens", "tennis balls", "she screwed on the lid", "the garden hoes", "it sucks up the dust",
+                     "Thank God, this is over", "Lord have mercy upon us", "God, hear our prayer", "Thank you God, for everything", "God, make me brave", "God, are you listening?", "God, keep us safe", "God, I'm so thankful", "rakes and hoes", "your balls are over there",
+                     "he lost his balls in the pond", "he screwed the lid on", "O God, hear our prayer", "the negro league", "throw the balls to me", "he screwed it in", "hang yourself a coat"):
+            self.assertEqual(self.hits(text), [], text)
+
+    def test_everyday_talk(self):
+        for text, what in {"you redskin": "slurs", "he slept with him": "sexual", "a stripper": "sexual", "they molest people": "sexual", "what a pervert": "sexual", "that's bullcrap": "strong", "you nitwit": "insult",
+                           "some LSD": "substance", "a glass of bourbon": "substance", "he was hanged": "threat", "I'll poison him": "threat"}.items():
+            self.assertIn(what, [h[0] for h in self.hits(text)], text)
+        for text in ("a chink in the armor", "Doctor Fuchs", "the Virgin Islands", "breast cancer", "dead tired", "the battery died", "dying to meet you", "fat free", "jerk chicken", "three little pigs", "my friend Dick",
+                     "I slept with the light on", "a shrimp cocktail", "a stab at it", "a fool's errand"):
+            self.assertEqual(self.hits(text), [], text)
+
     def test_names_and_faith_stay(self):
         for text in ("Dick Van Dyke", "Uncle Dick", "In Jesus' name", "Jesus loves you", "Christ is risen", "dear Lord, bless this food", "my God is good", "my dear Lord Grantham", "God, please help", "cock-a-doodle-doo", "the cock crowed", "cock the gun",
                      "a blue tit", "the dam broke", "a sextet", "lustre", "the naked eye", "a bloody nose", "fire retardant", "niggardly", "spic and span", "an ass and a colt", "the craps table", "Peppa Pig", "the Ugly Duckling",
@@ -214,6 +245,7 @@ class Words(unittest.TestCase):
 
     def test_own_words(self):
         self.assertEqual(self.hits("Look a clown and clowns", ["clown*"]), [("custom", "clown"), ("custom", "clowns")])
+        self.assertEqual(self.hits("Don't look", ["don’t"]), [("custom", "don't")])
 
     def test_every_setting_exists(self):
         for p in catalog.PRESETS.values():

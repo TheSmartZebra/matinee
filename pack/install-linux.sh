@@ -12,28 +12,33 @@ if [ "${1:-}" = "--uninstall" ]; then
     [ -f "$to/matinee.sh" ] || { echo "Matinee isn't installed in $to."; exit 0; }
     rm -rf "$to"
     if [ "$(readlink "$bin" 2>/dev/null || true)" = "$to/matinee.sh" ]; then rm -f "$bin"; fi
-    rm -f "$entry" "$icon"
+    rm -f "$entry" "$icon" "$data/applications/"*-matinee.localhost__-Default.desktop
     echo "Matinee is removed. Its working files are still in $HOME/.local/share/matinee; delete that folder too if you don't want them."
     exit 0
 fi
 [ "$(uname -m)" = "x86_64" ] || { echo "This version needs a 64-bit Intel or AMD computer."; exit 1; }
-for t in tar gzip awk; do command -v "$t" >/dev/null || { echo "Matinee's installer needs '$t'. Install it and try again."; exit 1; }; done
+for t in tar gzip awk head tail; do command -v "$t" >/dev/null || { echo "Matinee's installer needs '$t'. Install it and try again."; exit 1; }; done
 if [ -e "$to" ] && [ ! -f "$to/matinee.sh" ]; then echo "$to exists and isn't Matinee. Move it away first."; exit 1; fi
 mkdir -p "$(dirname "$to")" "$(dirname "$bin")" "$(dirname "$entry")" "$(dirname "$icon")" 2>/dev/null || { echo "Can't write in your home folder ($HOME)."; exit 1; }
 free=$(df -Pk "$(dirname "$to")" | awk 'NR==2 {print $4}')
-[ "$free" -gt 3500000 ] || { echo "Matinee needs about 3.5 GB of free space."; exit 1; }
+[ "$free" -gt 2300000 ] || { echo "Matinee needs about 2.3 GB of free space."; exit 1; }
 echo "Installing Matinee into $to ..."
 new="$to.new"
 rm -rf "$new"
 mkdir "$new"
 start=$(awk '/^__FILES__$/ {print NR + 1; exit}' "$0")
-tail -n +"$start" "$0" | tar -xzf - -C "$new" || { rm -rf "$new"; echo "This file is damaged. Download it again."; exit 1; }
+tail -n +"$start" "$0" 2>/dev/null | head -c @PYTHON@ | tar -xzf - -C "$new" || { rm -rf "$new"; echo "This file is damaged. Download it again."; exit 1; }
 # Try the new copy before the old one goes
-if ! PYTHONPATH="$new/lib" "$new/python/bin/python3.12" -c "import numpy, scipy.signal, av, ctranslate2, onnxruntime" >/dev/null 2>&1 || ! "$new/ffmpeg/ffmpeg" -version >/dev/null 2>&1; then
+cannot() {
     rm -rf "$new"
     echo "Matinee can't run on this computer. It needs glibc 2.28 or newer (most Linux systems since 2018) and a home folder that programs may run from."
     exit 1
-fi
+}
+py="$new/python/bin/python3.12"
+"$py" -c "import lzma" >/dev/null 2>&1 || cannot
+"$py" -I -X utf8 "$new/python/unpack.py" "$0" "$new" || { rm -rf "$new"; exit 1; }
+PYTHONPATH="$new/lib" "$py" -c "import numpy, tokenizers, ctranslate2, onnxruntime, faster_whisper" >/dev/null 2>&1 || cannot
+"$new/ffmpeg/ffmpeg" -version >/dev/null 2>&1 || cannot
 rm -rf "$to"
 mv "$new" "$to"
 if [ -e "$bin" ] && [ "$(readlink "$bin" || true)" != "$to/matinee.sh" ]; then
@@ -48,8 +53,9 @@ cat > "$entry" <<EOF
 Type=Application
 Name=Matinee
 Comment=Make a family version of a film you own
-Exec="$exec"
+Exec="$exec" %f
 Icon=matinee
+StartupWMClass=Matinee
 Categories=AudioVideo;Video;AudioVideoEditing;
 Keywords=film;movie;family;filter;clean;
 EOF

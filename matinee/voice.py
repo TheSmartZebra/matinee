@@ -1,22 +1,83 @@
 """Takes a spoken word out of a soundtrack and leaves the music, footsteps and air behind it playing."""
+import sys
+
 import numpy as np
-from scipy.signal import resample_poly
 
 from . import models
 from .media import RATE
 
-LEN = 343980   # the separator's fixed window: 7.8 seconds at 44.1 kHz
+# Bandit v2's speech part tells voices from music and noise. If its file isn't there, Matinee does the sum itself.
+NETWORK, AROUND = "speech.onnx", 0.9   # seconds it listens to on each side of a word: more takes longer and is no better
+FFT, HOP = 2048, 512
 
 
-def separate(x):
-    """The voice in x [2, n] at 48 kHz, up to about 7 seconds long."""
+def separate(x, quiet, want=None):
+    """The voice in x [channels, n] at 48 kHz, up to about 8 seconds long. `quiet` marks the samples where nobody talks.
+    `want` (first, last sample) is the part that matters; far away from it the answer may be silence."""
+    if NETWORK and (models.media.models() / NETWORK).exists():
+        try:
+            return _network(x, want)
+        except Exception as e:   # a damaged file must never cost someone their film
+            print(f"{NETWORK}: {type(e).__name__}; words are taken out without it", file=sys.stderr)
+    return _above(x, quiet)
+
+
+def _network(x, want):
+    n, out = x.shape[1], np.zeros_like(x)
+    a, b = want or (0, n)
+    more = max(AROUND * RATE, 1.25 * RATE - (b - a) / 2) if want else 0
+    a, b = int(max(0, min(a - more, n - 2.5 * RATE))), int(min(n, max(b + more, 2.5 * RATE)))
+    if b - a < FFT:
+        return out
+    k = -(-(b - a) // HOP)
+    w = (0.5 - 0.5 * np.cos(2 * np.pi * np.arange(FFT) / FFT)).astype(np.float32)
+    norm = np.sqrt((w ** 2).sum())
+    y = np.pad(x[:, a:b], ((0, 0), (FFT // 2, FFT // 2 + k * HOP - (b - a))), mode="reflect")
+    at = np.arange(0, k * HOP + 1, HOP)[:, None] + np.arange(FFT)
+    s = np.fft.rfft(y[:, at] * w, axis=-1) / norm
+    mid = s.mean(0, keepdims=True)   # it listens to all channels mixed together, and its answer goes for each of them
+    # One thread for each word and several words side by side: three times as fast as one word on all threads
+    m = models.run(NETWORK, None, {"spec": np.stack([mid.real, mid.imag], -1).astype(np.float32)}, gpu=False)[0]
+    z = np.fft.irfft(s * (m[..., 0] + 1j * m[..., 1]) * norm, axis=-1) * w
+    v, d = np.zeros_like(y), np.zeros(y.shape[1], np.float32)
+    for i, p in enumerate(at[:, 0]):
+        v[:, p:p + FFT] += z[:, i]
+        d[p:p + FFT] += w * w
+    v = (v / np.maximum(d, 1e-6))[:, FFT // 2:FFT // 2 + b - a]
+    e = min(RATE // 10, (b - a) // 2)   # eased in and out, except at the ends of the sound itself
+    if a > 0:
+        v[:, :e] *= ramp(e)
+    if b < n:
+        v[:, -e:] *= ramp(e)[::-1]
+    out[:, a:b] = v
+    return out
+
+
+def _above(x, quiet):
+    """Without a network: the voice is what stands out above the sound just before and after the words, and what both
+    speakers play alike. What was there anyway (music, wind, traffic) stays at the level it had."""
     n = x.shape[1]
-    y = resample_poly(x, 147, 160, axis=1).astype(np.float32)[:, :LEN]
-    pad = LEN - y.shape[1]
-    y = np.pad(y, ((0, 0), (pad // 2, pad - pad // 2)))
-    v = models.session("demucs.onnx").run(None, {"mix": y[None]})[0][0, 3]
-    v = resample_poly(v[:, pad // 2:LEN - (pad - pad // 2)], 160, 147, axis=1)[:, :n]
-    return np.pad(v, ((0, 0), (0, n - v.shape[1]))).astype(np.float32)
+    w = np.sqrt(np.hanning(FFT + 1)[:-1]).astype(np.float32)
+    y = np.pad(x, ((0, 0), (FFT, 2 * FFT)))
+    at = np.arange(0, y.shape[1] - FFT + 1, HOP)[:, None] + np.arange(FFT)
+    s = np.fft.rfft(y[:, at] * w, axis=-1)
+    size = np.abs(s) + 1e-9
+    calm = np.pad(quiet.astype(np.float32), (FFT, 2 * FFT))[at].mean(1) > 0.99
+    calm[(at[:, 0] < FFT) | (at[:, -1] >= FFT + n)] = False
+    if calm.sum() >= 12:
+        usual = np.quantile(size[:, calm], 0.7, axis=1)
+    else:   # someone talks all the time: the quietest moments of each pitch have to do
+        usual = np.quantile(size, 0.15, axis=1)
+    centre = np.clip(2 * (s[0] * s[1].conj()).real / (size[0] ** 2 + size[1] ** 2), 0, 1) ** 2
+    share = np.clip(1 - 1.2 * usual[:, None] / size, 0, 1) * centre
+    f = np.fft.rfftfreq(FFT, 1 / RATE)
+    share *= np.clip((f - 70) / 40, 0, 1) * np.clip((14000 - f) / 4000, 0, 1)
+    even = np.ones(5) / 5
+    share = np.apply_along_axis(lambda q: np.convolve(q, even, "same"), 2, share)   # neighbouring pitches move together
+    v, z = np.zeros_like(y), np.fft.irfft(s * share, axis=-1) * w
+    for i, a in enumerate(at[:, 0]):
+        v[:, a:a + FFT] += z[:, i]
+    return (v[:, FFT:FFT + n] / (FFT / HOP / 2)).astype(np.float32)
 
 
 def ramp(n):
@@ -82,6 +143,13 @@ def room(bed, talk, a, b):
     return out[:, :need]
 
 
+def _carries(part, voice, exact):
+    """Is this voice in these channels too, louder than -30 dB of itself?"""
+    i, j = int(max(0, exact[0]) * RATE), int(exact[1] * RATE)
+    q = voice[i:j]
+    return bool((np.abs(part[:, i:j] @ q) > 0.03 * (q @ q)).any())
+
+
 def lift(audio, spans, words, strength=1):
     """Removes the voice inside `spans` [(start, end)] of `audio` (float [frames, channels] at 48 kHz, changed in place).
 
@@ -96,24 +164,31 @@ def lift(audio, spans, words, strength=1):
         t0, n = w0 / RATE, w1 - w0
         lo = max([w[1] for w in words if w[1] <= a + 0.06] + [0]) - 0.03
         hi = min([w[0] for w in words if w[0] >= b - 0.06] + [1e9]) + 0.03
-        exact, talk = None, None
+        exact, talk, quiet = None, None, np.ones(n, bool)
+        for p, q in [(a, b), *((c[0], c[1]) for c in words if c[1] > t0 and c[0] < t0 + n / RATE)]:
+            quiet[int(max(0, p - t0 - 0.12) * RATE):int(max(0, q - t0 + 0.12) * RATE)] = False
         for chans in _front(x.shape[0]):
             part = x[list(chans)] if len(chans) == 2 else np.repeat(x[list(chans)], 2, 0)
             if np.abs(part).max() < 1e-5:
                 continue
+            if exact and strength == 1 and not _carries(part, first, exact):
+                continue   # the voice came from the centre alone: music on the sides stays exactly as it was
             v = np.zeros_like(part)
+            # The second try fills in room tone, and has to know about every voice nearby, not only this word's
+            want = (int((a - t0) * RATE), int((b - t0) * RATE)) if strength == 1 else None
             step = int(5.8 * RATE)
             if n <= int(7.6 * RATE):
-                v = separate(part)
+                v = separate(part, quiet, want)
             else:   # a long line: overlapping windows
                 den = np.zeros(n, np.float32) + 1e-6
                 for s in range(0, n, step):
                     e = min(n, s + int(7.6 * RATE))
                     g = np.minimum(np.arange(1, e - s + 1), np.arange(e - s, 0, -1)).astype(np.float32)
-                    v[:, s:e] += separate(part[:, s:e]) * g
+                    v[:, s:e] += separate(part[:, s:e], quiet[s:e], want and (max(0, want[0] - s), min(e, want[1]) - s)) * g
                     den[s:e] += g
                 v /= den
             if exact is None:   # the first (centre or stereo) voice decides the timing for all channels
+                first = v.mean(0)
                 exact = edges(v, a - t0, b - t0, lo - t0, hi - t0)
                 m = np.sqrt((v ** 2).mean(0))
                 talk = (m > 0.06 * m.max() + 1e-6).astype(np.float32)
@@ -129,10 +204,11 @@ def lift(audio, spans, words, strength=1):
     return used
 
 
-def soften(audio, a, b, floor_db=-9.0):
-    """Turns a bang down so it no longer makes anyone jump, easing in and out."""
-    i, j = max(0, int(a * RATE)), min(len(audio), int(b * RATE))
-    if j <= i:
+def soften(audio, a, b, floor_db=-9.0, offset=0):
+    """Turns a bang down so it no longer makes anyone jump, easing in and out. `audio` starts at sample `offset` of the film."""
+    i, j = max(0, int(a * RATE)), int(b * RATE)
+    p, q = max(i, offset), min(j, offset + len(audio))
+    if q <= p:
         return
-    g = 1 + (10 ** (floor_db / 20) - 1) * window(j - i, 0, j - i, int(0.12 * RATE))
-    audio[i:j] = audio[i:j] * g[:, None]
+    g = 1 + (10 ** (floor_db / 20) - 1) * window(j - i, 0, j - i, int(0.12 * RATE))[p - i:q - i]
+    audio[p - offset:q - offset] *= g[:, None]

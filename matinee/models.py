@@ -6,27 +6,34 @@ import os
 import sys
 import threading
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 import numpy as np
 
 from . import media
 
-_live, _lock = {}, threading.Lock()
-THREADS = max(2, min(12, (os.cpu_count() or 4) * 2 // 3))
+_live, _lock, _turn = {}, threading.Lock(), threading.Lock()
+CORES, ROOMY = media.cores(), media.memory() > 14
+THREADS = max(2, min(12, CORES * 2 // 3))   # for one big job at a time
+CREW = max(2, min(12 if ROOMY else 4, CORES))                # for small jobs side by side, on one thread each: more gets done that way
+CUTTERS = max(1, min(4 if ROOMY else 2, CORES // 2))         # the same for shot finding, which needs 250 MB for each
+# Speech: [pieces side by side, threads for each]. A piece needs about 500 MB while it is taken in.
+EARS = [min(4, max(1, CORES // 4)), 3 if CORES >= 12 else 2 if CORES >= 4 else 1] if ROOMY else [1, min(6, CORES)]
 
 
 # A small input per model that may use the graphics card, to compare its answers with the processor's
-PROBE = {"demucs.onnx": ("mix", (1, 2, 343980), 0.1), "transnetv2.onnx": ("input", (1, 100, 27, 48, 3), 255), "siglip2/vision.onnx": ("pixel_values", (4, 3, 224, 224), 1)}
+PROBE = {"transnetv2.onnx": ("input", (1, 100, 27, 48, 3), 255), "siglip2/vision.onnx": ("pixel_values", (4, 3, 224, 224), 1)}
 
 
 def _plain(ort, threads):
     o = ort.SessionOptions()
     o.log_severity_level, o.intra_op_num_threads = 3, threads or THREADS
     o.enable_cpu_mem_arena = False   # the arena keeps gigabytes after one use
+    o.add_session_config_entry("session.intra_op.allow_spinning", "0")   # threads that wait by running in circles slow the others down
     return o
 
 
-def _agree(cpu, fast, probe):
+def _agree(cpu, fast, probe, crew):
     """The graphics card is used only if it gives the same answers, sooner. Drivers differ too much to assume it."""
     name, shape, scale = probe
     x, times, out = np.random.default_rng(0).random(shape, np.float32) * scale, [], []
@@ -37,7 +44,8 @@ def _agree(cpu, fast, probe):
         times.append(time.perf_counter() - t)
     a, b = out[0].ravel().astype(np.float64), out[1].ravel().astype(np.float64)
     same = np.isfinite(a).all() and np.linalg.norm(a - b) <= 0.05 * np.linalg.norm(b) + 1e-6
-    return bool(same and times[0] < times[1])
+    # The processor does several of the small jobs at once, the graphics card one after the other
+    return bool(same and times[0] < times[1] / (max(1, CREW * 0.4) if crew else 1))
 
 
 def session(name, threads=None, gpu=True):
@@ -56,11 +64,20 @@ def session(name, threads=None, gpu=True):
             if want and name in PROBE:
                 try:
                     fast = ort.InferenceSession(path, o, providers=want + ["CPUExecutionProvider"])
-                    if _agree(cpu, fast, PROBE[name]):
+                    if _agree(cpu, fast, PROBE[name], threads == 1):
                         _live[name] = fast
                 except Exception as e:
                     print(f"{name}: the graphics card can't run this ({type(e).__name__}); using the processor", file=sys.stderr)
         return _live[name]
+
+
+def run(name, outputs, inputs, gpu=True):
+    """One small job on one thread. Many may run at once, except on a graphics card, where they take turns."""
+    s = session(name, 1, gpu)
+    if s.get_providers()[0] == "CPUExecutionProvider":
+        return s.run(outputs, inputs)
+    with _turn:
+        return s.run(outputs, inputs)
 
 
 def unload(*names):
@@ -85,47 +102,71 @@ def rest():
 
 # --- where one shot ends and the next begins (TransNetV2) ---
 
-def cuts(small, keep, tick=lambda f: None):
-    """`small`: every frame as 27x48 RGB, `keep`: the same at 9x16. Returns the chance that a new shot starts after each frame.
+class Cuts:
+    """The chance that a new shot starts after each frame, worked out while the film is still being read.
 
+    `small(a, b)` gives frames as 27x48 RGB; `more(keep)` is told of new frames at 9x16. `send` starts a job.
     A plain hard cut in a calm stretch is obvious from the frame difference; the network looks at everything else.
     """
-    n = len(small)
-    out, step, edge = np.zeros(n, np.float32), 70, 15
-    if n < 2:
-        return out
-    d = np.concatenate([np.abs(np.diff(np.array(keep[a:a + 4097], np.int16), axis=0)).mean(axis=(1, 2, 3)) for a in range(0, n - 1, 4096)])
-    around = np.lib.stride_tricks.sliding_window_view(np.pad(d, 8, "edge"), 17)
-    usual = np.median(around[:, [0, 1, 2, 3, 4, 5, 6, 10, 11, 12, 13, 14, 15, 16]], axis=1)
-    hard = np.flatnonzero((d > 9) & (d > 5 * usual + 4))
-    lone = np.array([h for k, h in enumerate(hard) if (k == 0 or h - hard[k - 1] > 12) and (k == len(hard) - 1 or hard[k + 1] - h > 12)], int)
-    calm = d < 4
-    for h in lone:
-        calm[max(0, h - 1):h + 2] = True
-    s = session("transnetv2.onnx")
-    for a in range(0, n, step):
-        m = min(step, n - a)
+    STEP, EDGE, AHEAD = 70, 15, 34
+
+    def __init__(self, small, send, known=None):
+        self.small, self.send, self.jobs, self.known = small, send, {}, known or {}
+        self.d, self.tail, self.n, self.at = np.zeros(0, np.float32), None, 0, 0   # tail: the newest frames, from self.at on
+
+    def more(self, keep, end=False):
+        if len(keep):
+            k = keep if self.tail is None else np.concatenate([self.tail[-1:], keep])
+            self.d = np.concatenate([self.d, np.abs(np.diff(k.astype(np.int16), axis=0)).mean(axis=(1, 2, 3))])
+            self.tail, self.n = keep if self.tail is None else np.concatenate([self.tail, keep]), self.n + len(keep)
+        while self.at < self.n and (end or self.at + self.STEP + self.AHEAD < self.n):
+            self._block(self.at, min(self.STEP, self.n - self.at))
+            self.at += self.STEP
+            self.tail = self.tail[min(self.STEP, len(self.tail) - 1):]
+
+    def _block(self, a, m):
+        if str(a) in self.known:
+            return
+        lo = max(0, a - 30)
+        d = self.d[lo:a + m + self.AHEAD]
+        if not len(d):   # a film of one picture
+            self.known[str(a)] = [0.0] * m
+            return
+        around = np.lib.stride_tricks.sliding_window_view(np.pad(d, 8, "edge"), 17)
+        usual = np.median(around[:, [0, 1, 2, 3, 4, 5, 6, 10, 11, 12, 13, 14, 15, 16]], axis=1)
+        hard = np.flatnonzero((d > 9) & (d > 5 * usual + 4)) + lo
+        lone = np.array([h for k, h in enumerate(hard) if (k == 0 or h - hard[k - 1] > 12) and (k == len(hard) - 1 or hard[k + 1] - h > 12)], int)
+        calm = d < 4
+        for h in lone:
+            calm[max(0, h - 1 - lo):h + 2 - lo] = True
         here = lone[(lone >= a) & (lone < a + m)]
-        drift = np.abs(np.array(keep[a], np.int16) - np.array(keep[a + m - 1], np.int16)).mean()
-        if calm[a:a + m].all() and (len(here) or drift < 10):
-            out[here] = 1
+        drift = np.abs(self.tail[0].astype(np.int16) - self.tail[m - 1]).mean()
+        if calm[a - lo:a + m - lo].all() and (len(here) or drift < 10):
+            y = np.zeros(m)
+            y[here - a] = 1
+            self.known[str(a)] = y.tolist()
         else:
-            idx = np.clip(np.arange(a - edge, a - edge + 100), 0, n - 1)
-            y = s.run(None, {"input": small[idx].astype(np.float32)[None]})[0][0, :, 0]
-            if y.min() < 0 or y.max() > 1:
-                y = 1 / (1 + np.exp(-y))
-            out[a:a + m] = y[edge:edge + m]
-        tick(min(1, (a + m) / n))
-    return out
+            self.jobs[a] = self.send(self._look, a, m, self.n)
+
+    def _look(self, a, m, n):
+        lo, hi = max(0, a - self.EDGE), min(n, a - self.EDGE + 100)
+        x = self.small(lo, hi)
+        idx = np.clip(np.arange(a - self.EDGE, a - self.EDGE + 100), 0, n - 1) - lo
+        y = run("transnetv2.onnx", None, {"input": x[idx].astype(np.float32)[None]})[0][0, :, 0]
+        if y.min() < 0 or y.max() > 1:
+            y = 1 / (1 + np.exp(-y))
+        self.known[str(a)] = np.round(y[self.EDGE:self.EDGE + m].astype(float), 5).tolist()
+
+    def chances(self):
+        return np.concatenate([np.array(self.known[str(a)], np.float32) for a in range(0, self.n, self.STEP)])
 
 
 # --- what a picture shows (SigLIP 2) ---
 
 def see(batch):
     """uint8 RGB pictures [n, 224, 224, 3] to unit vectors."""
-    s = session("siglip2/vision.onnx")
     x = (batch.astype(np.float32) / 127.5 - 1).transpose(0, 3, 1, 2)
-    v = s.run(["pooler_output"], {"pixel_values": x})[0]
+    v = run("siglip2/vision.onnx", ["pooler_output"], {"pixel_values": x})[0]
     return v / np.linalg.norm(v, axis=1, keepdims=True)
 
 
@@ -178,12 +219,12 @@ def hear(clips):
     m = (np.abs(np.fft.rfft(fr, axis=-1)) ** 2).astype(np.float32) @ bank
     db = 10 * np.log10(np.maximum(m, 1e-10))
     db = np.maximum(db, db.max(axis=(1, 2), keepdims=True) - 120)
-    return session("ced.onnx", gpu=False).run(None, {"feats": db.transpose(0, 2, 1).astype(np.float32)})[0]
+    return run("ced.onnx", None, {"feats": db.transpose(0, 2, 1).astype(np.float32)}, gpu=False)[0]
 
 
 # --- speech to words (Whisper) ---
 
-_whisper = None
+_whisper, _mine = None, threading.local()
 
 
 def whisper():
@@ -191,71 +232,188 @@ def whisper():
     with _lock:
         if _whisper is None:
             from faster_whisper import WhisperModel
-            path, kw = str(media.models() / "whisper"), dict(cpu_threads=THREADS, num_workers=1)
-            _whisper = WhisperModel(path, device="cpu", compute_type="int8", **kw)
+            _whisper = WhisperModel(str(media.models() / "whisper"), device="cpu", compute_type="int8", cpu_threads=EARS[1], num_workers=EARS[0])
             # Whisper sometimes writes swear words as "f***". Forbidding the star makes it write what was said.
             v = _whisper.hf_tokenizer.get_vocab()
             _whisper.stars = [-1] + sorted(i for t, i in v.items() if "*" in t)
+            # Taking in half a minute of sound is by far the slowest step. What the language check
+            # took in is used again. (Leaving out the empty rest after a short piece is quicker, but loses words.)
+            take_in, had = _whisper.encode, {}
+
+            def once(x):
+                k = hash(np.ascontiguousarray(x).tobytes())
+                if k in had:
+                    return had.pop(k)
+                y = take_in(x)
+                if x.ndim == 2 and len(had) < 5 and getattr(_mine, "keep", False):
+                    had[k] = y
+                return y
+            _whisper.encode = once
     return _whisper
 
 
-def words(audio, language=None, hint=None, tick=lambda f: None, offset=0.0, quick=False):
-    """[[start, end, word, chance]] for 16 kHz mono float audio."""
+def several(job, items, tick=lambda f: None):
+    """job(item) for every item, as many at once as speech allows. An error or a stop (raised by `tick`) ends the rest."""
+    items, out = list(items), {}
+    with ThreadPoolExecutor(EARS[0]) as ex:
+        try:
+            jobs = {ex.submit(job, x): i for i, x in enumerate(items)}
+            left = set(jobs)
+            while left:
+                done, left = wait(left, 0.5, FIRST_COMPLETED)
+                for j in done:
+                    out[jobs[j]] = j.result()
+                tick(len(out) / len(items))
+        except BaseException:
+            ex.shutdown(wait=False, cancel_futures=True)
+            raise
+    return [out[i] for i in range(len(items))]
+
+
+def _timed(segs, keep):
+    return [[x.start, x.end, x.word.strip(), round(x.probability, 3)] for s in segs if keep(s) for x in s.words or []]
+
+
+def words(audio, language, hint=None, offset=0.0):
+    """[[start, end, word, chance]] heard in a short piece of 16 kHz mono sound."""
     w = whisper()
-    segs, info = w.transcribe(audio, language=language, word_timestamps=True, condition_on_previous_text=False, suppress_tokens=w.stars,
-                              initial_prompt=hint, beam_size=1 if quick else 3, vad_filter=not quick, no_speech_threshold=0.7,
-                              vad_parameters=None if quick else {"min_silence_duration_ms": 700, "speech_pad_ms": 350, "threshold": 0.35})
-    out, total = [], max(len(audio) / 16000, 0.1)
-    for s in segs:
-        if s.compression_ratio > 2.6 or (s.no_speech_prob > 0.85 and s.avg_logprob < -1):
-            continue   # made-up text over music or noise
-        out += [[round(x.start + offset, 3), round(max(x.end, x.start + 0.02) + offset, 3), x.word.strip(), round(x.probability, 3)] for x in s.words or []]
-        tick(min(1, s.end / total))
-    return out, info.language
+    segs, _ = w.transcribe(audio, language=language, word_timestamps=True, condition_on_previous_text=False, suppress_tokens=w.stars, initial_prompt=hint, beam_size=1, no_speech_threshold=0.7)
+    # Text that repeats itself, or comes from near silence, is made up
+    return [[round(a + offset, 3), round(max(b, a + 0.02) + offset, 3), t, p] for a, b, t, p in _timed(segs, lambda s: s.compression_ratio <= 2.6 and not (s.no_speech_prob > 0.85 and s.avg_logprob < -1))]
 
 
-def missed(audio, heard, language):
+def _pieces(spots, least=80, most=110):
+    """Splits the talking into pieces of about a minute and a half, at the longest pause around there."""
+    out, now, long = [], [], 0.0
+    for z in spots:
+        now.append(z)
+        long += (z["end"] - z["start"]) / 16000
+        if long >= most:
+            run, best = 0.0, None
+            for i in range(1, len(now)):
+                run += (now[i - 1]["end"] - now[i - 1]["start"]) / 16000
+                gap = now[i]["start"] - now[i - 1]["end"]
+                if run >= least and (best is None or gap > best[0]):
+                    best = (gap, i)
+            i = best[1] if best else len(now)
+            out.append(now[:i])
+            now = now[i:]
+            long = sum(z["end"] - z["start"] for z in now) / 16000
+    return out + [now] if now else out
+
+
+NAMES = {"eng": "en", "spa": "es", "fre": "fr", "fra": "fr", "ger": "de", "deu": "de", "ita": "it", "jpn": "ja", "chi": "zh", "zho": "zh", "kor": "ko", "por": "pt", "rus": "ru", "hin": "hi", "ara": "ar", "dut": "nl", "nld": "nl",
+         "swe": "sv", "nor": "no", "nob": "no", "dan": "da", "fin": "fi", "pol": "pl", "tur": "tr", "cze": "cs", "ces": "cs", "hun": "hu", "gre": "el", "ell": "el", "heb": "he", "tha": "th", "ukr": "uk", "vie": "vi", "ind": "id"}
+
+
+def _votes(audio, piece):
+    """How likely each language is at the start of a piece."""
+    w = whisper()
+    x = w.feature_extractor(np.concatenate([audio[z["start"]:z["end"]] for z in piece]))[:, :-1]
+    _mine.keep = True
+    try:
+        return dict(w.detect_language(features=x)[2])
+    finally:
+        _mine.keep = False
+
+
+def tongue(audio, pieces, tag=""):
+    """The film's language, by a vote of pieces from all over it. The opening alone can mislead (a song, a scene abroad).
+    What the file says about itself counts as one vote."""
+    sums = {tag: 1.0} if tag else {}
+    for i in dict.fromkeys(int(len(pieces) * k) for k in (0.5, 0.25, 0.75, 0.1, 0.9)) if pieces else ():
+        for k, p in _votes(audio, pieces[i]).items():
+            sums[k] = sums.get(k, 0) + p
+        best = sorted(sums.values(), reverse=True) + [0]
+        if best[0] - best[1] > 1.4:
+            break
+    return max(sums, key=sums.get) if sums else "en"
+
+
+def listen(audio, tag="", tick=lambda f: None, known=None):
+    """Every word of the film: ([[start, end, word, chance]], language). Pieces already in `known` are not heard again."""
+    from faster_whisper.transcribe import restore_speech_timestamps
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+    known = {} if known is None else known
+    pieces = _pieces(get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=700, speech_pad_ms=350, threshold=0.35)))
+    tick(0.02)
+    w = whisper()
+    tag = NAMES.get(tag, tag)
+    tag = tag if tag in w.supported_languages else ""
+    # What the file says about its language is believed at first, and checked with a piece from the middle on the way
+    middle, sure = pieces[len(pieces) // 2] if pieces else None, []
+    language = known.get("language") or tag or tongue(audio, pieces)
+    if language != tag or not pieces:
+        known["language"] = language
+
+    def hear(piece):
+        k = f"{language} {piece[0]['start']}-{piece[-1]['end']}"
+        if piece is middle and "language" not in known:
+            sure.append(_votes(audio, piece).get(tag, 0))
+        if k not in known:
+            segs, _ = w.transcribe(np.concatenate([audio[z["start"]:z["end"]] for z in piece]), language=language, word_timestamps=True, condition_on_previous_text=False, suppress_tokens=w.stars, beam_size=3, no_speech_threshold=0.7)
+            segs = (s for s in segs if s.compression_ratio <= 2.6 and not (s.no_speech_prob > 0.85 and s.avg_logprob < -1))   # made-up text over music or noise
+            known[k] = [[round(a, 3), round(max(b, a + 0.02), 3), t, p] for a, b, t, p in _timed(restore_speech_timestamps(segs, piece, 16000), lambda s: True)]
+        return known[k]
+    while True:
+        heard = sum(several(hear, pieces, lambda f: tick(0.02 + f * 0.6)), [])
+        if "language" not in known:
+            known["language"] = language if sure and sure[0] > 0.5 else tongue(audio, pieces, tag)
+            if known["language"] != language:
+                language = known["language"]
+                continue
+        break
+    return sorted(heard + _missed(audio, heard, language, lambda f: tick(0.62 + f * 0.38), known)), language
+
+
+def _missed(audio, heard, language, tick, known):
     """Words the first listen skipped. After loud music the voice detector can stay deaf for a while, so it is restarted
     every few seconds wherever nothing was heard, and what it finds is listened to again."""
     from faster_whisper.vad import VadOptions, get_speech_timestamps
-    opts, spots, last = VadOptions(threshold=0.35, min_silence_duration_ms=400, speech_pad_ms=200, min_speech_duration_ms=200), [], 0.0
+    opts, spots, last, looks = VadOptions(threshold=0.35, min_silence_duration_ms=400, speech_pad_ms=200, min_speech_duration_ms=200), [], 0.0, []
     for w in [*heard, [len(audio) / 16000] * 2]:
         at = last
         while w[0] - last > 0.8 and at < w[0]:
-            for z in get_speech_timestamps(audio[int(at * 16000):int(min(w[0], at + 5) * 16000)], opts):
-                a, b = at + z["start"] / 16000, at + z["end"] / 16000
-                if spots and a - spots[-1][1] < 0.5:
-                    spots[-1][1] = max(b, spots[-1][1])
-                else:
-                    spots.append([a, b])
+            looks.append((at, min(w[0], at + 5)))
             at += 4
         last = max(last, w[1])
-    out, group, full = [], [], 0.0
+    found = several(lambda q: get_speech_timestamps(np.array(audio[int(q[0] * 16000):int(q[1] * 16000)]), opts), looks, lambda f: tick(f * 0.1))
+    for (at, _), zs in zip(looks, found):
+        for z in zs:
+            a, b = at + z["start"] / 16000, at + z["end"] / 16000
+            if spots and a - spots[-1][1] < 0.5:
+                spots[-1][1] = max(b, spots[-1][1])
+            else:
+                spots.append([a, b])
+    groups, full = [[]], 0.0
+    for a, b in spots:
+        a, b = max(0, a - 0.4), min(len(audio) / 16000, b + 0.4, a + 24)
+        if groups[-1] and full + b - a > 27:
+            groups.append([])
+            full = 0.0
+        groups[-1].append((a, b))
+        full += b - a + 0.8
 
-    def listen():
-        quiet, parts, starts, at = np.zeros(12800, np.float32), [], [], 0
+    def hear(group):
+        k = "again " + " ".join(f"{a:.2f}" for a, _ in group)
+        if k in known:
+            return known[k]
+        quiet, parts, starts, at, out = np.zeros(12800, np.float32), [], [], 0, []
         for a, b in group:   # several short pieces in one go, with a pause between
             x = audio[int(a * 16000):int(b * 16000)]
             starts.append((at / 16000, a, len(x) / 16000))
             parts += [x, quiet]
             at += len(x) + len(quiet)
         w = whisper()
-        for s in w.transcribe(np.concatenate(parts), language=language, word_timestamps=True, condition_on_previous_text=False, suppress_tokens=w.stars, beam_size=3)[0]:
-            if s.avg_logprob < -0.8 or s.compression_ratio > 2.6:
-                continue   # a guess
-            for x in s.words or []:
-                t0, a, n = next((q for q in reversed(starts) if q[0] <= (x.start + x.end) / 2), starts[0])
-                p, q = a + max(0, x.start - t0), a + min(n, x.end - t0)
-                if q - p > 0.02 and not any(h[0] < q and h[1] > p for h in heard):
-                    out.append([round(p, 3), round(q, 3), x.word.strip(), round(x.probability, 3)])
+        segs, _ = w.transcribe(np.concatenate(parts), language=language, word_timestamps=True, condition_on_previous_text=False, suppress_tokens=w.stars, beam_size=3, temperature=AGAIN)
+        for x0, x1, text, sure in _timed(segs, lambda s: s.avg_logprob >= -0.8 and s.compression_ratio <= 2.6):   # the rest is a guess
+            t0, a, n = next((q for q in reversed(starts) if q[0] <= (x0 + x1) / 2), starts[0])
+            p, q = a + max(0, x0 - t0), a + min(n, x1 - t0)
+            if q - p > 0.02 and not any(h[0] < q and h[1] > p for h in heard):
+                out.append([round(p, 3), round(q, 3), text, sure])
+        known[k] = out
+        return out
+    return sum(several(hear, [g for g in groups if g], lambda f: tick(0.1 + f * 0.9)), [])
 
-    for a, b in spots:
-        a, b = max(0, a - 0.4), min(len(audio) / 16000, b + 0.4, a + 24)
-        if group and full + b - a > 27:
-            listen()
-            group, full = [], 0.0
-        group.append((a, b))
-        full += b - a + 0.8
-    if group:
-        listen()
-    return out
+
+AGAIN = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]

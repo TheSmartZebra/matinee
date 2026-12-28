@@ -2,11 +2,15 @@
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
 from fractions import Fraction
+from functools import lru_cache
 from pathlib import Path
+
+import numpy as np
 
 WIN = sys.platform == "win32"
 HIDE = {"creationflags": 0x08000000} if WIN else {}   # no black console windows on Windows
@@ -31,7 +35,7 @@ def trust():
 
 
 def models():
-    return next((p for p in (BUNDLE / "models", ROOT / "models") if (p / "demucs.onnx").exists()), ROOT / "models")
+    return next((p for p in (BUNDLE / "models", ROOT / "models") if (p / "whisper/model.bin").exists()), ROOT / "models")
 
 
 def tool(name):
@@ -40,6 +44,59 @@ def tool(name):
     if not found:
         raise RuntimeError(f"{name} is missing. Install ffmpeg, or reinstall Matinee.")
     return found
+
+
+class awake:
+    """Keeps the computer from dozing off in the middle of a long job. The screen may still go dark."""
+    def __enter__(self):
+        self.p = None
+        try:
+            if WIN:
+                import ctypes
+                ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
+            else:
+                me = str(os.getpid())
+                exe, args = ("caffeinate", ["-i", "-w", me]) if sys.platform == "darwin" else ("systemd-inhibit", ["--what=idle", "--mode=block", "--who=Matinee", "--why=Working on a film", "tail", "-f", f"--pid={me}", "/dev/null"])
+                if shutil.which(exe):
+                    self.p = popen([exe, *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, AttributeError):
+            pass   # then it may sleep; the work goes on when it wakes
+        return self
+
+    def __exit__(self, *_):
+        if WIN:
+            try:
+                import ctypes
+                ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)
+            except (OSError, AttributeError):
+                pass
+        elif self.p:
+            self.p.terminate()
+            self.p.wait()
+
+
+def cores():
+    """How many processor threads this program may use."""
+    try:
+        return len(os.sched_getaffinity(0)) or 1
+    except AttributeError:
+        return os.cpu_count() or 4
+
+
+def memory():
+    """The computer's memory in GB."""
+    try:
+        if WIN:
+            import ctypes
+
+            class Status(ctypes.Structure):
+                _fields_ = [("size", ctypes.c_uint32), ("load", ctypes.c_uint32), *((x, ctypes.c_uint64) for x in ("total", "free", "c", "d", "e", "f", "g"))]
+            m = Status()
+            m.size = ctypes.sizeof(m)
+            return m.total / 1e9 if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)) else 8.0
+        return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 1e9
+    except (OSError, ValueError, AttributeError):
+        return 8.0
 
 
 def run(args, **k):
@@ -84,7 +141,9 @@ def probe(path):
         except (RuntimeError, ValueError):
             pass
     lang = lambda s: s.get("tags", {}).get("language", "")
-    best = max(audio, key=lambda s: (s.get("disposition", {}).get("default", 0), lang(s) in ("eng", "en"), s.get("channels", 0))) if audio else None
+    # English first, since the word lists are English, but never a track where someone talks about the film
+    aside = lambda s: any(s.get("disposition", {}).get(k) for k in ("comment", "visual_impaired", "hearing_impaired")) or bool(re.search(r"comment|descri|director", s.get("tags", {}).get("title", ""), re.I))
+    best = max(audio, key=lambda s: (not aside(s), lang(s) in ("eng", "en"), s.get("disposition", {}).get("default", 0), s.get("channels", 0))) if audio else None
     return {"path": str(path), "name": Path(path).stem.encode("utf8", "replace").decode("utf8"), "duration": float(d["format"].get("duration") or v.get("duration") or 0),
             "size": int(d["format"].get("size", 0)), "width": v["width"], "height": v["height"], "fps": [fps.numerator, fps.denominator],
             "vindex": v["index"], "vcodec": v["codec_name"], "pix": v.get("pix_fmt", "yuv420p"), "sar": v.get("sample_aspect_ratio", "1:1"),
@@ -124,6 +183,30 @@ def tonemap(info):
     if not info["hdr"]:
         return ""
     return "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,"
+
+
+@lru_cache(8)
+def _taps(up, down):
+    """A low-pass filter (Kaiser window), split into one short row per position between two samples."""
+    m = max(up, down)
+    t = np.arange(-10 * m, 10 * m + 1)
+    h = np.sinc(t / m) * np.kaiser(len(t), 5.0)
+    h *= up / h.sum()
+    n = -(-len(h) // up)
+    return np.pad(h, (0, n * up - len(h))).reshape(n, up).T[:, ::-1].astype(np.float32), 10 * m
+
+
+def resample(x, up, down):
+    """x [..., n] at up/down times its rate."""
+    rows, half = _taps(up, down)
+    n, size = x.shape[-1], rows.shape[1]
+    out = np.empty((*x.shape[:-1], -(-n * up // down)), np.float32)
+    padded = np.pad(x.astype(np.float32), [(0, 0)] * (x.ndim - 1) + [(size, size + half // up + 1)])
+    for a in range(0, out.shape[-1], 1 << 18):
+        at = np.arange(a, min(out.shape[-1], a + (1 << 18)), dtype=np.int64) * down + half
+        first = at // up - size + 1 + size
+        out[..., a:a + len(at)] = np.einsum("...ij,ij->...i", padded[..., first[:, None] + np.arange(size)], rows[at % up])
+    return out
 
 
 def even(x):

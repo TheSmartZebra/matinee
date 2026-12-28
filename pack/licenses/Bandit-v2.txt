@@ -1,0 +1,11 @@
+speech.onnx
+
+This file separates speech from music and other sound. It is adapted from "checkpoint-multi.ckpt" of
+"Model Weights for 'Remastering Divide and Remaster: A Cinematic Audio Source Separation Dataset with Multilingual Support'"
+by Karn N. Watcharasupat, Chih-Wei Wu and Iroro Orife, 2024, https://zenodo.org/records/12701995 (doi 10.5281/zenodo.12701995),
+used under the Creative Commons Attribution-ShareAlike 4.0 International licence,
+https://creativecommons.org/licenses/by-sa/4.0/ . The authors do not endorse Matinee.
+
+Changes: only the speech part was kept, it was converted to the ONNX format, and its numbers are stored in half precision.
+This changed file is offered under the same licence, CC BY-SA 4.0. It comes without any warranty.
+The network's design comes from https://github.com/kwatcharasupat/bandit-v2 (Apache License 2.0).

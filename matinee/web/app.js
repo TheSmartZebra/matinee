@@ -21,7 +21,7 @@ function el(tag, props, ...kids) {
 async function api(path, body) {
   const r = await fetch("/api/" + path, body === undefined ? { headers: { "x-matinee": key } } : { method: "POST", headers: { "x-matinee": key, "content-type": "application/json" }, body: JSON.stringify(body) });
   const d = await r.json();
-  if (!r.ok) throw new Error(d.error || "Something went wrong.");
+  if (!r.ok || d.failed) throw new Error(d.error || "Something went wrong.");
   return d;
 }
 const media = p => `/media/${film ? film.id : ""}/${p}?k=${encodeURIComponent(key)}`;
@@ -32,6 +32,23 @@ const say = (t, calm) => {
   if (t) d.open ? d.append(note()) : n.append(note());
 };
 const guard = f => async (...a) => { try { const x = await f(...a); say(""); return x; } catch (e) { say(e.message); } };
+// A question in the window itself. Gives true or false; Escape is always the harmless answer. Without "no" it only tells something.
+function ask(title, text, yes = "OK", no = null) {
+  const d = $("#ask"), was = document.activeElement;
+  return new Promise(done => {
+    const b = el("button", { class: "go", onclick: () => d.close("yes") }, yes), c = no ? el("button", { onclick: () => d.close("") }, no) : null;
+    d.replaceChildren(el("h1", { id: "askt" }, title), el("p", { id: "askp", style: { overflowWrap: "anywhere", whiteSpace: "pre-line" } }, text), el("div", { class: "end" }, c || "", b));
+    d.returnValue = "";
+    d.onclose = () => { if (was && was.isConnected) was.focus({ preventScroll: true }); done(d.returnValue === "yes"); };
+    d.showModal(); (c || b).focus();
+  });
+}
+// The Tab key stays inside an open box
+addEventListener("keydown", e => {
+  const d = e.key === "Tab" && [...document.querySelectorAll("dialog[open]")].pop(); if (!d) return;
+  const l = [...d.querySelectorAll("button,input,select,a[href]")].filter(x => !x.disabled && x.getClientRects().length), i = l.indexOf(document.activeElement);
+  if (l.length && (i < 0 || i === (e.shiftKey ? 0 : l.length - 1))) { e.preventDefault(); l[e.shiftKey ? l.length - 1 : 0].focus(); }
+});
 const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 let fields = 0;
 const field = (label, input) => { input.id = "f" + ++fields; return [el("label", { class: "f", htmlFor: input.id }, label), input]; };
@@ -60,7 +77,7 @@ async function home() {
       el("div", { class: "lib" }, about.movies.map(m => el("div", {},
         el("button", { class: "pic", "aria-label": "Open " + m.name, style: m.scanned ? { backgroundImage: `url("/media/${m.id}/stills/${String(Math.round(m.duration * .3) * 2).padStart(6, "0")}.jpg?k=${encodeURIComponent(key)}")` } : {}, onclick: guard(() => openId(m.id)) }),
         el("div", { class: "cap" }, el("div", {}, m.name, el("div", { class: "dim small" }, clock(m.duration) + (m.here ? m.scanned ? "" : ", not scanned yet" : ", file moved or deleted"))),
-          el("button", { class: "plain dim", title: "Forget this film and delete Matinee’s working files. The film itself stays.", "aria-label": "Forget " + m.name, onclick: guard(async () => { if (confirm(`Forget “${m.name}”? Matinee’s working files and your choices for it are deleted. The film itself stays.`)) { await api("forget", { id: m.id }); home(); } }) }, "✕")))))) : null));
+          el("button", { class: "plain dim", title: "Forget this film and delete Matinee’s working files. The film itself stays.", "aria-label": "Forget " + m.name, onclick: guard(async () => { if (await ask(`Forget “${m.name}”?`, "Matinee’s working files and your choices for it are deleted. The film itself stays.", "Forget", "Cancel")) { await api("forget", { id: m.id }); home(); } }) }, "✕")))))) : null));
   guard(browse)(dir);
   if (about.job && about.job.state === "running" && about.job.kind === "download") helperDialog();
 }
@@ -69,11 +86,13 @@ async function browse(d) {
   const box = $("#browser"); if (!box) return;
   const path = el("input", { type: "text", value: b.path, "aria-label": "Folder or film path", onkeydown: guard(async e => { if (e.key === "Enter") /\.\w{2,4}["'\s]*$/.test(path.value) ? await openPath(path.value) : await browse(path.value); }) });
   box.replaceChildren(el("div", { class: "places" }, b.places.map(p => el("button", { onclick: guard(() => browse(p.path)) }, p.name))),
-    el("div", { class: "files" }, el("div", { class: "where" }, el("button", { disabled: !b.up, onclick: guard(() => browse(b.up)) }, "Up"), path),
+    el("div", { class: "files" }, el("div", { class: "where" }, el("button", { disabled: !b.up, onclick: guard(() => browse(b.up)) }, "Up"), path, about.picker ? el("button", { onclick: guard(async e => { const p = await choose(e.currentTarget, { where: dir }); if (p) await openPath(p); }) }, "Choose a film…") : null),
       el("div", { class: "list" }, b.files.map(f => el("button", { class: "film", onclick: guard(() => openPath(f.path)) }, el("span", {}, f.name), el("span", { class: "dim num" }, size(f.size)))),
         b.dirs.map(p => el("button", { onclick: guard(() => browse(p.path)) }, el("span", {}, p.name + "/"))),
         b.files.length + b.dirs.length ? null : el("p", { class: "dim", style: { padding: "12px" } }, "No films here."))));
 }
+// The system's own file window. Nothing chosen gives "".
+async function choose(b, what) { b.disabled = true; try { return (await api("pick", what)).path; } finally { b.disabled = false; b.focus(); } }
 async function openPath(p) { film = await api("open", { path: p }); show(); }
 async function openId(id) { film = await api("movie?id=" + id); show(); }
 
@@ -85,16 +104,39 @@ function show() {
   film.scanned ? editor() : before();
 }
 function before() {
-  const h = film.duration / 3600;
+  const h = film.duration / 3600, none = about.app.provider === "none";
+  const tracks = film.tracks.length > 1 ? el("select", {}, film.tracks.map(t => el("option", { value: t.index, selected: t.index === film.track }, t.name))) : null;
   $("#main").replaceChildren(el("div", { class: "wait" }, el("h1", {}, film.name),
     el("p", { class: "dim" }, `${long(film.duration)}, ${film.width} × ${film.height}${film.hdr ? ", HDR" : ""}`),
     el("p", {}, "First, Matinee goes through the whole film once: every word, every camera cut, every picture and sound. After that, changing what to remove is instant."),
-    el("p", {}, about.app.provider === "none" ? "Without a second look, picture scenes are judged by the fast model alone, which makes more mistakes. Words are found equally well." : `Then ${name(about.app.provider)} takes a careful second look at the moments that matter.`, " ", el("button", { class: "plain", style: { textDecoration: "underline" }, onclick: helperDialog }, "Change")),
+    tracks ? field("Sound track to listen to and keep", tracks) : null,
+    none ? el("div", { class: "opt first" }, el("div", {}, el("h2", {}, LOOK.ask),
+      el("p", { class: "small", style: { marginTop: "6px" } }, LOOK.why + (about.can_run_local ? LOOK.local : "")),
+      el("button", { class: "go", onclick: () => helperDialog(about.can_run_local ? "local" : null) }, LOOK.choose))) : el("p", {}, `Then ${name(about.app.provider)} takes a careful second look at the moments that matter. `, el("button", { class: "plain", style: { textDecoration: "underline" }, onclick: () => helperDialog() }, "Change")),
     film.job && film.job.error ? el("p", { style: { color: "var(--cut)" } }, film.job.error) : null,
     el("p", { class: "dim small" }, h > .5 ? "A long film can take an hour or more on a laptop. You can use the computer meanwhile." : ""),
-    el("button", { class: "go", disabled: !film.here, onclick: guard(async () => { film = await api("scan", { id: film.id }); show(); }) }, "Go through the film")));
+    el("button", { class: none ? "" : "go", disabled: !film.here, onclick: guard(async () => { film = await api("scan", { id: film.id, ...(tracks ? { track: +tracks.value } : {}) }); show(); }) }, none ? LOOK.skip : "Go through the film"),
+    film.scanned ? el("button", { style: { marginLeft: "9px" }, onclick: show }, "Back") : null));
 }
 const name = id => id === "none" ? "Fast look only" : (about.providers.find(p => p.id === id) || {}).name;
+// How a removed word is described. SEPARATOR: does this version carry a model that takes the voice out and leaves the music?
+const SEPARATOR = true;
+const LIFT = SEPARATOR
+  ? { way: "Lift the voice out, keep the background", own: "Lift out the voices", key: "Word lifted out", one: "word lifted out", many: "words lifted out", heard: "lifted out", note: "" }
+  : { way: "Silence the word", own: "Silence it", key: "Word silenced", one: "word silenced", many: "words silenced", heard: "silenced", note: "Music and other sounds under a removed word go silent with it for that moment." };
+// Everything the page says about the fast look and the second look, and how strongly it asks for one, is here.
+const LOOK = {
+  needed: () => !film.reviewed && film.beats > 0,   // true: the headline says the pictures aren't checked, and the second look is the main button
+  headline: "Pictures not checked yet", part: "Second look not finished",
+  ask: "Who takes the second look at the pictures?",
+  why: "The fast look alone finds words just as well, but it misses most violent and frightening scenes. A second look, by a model that really understands pictures, finds nearly all of them.",
+  local: " The one that runs on this computer is free and keeps everything here; it is one download of about 3.4 GB.",
+  choose: "Choose the second look", skip: "Continue without it",
+  joins: "The joins should be well hidden, but the scenes themselves still need a second look.",
+  nothing: "The fast look found nothing to cut with these limits, but it misses a lot.",
+  note: "Only the fast model has judged the pictures, and it misses most violent and frightening scenes. Run a second look before showing this to a child.",
+  nobody: "Fast look only. It misses most violent and frightening scenes.",
+};
 const TITLES = { scan: "Going through the film", review: "Taking a second look", export: "Making your film", download: "Downloading" };
 function waiting(j) {
   stopPlayer();
@@ -131,7 +173,7 @@ function editor() {
         el("div", { class: "under" }, el("div", { class: "seg", id: "how" }), el("span", { class: "dim small", id: "clipnote" }))),
       el("div", { class: "side", id: "side" })),
     el("div", { class: "strip", id: "strip", tabIndex: 0, role: "slider", "aria-label": "Place in the film", "aria-valuemin": 0, "aria-valuemax": Math.round(film.duration), onpointerdown: scrub, onpointermove: e => e.buttons && scrub(e) }),
-    el("div", { class: "key" }, el("span", {}, el("b", { style: { background: "var(--cut)" } }), "Taken out"), el("span", {}, el("b", { style: { background: "var(--word)" } }), "Word lifted out"), el("span", {}, el("b", { style: { background: "var(--soft)" } }), "Bang softened"), el("span", { class: "num", id: "pos" })),
+    el("div", { class: "key" }, el("span", {}, el("b", { style: { background: "var(--cut)" } }), "Taken out"), el("span", {}, el("b", { style: { background: "var(--word)" } }), LIFT.key), el("span", {}, el("b", { style: { background: "var(--soft)" } }), "Bang softened"), el("span", { class: "num", id: "pos" })),
     el("div", { class: "tabs", id: "tabs" }), el("div", { id: "list" }))));
   limits(); results(); how();
 }
@@ -154,7 +196,7 @@ function limits() {
     el("section", {}, el("details", { "data-g": "words", open: open.has("words") || !open.size }, el("summary", {}, "Language", el("span", { class: "dim small" }, `${Object.values(s.words).filter(Boolean).length} of ${Object.keys(s.words).length} removed`)),
       Object.entries(C.words).map(([k, [n, ex]]) => el("label", { class: "tick" }, el("input", { type: "checkbox", checked: s.words[k], onchange: e => set({ preset: "custom", words: { ...s.words, [k]: e.target.checked } }) }), el("span", {}, n, el("div", { class: "dim small" }, ex)))),
       el("label", { class: "f" }, "Your own words or phrases (* matches any ending)"), own("own_words", "Add a word", "Type one and press Enter"),
-      field("How to remove words", el("select", { onchange: e => set({ word_way: e.target.value }) }, [["lift", "Lift the voice out, keep the background"], ["cut", "Cut the moment out"]].map(([v, t]) => el("option", { value: v, selected: s.word_way === v }, t)))))),
+      field("How to remove words", el("select", { onchange: e => set({ word_way: e.target.value }) }, [["lift", LIFT.way], ["cut", "Cut the moment out"]].map(([v, t]) => el("option", { value: v, selected: s.word_way === v }, t)))))),
     ...Object.entries(groups).map(([g, items]) => el("section", {}, el("details", { "data-g": g, open: open.has(g) }, el("summary", {}, g, el("span", { class: "dim small" }, (n => n ? `${n} of ${items.length} limited` : "all kept")(items.filter(([id]) => s.scenes[id]).length))),
       items.map(([id, n, d]) => { const v = el("span", { class: "v" + (s.scenes[id] ? " on" : "") }, HOW[s.scenes[id]]);
         return el("div", { class: "lim", title: d }, el("div", {}, n, el("div", {}, v)), el("input", { type: "range", min: 0, max: 4, value: s.scenes[id], "aria-label": n, "aria-valuetext": HOW[s.scenes[id]], oninput: e => { v.textContent = HOW[e.target.value]; v.className = "v" + (+e.target.value ? " on" : ""); }, onchange: e => set({ preset: "custom", scenes: { ...s.scenes, [id]: +e.target.value } }) })); })))),
@@ -163,20 +205,23 @@ function limits() {
 const pick = guard((ids, v) => change({ picks: Object.fromEntries(ids.map(i => [i, v])) }));
 const still = t => media("stills/" + String(Math.min(film.stills - 1, Math.max(0, Math.floor(t * film.fps / film.every)))).padStart(6, "0") + ".jpg");
 const grade = c => c.grade >= 80 ? ["a", "Well hidden"] : c.grade >= 55 ? ["b", "May show a little"] : ["d", "Worth checking"];
-const BY = { review: "second look", "quick look": "fast look, unconfirmed", heard: "heard", subtitles: "from the subtitles", measured: "measured" };
+const foreign = () => { const l = film.language; if (!l || l.startsWith("en") || l === "und") return ""; try { return new Intl.DisplayNames(["en"], { type: "language" }).of(l) || l; } catch { return l; } };
+const BY = { review: "second look", "quick look": "fast look, unconfirmed", heard: "heard", subtitles: "from the subtitles", measured: "measured", you: "your choice" };
 function results() {
   const p = film.plan, gone = p.total - p.keep, weak = p.cuts.filter(c => c.grade < 55).length, some = p.cuts.filter(c => c.grade < 80).length;
   $("#sum").replaceChildren(el("div", {}, el("div", { class: "big num" }, clock(p.keep)), el("div", { class: "dim small num" }, `was ${clock(p.total)}`)),
     el("div", {}, el("div", { class: "big num" }, String(p.cuts.length)), el("div", { class: "dim small" }, `${p.cuts.length === 1 ? "cut" : "cuts"}, ${long(gone)} in all`)),
-    el("div", {}, el("div", { class: "big num" }, String(p.lifts.length)), el("div", { class: "dim small" }, p.lifts.length === 1 ? "word lifted out" : "words lifted out")),
+    el("div", {}, el("div", { class: "big num" }, String(p.lifts.length)), el("div", { class: "dim small" }, p.lifts.length === 1 ? LIFT.one : LIFT.many), foreign() ? el("div", { class: "small", style: { color: "var(--cut)" } }, film.subtitles ? "subtitles only" : "not checked") : null),
     el("div", { class: "grow" }), el("button", { class: "go", disabled: !film.here || !p.keep, onclick: exportDialog }, "Make the film"));
-  const short = p.keep / p.total;
-  $("#side").replaceChildren(...el("div", {}, el("h2", { style: { marginBottom: "6px" } }, !film.here ? "The film has moved" : short < .5 ? "Not much film left" : weak ? "A few joins to look at" : "Ready when you are"),
-    el("p", {}, !film.here ? `It was at ${film.path}. Put it back, or open it from its new place.` : short < .5 ? `Only ${Math.round(short * 100)}% stays. The story may be hard to follow.` : weak ? `${weak} of ${pl(p.cuts.length, "join", "joins")} ${weak === 1 ? "is" : "are"} worth checking. Preview ${weak === 1 ? "it" : "them"}, or keep that moment.` : some ? `${some} of ${pl(p.cuts.length, "join", "joins")} may show a little. Preview ${some === 1 ? "it" : "them"} under Joins.` : p.cuts.length ? "Every join should be well hidden." : "Nothing needs cutting with these limits."),
-    el("p", { class: "dim small" }, film.reviewed ? `The second look covered ${film.reviewed} of ${film.beats} moments.` : "Pictures were only judged by the fast model. A second look makes this much more reliable."), film.subtitles ? null : el("p", { class: "dim small" }, "No text subtitles were found, so words come from listening alone."), film.left_behind ? el("p", { class: "dim small" }, film.left_behind) : null,
+  const short = p.keep / p.total, unseen = LOOK.needed();
+  $("#side").replaceChildren(...el("div", {}, el("h2", { style: { marginBottom: "6px" } }, !film.here ? "The film has moved" : short < .5 ? "Not much film left" : unseen ? LOOK.headline : weak ? "A few joins to look at" : film.reviewed && film.reviewed < film.beats ? LOOK.part : "Ready when you are"),
+    el("p", {}, !film.here ? `It was at ${film.path}. Put it back, or open it from its new place.` : short < .5 ? `Only ${Math.round(short * 100)}% stays. The story may be hard to follow.` : weak ? `${weak} of ${pl(p.cuts.length, "join", "joins")} ${weak === 1 ? "is" : "are"} worth checking. Preview ${weak === 1 ? "it" : "them"}, or keep that moment.` : some ? `${some} of ${pl(p.cuts.length, "join", "joins")} may show a little. Preview ${some === 1 ? "it" : "them"} under Joins.` : p.cuts.length ? unseen ? LOOK.joins : "Every join should be well hidden." : unseen ? LOOK.nothing : "Nothing needs cutting with these limits."),
+    film.old ? el("p", { style: { fontWeight: 600 } }, "An older Matinee went through this film. This version finds more: choose “Scan again”. Your choices stay.") : null,
+    foreign() ? el("p", { style: { color: "var(--cut)", fontWeight: 600 } }, `This film seems to be in ${foreign()}. Matinee only knows English swear words, so ${film.subtitles ? "only the English subtitles were checked for them, not what is said" : "words were not checked"}.` + (film.tracks.length > 1 ? " It has other sound tracks: “Scan again” lets you choose one." : "")) : null,
+    el("p", { class: "dim small" }, film.reviewed ? `The second look covered ${film.reviewed} of ${film.beats} moments.` : LOOK.note), film.subtitles ? null : el("p", { class: "dim small" }, "No text subtitles were found, so words come from listening alone."), film.left_behind ? el("p", { class: "dim small" }, film.left_behind) : null,
     el("p", { class: "dim small" }, "No scan is perfect. Look through the lists before showing this to a child."),
-    el("div", { class: "row", style: { flexWrap: "wrap" } }, film.reviewed >= film.beats ? null : el("button", { onclick: guard(async () => { film = await api("scan", { id: film.id, only_review: true }); show(); }), disabled: about.app.provider === "none" }, film.reviewed ? "Continue second look" : "Run second look"),
-      el("button", { title: "A skip list Kodi can use with your original, so no copy is made", onclick: guard(async () => { let r = await api("edl", { id: film.id }); if (r.exists) { if (!confirm(`Replace the skip list that is already there (${r.exists})?`)) return; r = await api("edl", { id: film.id, replace: true }); } alert("Saved " + r.file + "\n\nKodi uses it by itself when it plays the original film."); }) }, "Save Kodi skip list"), el("button", { onclick: guard(async () => { if (confirm("Go through the whole film again? Your limits and choices stay.")) { film = await api("scan", { id: film.id }); show(); } }) }, "Scan again"))).childNodes);
+    el("div", { class: "row", style: { flexWrap: "wrap" } }, film.reviewed >= film.beats ? null : el("button", { class: unseen ? "go" : "", onclick: guard(async () => { if (about.app.provider === "none") return helperDialog(about.can_run_local ? "local" : null); film = await api("scan", { id: film.id, only_review: true }); show(); }) }, film.reviewed ? "Continue second look" : "Run second look"),
+      el("button", { title: "A skip list Kodi can use with your original, so no copy is made", onclick: guard(async () => { let r = await api("edl", { id: film.id }); if (r.exists) { if (!await ask("Replace the skip list?", `There already is one beside the film: ${r.exists}`, "Replace", "Cancel")) return; r = await api("edl", { id: film.id, replace: true }); } await ask("Skip list saved", r.file + "\n\nKodi uses it by itself when it plays the original film."); }) }, "Save Kodi skip list"), el("button", { onclick: () => { stopPlayer(); before(); } }, "Scan again"))).childNodes);
   strip(); lists(); follow();
 }
 function strip() {
@@ -214,8 +259,8 @@ function moments(l) {
 function item(x) {
   const S = ["", "hint", "mild", "strong", "extreme"], what = (x.kind === "word" ? "“" + x.text + "”" : x.names[0][0]) + " at " + clock(x.start), chosen = x.ids.some(i => film.settings.picks[i]);
   return el("div", { class: "item" + (x.on ? "" : " off") }, thumb((x.start + x.end) / 2, x.start - 1.5, "Play " + what), el("span", { class: "t num" }, clock(x.start), el("br"), " ", x.kind === "scene" ? long(x.end - x.start) : ""),
-    el("div", { class: "txt" }, x.kind === "word" ? el("b", {}, x.text) : x.names.map(([n, k], i) => [i ? ", " : "", n, el("span", { class: "dim" }, k ? ` (${S[k]})` : "")]), el("div", { class: "dim small" }, (x.kind === "word" ? "“" + x.note + "”" : x.note ? x.note + "." : "") + " " + (x.sure < .5 && x.kind === "word" ? "Timing is a guess, please check." : BY[x.by] ? `(${BY[x.by]})` : "", chosen ? el("b", {}, x.on ? " Removed by you." : " Kept by you.") : ""))),
-    el("div", { class: "row" }, x.kind === "word" && x.on ? el("button", { onclick: preview({ a: x.start, b: x.end }, `“${x.text}” lifted out`) }, "Hear it") : null,
+    el("div", { class: "txt" }, x.kind === "word" ? el("b", {}, x.text) : x.names.map(([n, k], i) => [i ? ", " : "", n, el("span", { class: "dim" }, k ? ` (${S[k]})` : "")]), el("div", { class: "dim small" }, (x.kind === "word" ? "“" + x.note + "”" : x.note ? x.note + "." : "") + " " + (x.sure < .5 && x.kind === "word" ? "Timing is a guess, please check." : x.by === "quick look" && x.sure < .66 ? "(maybe: fast look, unconfirmed)" : BY[x.by] ? `(${BY[x.by]})` : "", chosen ? el("b", {}, x.on ? " Removed by you." : " Kept by you.") : ""))),
+    el("div", { class: "row" }, x.kind === "word" && x.on ? el("button", { onclick: preview({ a: x.start, b: x.end }, `“${x.text}” ${LIFT.heard}`) }, "Hear it") : null,
       el("div", { class: "seg" }, el("button", { "aria-label": "Keep " + what, "aria-pressed": String(!x.on), onclick: () => pick(x.ids, "keep") }, "Keep"), el("button", { class: "cut", "aria-label": "Remove " + what, "aria-pressed": String(x.on), onclick: () => pick(x.ids, "remove") }, "Remove"))));
 }
 function join(c) {
@@ -253,10 +298,11 @@ const preview = (what, note) => guard(async e => {
 function leaveClip() { clipMode = null; const v = vid(); v.src = media("proxy.mp4"); v.currentTime = back; how(); }
 
 // --- dialogs ---
-function dialog(...kids) { const d = $("#dlg"); d.replaceChildren(...kids.flat(9).filter(Boolean)); d.setAttribute("aria-label", d.querySelector("h1").textContent); if (!d.open) d.showModal(); return d; }
+function dialog(...kids) { const d = $("#dlg"); d.replaceChildren(...kids.flat(9).filter(Boolean)); d.setAttribute("aria-label", d.querySelector("h1").textContent); d.onkeydown = e => { const go = d.querySelector(".end .go"); if (e.key === "Enter" && e.target.matches("input") && go && !e.isComposing) { e.preventDefault(); go.click(); } };
+  if (!d.open) d.showModal(); return d; }
 const close = () => $("#dlg").close();
 function mineDialog() {
-  const now = clipMode ? 0 : vid().currentTime, a = el("input", { type: "text", value: clock(now) }), b = el("input", { type: "text", value: clock(now + 5) }), w = el("select", {}, el("option", { value: "cut" }, "Cut it out"), el("option", { value: "mute" }, "Lift out the voices"));
+  const now = clipMode ? 0 : vid().currentTime, a = el("input", { type: "text", value: clock(now) }), b = el("input", { type: "text", value: clock(now + 5) }), w = el("select", {}, el("option", { value: "cut" }, "Cut it out"), el("option", { value: "mute" }, LIFT.own));
   const secs = s => { const p = s.trim().split(":").map(x => x.trim() === "" ? NaN : Number(x)); if (p.some(x => !(x >= 0)) || p.length > 3) throw new Error("Write both times like 1:23:45."); return p.reduce((x, y) => x * 60 + y, 0); };
   dialog(el("h1", {}, "Add your own cut"), el("p", { class: "dim" }, "A cut may stretch a little to the nearest camera cut, so the join stays hidden."), field("From", a), field("To", b), field("What to do", w),
     el("div", { class: "end" }, el("button", { onclick: close }, "Cancel"), el("button", { class: "go", onclick: guard(async () => { const x = secs(a.value), y = secs(b.value); if (y <= x) throw new Error("The end must be after the start."); if (x >= film.plan.total) throw new Error(`The film is only ${clock(film.plan.total)} long.`); await change({ mine_add: [{ id: "m" + Date.now().toString(36), way: w.value, a: x, b: Math.min(y, film.plan.total) }] }); close(); }) }, "Add")));
@@ -265,20 +311,23 @@ function exportDialog() {
   const sep = film.path.includes("\\") ? "\\" : "/", base = film.path.slice(0, film.path.lastIndexOf(sep) + 1);
   const to = el("input", { type: "text", value: base + film.name + " (Matinee)" + about.ending }), q = el("select", {}, [["best", "Best: closest to the original, slowest"], ["good", "Good: hard to tell apart, much faster"], ["small", "Small: for tablets and phones"]].map(([v, t]) => el("option", { value: v, selected: film.settings.quality === v }, t)));
   dialog(el("h1", {}, "Make the film"), el("p", {}, `A new file of ${clock(film.plan.keep)}. The original stays as it is.`),
-    field("Save as (.mkv or .mp4)", to), field("Quality", q),
+    field("Save as (.mkv or .mp4)", to), about.picker ? el("div", { style: { marginTop: "8px" } }, el("button", { onclick: guard(async e => { const p = await choose(e.currentTarget, { save: true, where: to.value.trim() }); if (p) to.value = p; }) }, "Choose where…")) : null, field("Quality", q),
+    LIFT.note && film.plan.lifts.length ? el("p", { style: { marginTop: "14px" } }, LIFT.note) : null,
     el("p", { class: "dim small", style: { marginTop: "14px" } }, "For films you own, for watching at home. In the US the Family Movie Act covers skipping and muting while you watch, as long as no edited copy is saved. A saved copy falls outside it, and rules differ elsewhere. Watching edited here, or the Kodi skip list, makes no copy."),
     el("div", { class: "end" }, el("button", { onclick: close }, "Cancel"), el("button", { class: "go", onclick: guard(async () => { await api("settings", { id: film.id, settings: { quality: q.value } }); film = await api("export", { id: film.id, dest: to.value.trim() }); close(); show(); }) }, "Start")));
 }
+const places = l => el("ul", {}, l.map(x => el("li", { class: "num" }, `${clock(x.at)} “${x.text}”`)));
 function finished() {
-  const r = film.result, w = r.words || [], bad = w.filter(x => x.state === "check this one");
+  const r = film.result, w = r.words || [], bad = w.filter(x => x.state === "check this one"), guess = w.filter(x => x !== bad.find(b => b === x) && !x.state.startsWith("removed")), sure = w.length - bad.length - guess.length;
   dialog(el("h1", {}, "Your film is ready"), el("p", { style: { overflowWrap: "anywhere" } }, r.file), el("p", {}, `${clock(r.seconds)} long. Picture and sound were checked and are complete.`),
-    w.length ? el("p", {}, bad.length ? `Matinee listened back to ${pl(w.length, "removed word", "removed words")} and thinks ${bad.length} may still be heard:` : w.length === 1 ? "Matinee listened back to the removed word and couldn’t hear it." : `Matinee listened back to all ${w.length} removed words and couldn’t hear any of them.`) : null,
-    bad.length ? el("ul", {}, bad.map(x => el("li", { class: "num" }, `${clock(x.at)} “${x.text}”`))) : null,
+    sure ? el("p", {}, `Matinee listened back to ${pl(sure, "removed word", "removed words")} and couldn’t hear ${sure === 1 ? "it" : "them"} any more.`) : null,
+    bad.length ? el("p", {}, `${pl(bad.length, "word", "words")} may still be heard. Please check:`) : null, bad.length ? places(bad) : null,
+    guess.length ? el("p", {}, `${pl(guess.length, "word", "words")} came from the subtitles alone, so the moment is a guess. Please check:`) : null, guess.length ? places(guess) : null,
     el("div", { class: "end" }, el("button", { onclick: close }, "Close"), el("button", { class: "go", onclick: guard(() => api("show", { id: film.id })) }, "Show in folder")));
 }
 function helper() { $("#helper").textContent = "Second look: " + (about.app.provider === "none" ? "off" : name(about.app.provider)); }
-function helperDialog() {
-  const A = about.app, P = about.providers; let cur = A.provider;
+function helperDialog(first) {
+  const A = about.app, P = about.providers; let cur = first || A.provider;
   const draw = () => {
     const p = P.find(p => p.id === cur), keyed = ["anthropic", "openai", "gemini", "custom"].includes(cur), online = cur !== "none" && cur !== "local";
     const k = el("input", { type: "password", placeholder: p && p.ready && cur !== "custom" ? "Saved. Type to replace it" : "Paste your key", autocomplete: "off" }), m = el("input", { type: "text", value: p ? p.model : "", placeholder: "Model name" }), u = el("input", { type: "text", value: A.url, placeholder: "http://localhost:11434/v1" });
@@ -288,9 +337,9 @@ function helperDialog() {
     const save = async () => { if (p && ["anthropic", "openai", "gemini"].includes(cur) && !p.ready && !k.value.trim()) throw new Error("Paste your API key first."); if (cur === "custom" && !u.value.trim()) throw new Error("Type the address first."); about = await api("app", ask()); Object.assign(A, about.app); helper(); };
     const job = about.job && about.job.kind === "download" && about.job.state === "running" ? about.job : null;
     dialog(el("h1", {}, "Who takes the second look?"), el("p", { class: "dim" }, "The fast models on this computer find candidates. A model that really understands pictures then confirms or rejects them."),
-      [{ id: "none", name: "Nobody", note: "Fast look only. More mistakes in picture scenes." }, ...P].map(o => el("label", { class: "opt" }, el("input", { type: "radio", name: "who", checked: o.id === cur, onchange: () => { cur = o.id; rebuild($("#dlg"), draw); } }), el("span", {}, o.name, el("div", { class: "dim small" }, o.note + (o.id === "claude-code" && !o.ready ? " Not found on this computer." : ""))))),
+      [{ id: "none", name: "Nobody", note: LOOK.nobody }, ...P].map(o => el("label", { class: "opt" }, el("input", { type: "radio", name: "who", checked: o.id === cur, onchange: () => { cur = o.id; rebuild($("#dlg"), draw); } }), el("span", {}, o.name, el("div", { class: "dim small" }, o.note + (o.id === "claude-code" && !o.ready ? " Not found on this computer." : ""))))),
       cur === "local" && !p.ready ? el("div", {}, el("p", {}, about.can_run_local ? "This needs one download of about 3.4 GB. After that it works without internet." : "The on-device reviewer can’t run on this computer. Another choice below may."),
-        job ? el("p", { class: "num" }, `Downloading… ${Math.floor(job.part * 100)}%`) : el("button", { disabled: !about.can_run_local, onclick: guard(async () => { await api("download", {}); watchDownload(); }) }, "Download")) : null,
+        job ? el("p", { class: "num", id: "dl" }, `Downloading… ${Math.floor(job.part * 100)}%`) : el("button", { disabled: !about.can_run_local, onclick: guard(async () => { await api("download", {}); watchDownload(); }) }, "Download")) : null,
       online ? el("p", { class: "small" }, "Small stills and the lines spoken around them are sent to this provider. The film itself is never sent.") : null,
       keyed ? [cur === "custom" ? field("Address", u) : null, field(cur === "custom" ? "API key, if it needs one" : "API key", k)] : null,
       online ? field("Model", m) : null,
@@ -298,11 +347,38 @@ function helperDialog() {
       el("div", { class: "end" }, online ? el("button", { onclick: async e => { e.target.disabled = true; out.textContent = "Trying…"; try { const r = await api("test", ask()); out.textContent = "It works." + (r.models ? " Models: " + r.models.slice(0, 14).join(", ") : ""); } catch (x) { out.textContent = x.message; } e.target.disabled = false; } }, "Try it") : null,
         el("button", { onclick: close }, "Cancel"), el("button", { class: "go", disabled: cur === "local" && !p.ready, onclick: guard(async () => { await save(); close(); if (film) show(); }) }, "Save")));
   };
-  const watchDownload = async () => { if (!$("#dlg").open) return; about = await api("about"); P.splice(0, 9, ...about.providers); draw(); if (about.job && about.job.state === "running") setTimeout(guard(watchDownload), 1500); else if (about.job && about.job.error) say(about.job.error); };
+  const watchDownload = async () => { if (!$("#dlg").open) return; about = await api("about"); P.splice(0, 9, ...about.providers); const on = about.job && about.job.state === "running";
+    // Only the number changes while it runs: a key being typed for another choice must stay
+    if (on && $("#dl")) $("#dl").textContent = `Downloading… ${Math.floor(about.job.part * 100)}%`; else if (cur === "local") rebuild($("#dlg"), draw);
+    if (about.job && about.job.state === "running") setTimeout(guard(watchDownload), 1500); else if (about.job && about.job.error) say(about.job.error); };
   draw(); if (about.job && about.job.kind === "download" && about.job.state === "running") watchDownload();
 }
 $("#dlg").onclose = () => { for (const n of document.querySelectorAll("#dlg .note")) n.remove(); };
-$("#home").onclick = guard(home); $("#helper").onclick = helperDialog;
-addEventListener("keydown", e => { if (!film || !film.scanned || $("#dlg").open || /INPUT|SELECT|BUTTON|VIDEO|SUMMARY/.test(e.target.tagName)) return; const v = vid(); if (!v) return; if (e.code === "Space") { e.preventDefault(); v.paused ? v.play() : v.pause(); } else if (e.key === "ArrowLeft") v.currentTime -= 5; else if (e.key === "ArrowRight") v.currentTime += 5; });
+$("#home").onclick = guard(home); $("#helper").onclick = () => helperDialog();
+addEventListener("keydown", e => { if (!film || !film.scanned || $("#dlg").open || $("#ask").open || /INPUT|SELECT|BUTTON|VIDEO|SUMMARY/.test(e.target.tagName)) return; const v = vid(); if (!v) return; if (e.code === "Space") { e.preventDefault(); v.paused ? v.play() : v.pause(); } else if (e.key === "ArrowLeft") v.currentTime -= 5; else if (e.key === "ArrowRight") v.currentTime += 5; });
 setInterval(() => fetch("/api/job", { headers: { "x-matinee": key } }).then(r => r.text()).catch(() => say("Matinee has stopped. Close this window and open it again.")), 3000);
-guard(async () => { await home(); const j = about.job; if (j && j.state === "running" && j.movie) await openId(j.movie); })();
+
+// --- being an app ---
+// A film dropped on the window. Only the app's own windows may know where a file lies; a browser keeps that to itself.
+const host = window.chrome && chrome.webview;
+const take = guard(async p => { if (document.querySelector("dialog[open]")) throw new Error("Close this box first, then drop the film again."); await openPath(p); });
+const files = e => e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+addEventListener("dragover", e => { if (files(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; document.body.classList.add("drop"); } });
+addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("drop"); });
+addEventListener("drop", e => {
+  document.body.classList.remove("drop"); if (!files(e)) return; e.preventDefault();
+  const at = (e.dataTransfer.getData("text/uri-list") || "").split("\r\n").find(x => x.startsWith("file://"));
+  if (host && host.postMessageWithAdditionalObjects) host.postMessageWithAdditionalObjects("drop", e.dataTransfer.files);
+  else if (at) take(decodeURIComponent(new URL(at).pathname));
+  else say(about && about.picker ? "This window can’t see where that file is. Use “Choose a film…” instead." : "This window can’t see where that file is. Find it in the list, or paste its path.", true);
+});
+if (host) host.addEventListener("message", e => take(e.data));
+// In an app window of a browser: no "Reload" or "Inspect" on right click or by key. A normal tab keeps them.
+const app = () => about && about.window === "app";
+addEventListener("contextmenu", e => { if (app() && !e.target.closest("input[type=text],input[type=password]") && getSelection().isCollapsed) e.preventDefault(); });
+addEventListener("keydown", e => { const k = e.key.toLowerCase(), c = e.ctrlKey || e.metaKey; if (app() && (["f5", "f7", "f12"].includes(k) || c && (["r", "p", "s", "u", "g", "j", "o", "f"].includes(k) || e.shiftKey && ["i", "c"].includes(k)))) e.preventDefault(); });
+// Tells Matinee that this window is still open, brings films given to it from outside, and says when a new window takes over
+const line = new EventSource("/api/here?k=" + encodeURIComponent(key));
+line.onmessage = e => take(JSON.parse(e.data));
+line.addEventListener("bye", () => { line.close(); localStorage.again = JSON.stringify([film ? film.id : "", Date.now()]); window.close(); });
+guard(async () => { await home(); if (host) host.postMessage("ready"); const j = about.job; if (j && j.state === "running" && j.movie) return openId(j.movie); const [id, at] = JSON.parse(localStorage.again || "[]"); delete localStorage.again; if (id && Date.now() - at < 2e4) await openId(id); })();

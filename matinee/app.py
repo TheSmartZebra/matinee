@@ -1,9 +1,11 @@
 """The local app: a small server only this computer can reach, and a window that shows it."""
 import copy
 import hashlib
+import http.client
 import json
 import mimetypes
 import os
+import queue
 import re
 import secrets
 import socketserver
@@ -14,16 +16,19 @@ import sys
 import threading
 import time
 import traceback
+import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, catalog, judge, media, models, plan, render, scan
+from . import VERSION, catalog, judge, look, media, models, plan, render, scan, window
 
 WEB = Path(__file__).parent / "web"
 LIB = media.ROOT / "library"
-LOCAL_MODEL = [("model.gguf", "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf"), ("eyes.gguf", "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/mmproj-F16.gguf")]
+_AT = "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/"
+LOCAL_MODEL = [("model.gguf", _AT + "Qwen3.5-4B-Q4_K_M.gguf", 2740937888, "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"),
+               ("eyes.gguf", _AT + "mmproj-F16.gguf", 672423616, "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864")]
 
 
 # --- secrets: API keys never go into the settings file as plain text on Windows, and are private to the user elsewhere ---
@@ -104,6 +109,11 @@ def tidy(path):
     return str(path).strip().strip("\"'").strip() or str(Path.home())
 
 
+def track_names(audio):
+    """What a person can tell the sound tracks apart by"""
+    return [{"index": s["index"], "name": ", ".join(x for x in (f"{n}. {s['language'] or 'language not given'}", s["title"], {1: "mono", 2: "stereo", 6: "5.1", 8: "7.1"}.get(s["channels"], f"{s['channels']} channels")) if x)} for n, s in enumerate(audio, 1)]
+
+
 class Movie:
     def __init__(self, id):
         self.id, self.folder, self.lock = id, scan.Folder(LIB / id), threading.RLock()
@@ -124,7 +134,10 @@ class Movie:
         if not p.is_file():
             raise RuntimeError("That isn't a file.")
         st = p.stat()
-        id = hashlib.sha1(os.fsencode(p) + f"|{st.st_size}|{int(st.st_mtime)}".encode()).hexdigest()[:16]
+        known = lambda at: hashlib.sha1(os.fsencode(at) + f"|{st.st_size}|{int(st.st_mtime)}".encode()).hexdigest()[:16]
+        id = known(p)
+        if not (LIB / id / "info.json").exists():
+            cls._moved(p, id, known)
         new = not (LIB / id / "info.json").exists()
         info = media.probe(p) if new else None
         m = cls(id)
@@ -133,10 +146,35 @@ class Movie:
             m.folder.write("info.json", info)
         return m
 
+    @staticmethod
+    def _moved(p, id, known):
+        """The same file under another name or in another folder keeps its scan and choices."""
+        for d in LIB.glob("*/info.json"):
+            old = d.parent.name
+            try:
+                info = json.loads(d.read_text(encoding="utf8"))
+                if known(info["path"]) != old or os.path.lexists(info["path"]) or JOBS.busy() and JOBS.now["movie"] == old:
+                    continue
+                with MLOCK:
+                    MOVIES.pop(old, None)
+                    d.parent.rename(LIB / id)
+                scan.Folder(LIB / id).write("info.json", {**info, "path": str(p), "name": p.stem.encode("utf8", "replace").decode("utf8")})
+                return
+            except (OSError, ValueError, KeyError):
+                continue
+
     def edit(self):
         with self.lock:
             if self.data and self.plan is None:
-                self.found = plan.findings(self.folder, self.info, self.data, self.quick)
+                if self.found is None:
+                    self.found = plan.findings(self.folder, self.info, self.data, self.quick)
+                marks = self.folder.read("marks.json", {})
+                self.found, picks, now = plan.carry(self.found, self.settings["picks"], marks, float(media.fps(self.info)))
+                if picks != self.settings["picks"]:
+                    self.settings = {**self.settings, "picks": picks}
+                    self.folder.write("settings.json", self.settings)
+                if now != marks:
+                    self.folder.write("marks.json", now)
                 self.plan = plan.make(self.folder, self.info, self.data, self.found, self.settings)
             return self.plan
 
@@ -157,7 +195,7 @@ class Movie:
                 self.folder.write("quick.json", self.quick)
             if words or scenes:
                 self.found = None
-            self.plan = plan.make(self.folder, self.info, self.data, self.found, s) if self.data and self.found is not None else None
+            self.plan = None
             self.edit()
 
     def left_behind(self):
@@ -171,11 +209,11 @@ class Movie:
     def view(self):
         p = self.edit()
         d = {"id": self.id, "name": self.info["name"], "path": self.info["path"], "here": Path(self.info["path"]).exists(), "duration": self.info["duration"], "left_behind": self.left_behind(), "width": self.info["width"], "height": self.info["height"],
-             "fps": float(media.fps(self.info)), "hdr": self.info["hdr"], "settings": self.settings, "scanned": bool(self.data), "job": JOBS.view(self.id), "result": self.folder.read("result.json")}
+             "fps": float(media.fps(self.info)), "hdr": self.info["hdr"], "settings": self.settings, "scanned": bool(self.data), "track": self.info["aindex"], "tracks": track_names(self.info["audio"]), "job": JOBS.view(self.id), "result": self.folder.read("result.json")}
         if self.data:
             f, on = float(media.fps(self.info)), set(p["gone"])
             rev = self.folder.read("review.json", {})
-            d.update(plan=p, every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=len(self.quick), subtitles=bool(self.data["cues"]), language=self.data["language"],
+            d.update(plan=p, old=look.old(self.data), every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=len(self.quick), subtitles=bool(self.data["cues"]), language=self.data["language"],
                      found=[{**{k: x[k] for k in ("id", "kind", "what", "name", "note", "by", "sure")}, "text": x.get("text", ""), "strength": x.get("strength", 0), "start": round(x["a"] / f, 2), "end": round(x["b"] / f, 2), "on": x["id"] in on} for x in self.found])
         return d
 
@@ -262,7 +300,11 @@ def plain(e):
         return "A file it needs isn't there any more."
     if isinstance(e, OSError) and e.errno == 28:
         return "The disk is full."
-    return str(e).strip("'") or type(e).__name__
+    if isinstance(e, OSError) and e.strerror:
+        return str(e.strerror)
+    if isinstance(e, KeyError) and " " in str(e):
+        return str(e).strip("'\"")   # one of our own sentences
+    return "Something went wrong inside Matinee. Try again; the details are in its log."
 
 
 def load_app():
@@ -285,25 +327,56 @@ def client():
     return judge.connect(k, load_key(k), APP["models"].get(k, ""), APP["url"])
 
 
-def start_scan(m, only_review=False):
+def go_through(m, track, tick, stop):
+    """Scans the film. scan.scan() works beside an older result and replaces it only once it is complete, so what must
+    survive a stop is untouched here too. Returns the old second look's answers per stretch, for the same sound track."""
+    info = {**m.info, "aindex": track}
+    old = m.folder.read("review.json", {}) if m.data and track == m.info["aindex"] else {}
+    answers = {tuple(q["frames"]): old[str(i)] for i, q in enumerate(m.quick or []) if str(i) in old}
+    scan.scan(m.folder, info, m.settings["own_words"], tick, stop)
+    with m.lock:
+        (m.folder / "review.json").unlink(missing_ok=True)   # its answers are numbered by the old stretches
+        m.info = info
+        m._load()
+    return answers
+
+
+def start_scan(m, only_review=False, track=None):
+    track = m.info["aindex"] if track is None else track
+    if track is not None and track not in [s["index"] for s in m.info["audio"]]:
+        raise RuntimeError("That sound track isn't in the film.")
     using = APP["provider"] != "none"
     stages = ([] if only_review else list(scan.STAGES)) + ([("review", "A careful second look", 1.0)] if using else [])
     if only_review and not using:
         raise RuntimeError("Choose who does the second look first.")
 
     def work(job):
+        m.edit()   # notes down what each Keep and Remove is about, before the findings change
+        answers = {}
         if not only_review:
-            (m.folder / "review.json").unlink(missing_ok=True)
-            m.data = scan.scan(m.folder, m.info, m.settings["own_words"], job.tick, job.halt.is_set)
+            answers = go_through(m, track, job.tick, job.halt.is_set)
             models.rest()
-            m._load()
             m.edit()
+        try:
+            with media.awake():
+                look(job)
+        finally:   # where the new second look has no answer, the old one for the same stretch still counts
+            if answers:
+                with m.lock:
+                    now = m.folder.read("review.json", {})
+                    m.folder.write("review.json", {**{str(i): answers[tuple(q["frames"])] for i, q in enumerate(m.quick) if tuple(q["frames"]) in answers}, **now})
+                    m.found = m.plan = None
+
+    def look(job):
         if using:
             c = client()   # after the scan, so both never fill the memory together
             r = judge.review(m.folder, m.info, m.data, m.quick, c, APP["depth"], m.settings["own_scenes"], lambda x, note: job.tick("review", x, note), job.halt.is_set)
             job.tick("review", 1)
             if r["unanswered"] and not job.halt.is_set():
-                job["note"] = f"{r['unanswered']} of {r['asked']} moments got no answer ({(r['trouble'] or ['no reason given'])[0]}). The fast result is used there. Run the second look again to fill them in."
+                no, other = r["declined"], r["unanswered"] - r["declined"]
+                why = ([f"The helper declined to look at {no} of {r['asked']} moments, which happens with violent or sexual pictures. Another helper, or the one on this computer, may do it."] if no else []) \
+                    + ([f"{other} of {r['asked']} moments got no answer ({(r['trouble'] or ['no reason given'])[0]}). Run the second look again to fill them in."] if other else [])
+                job["note"] = " ".join(why + ["The fast result is used there."])
             elif not job.halt.is_set():
                 job["note"] = ""
             with m.lock:
@@ -331,27 +404,51 @@ def start_export(m, dest):
     JOBS.start(m.id, "export", [("sound", "Lifting words out of the sound", 0.25), ("picture", "Making the picture", 1.0), ("check", "Checking the finished film", 0.03)], work)
 
 
+def fetch(url, to, size, sha, tick=lambda f: None, stop=lambda: False):
+    """Downloads one file, carries on where a stopped download left off, and only accepts exactly the file we know."""
+    part = to.with_name(to.name + ".part")
+    got = part.stat().st_size if part.exists() else 0
+    if got > size:
+        got = 0
+    if got < size:
+        q = urllib.request.Request(url, headers={"User-Agent": "Matinee", **({"Range": f"bytes={got}-"} if got else {})})
+        try:
+            with urllib.request.urlopen(q, timeout=60, context=media.trust()) as r:
+                got = got if r.status == 206 else 0
+                with open(part, "ab" if got else "wb") as o:
+                    while b := r.read(1 << 20):
+                        o.write(b)
+                        got += len(b)
+                        tick(min(1, got / size))
+                        if stop():
+                            raise scan.Stopped()
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError):
+            got = -1
+    if got < size:
+        raise RuntimeError("The download was cut off. Check your internet connection and try again; it carries on from here.")
+    with open(part, "rb") as o:
+        if got != size or hashlib.file_digest(o, "sha256").hexdigest() != sha:
+            o.close()
+            part.unlink()
+            raise RuntimeError("The download arrived damaged, so it was thrown away. Try again.")
+    part.replace(to)
+
+
 def start_download():
     d = media.ROOT / "models/vlm"
     d.mkdir(parents=True, exist_ok=True)
 
+    left = sum(size - (d / (name + ".part")).stat().st_size if (d / (name + ".part")).exists() else size for name, _, size, _ in LOCAL_MODEL if not (d / name).exists())
+    if shutil.disk_usage(d).free < left + 1e9:
+        raise RuntimeError(f"This needs {left / 1e9 + 1:.1f} GB of free space, and only {shutil.disk_usage(d).free / 1e9:.1f} GB is left.")
+
     def work(job):
-        for i, (name, url) in enumerate(LOCAL_MODEL):
-            if (d / name).exists():
-                job.tick(name, 1)
-                continue
-            part = d / (name + ".part")
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Matinee"}), timeout=60, context=media.trust()) as r, open(part, "wb") as o:
-                size, got = int(r.headers["content-length"]), 0
-                while b := r.read(1 << 20):
-                    o.write(b)
-                    got += len(b)
-                    job.tick(name, got / size)
-                    if job.halt.is_set():
-                        raise scan.Stopped()
-            if got != size:
-                raise RuntimeError("The download was cut off. Try again.")
-            part.replace(d / name)
+        with media.awake():
+            for name, url, size, sha in LOCAL_MODEL:
+                if (d / name).exists():
+                    job.tick(name, 1)
+                    continue
+                fetch(url, d / name, size, sha, lambda f: job.tick(name, f), job.halt.is_set)
         APP["provider"] = "local"
         save_app()
     JOBS.start("", "download", [("model.gguf", "Downloading the reviewer", 0.8), ("eyes.gguf", "Downloading its eyes", 0.2)], work)
@@ -404,7 +501,7 @@ def about():
     gb = lambda p: sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.is_dir() else 0
     return {"version": VERSION, "movies": sorted(lib, key=lambda m: -m["when"]), "job": JOBS.view(), "app": APP, "space": gb(LIB),
             "providers": [{"id": k, "name": v["name"], "note": v["note"], "ready": bool(judge.local_files()) if k == "local" else bool(judge.claude_path()) if k == "claude-code" else bool(load_key(k)) or k == "custom", "model": APP["models"].get(k) or v["model"]} for k, v in judge.PROVIDERS.items()],
-            "ending": media.ENDING, "can_run_local": judge.engine_works(),
+            "ending": media.ENDING, "can_run_local": judge.engine_works(), "picker": bool(window.CHOOSE), "window": window.KIND,
             "catalog": {"scenes": {k: v[:3] for k, v in catalog.SCENES.items()}, "words": {k: v[:2] for k, v in catalog.WORDS.items()}, "presets": catalog.PRESETS}}
 
 
@@ -443,7 +540,7 @@ def clip(m, b):
         at = (int(float(b["a"]) * f), int(float(b["b"]) * f))
     edited = bool(b.get("edited", True))
     side = 4.0 if edited or at[1] - at[0] < 40 * f else 1.0
-    key = hashlib.sha1(json.dumps([at, edited, p["cuts"], p["lifts"], p["softs"]]).encode()).hexdigest()[:12]
+    key = hashlib.sha1(json.dumps([VERSION, m.info["aindex"], at, edited, p["cuts"], p["lifts"], p["softs"]]).encode()).hexdigest()[:12]
     name = f"clip-{key}.mp4"
     with CLIPS:
         if not (m.folder / name).exists():
@@ -458,6 +555,13 @@ def clip(m, b):
 
 
 def post(path, b):
+    if path == "pick":   # the system's own Open or Save window; the page then sends the path like a typed one
+        return {"path": window.choose(b.get("save") is True, tidy(b.get("where") or ""))}
+    if path == "show-window":
+        if b.get("film"):
+            window.FILMS.put(tidy(b["film"]))
+        window.SHOW.set()
+        return {}
     if path == "open":
         m = Movie.open(b["path"])
         with MLOCK:
@@ -506,7 +610,7 @@ def post(path, b):
         with m.lock:
             m.change(merged(m.settings, b))
     elif path == "scan":
-        start_scan(m, bool(b.get("only_review")))
+        start_scan(m, bool(b.get("only_review")), b.get("track"))
     elif path == "export":
         start_export(m, b["dest"])
     elif path == "clip":
@@ -529,18 +633,40 @@ def post(path, b):
     return m.view()
 
 
+def mine_alone(peer):
+    """On Linux everyone on the computer can read a browser's address in the list of programs, key and all. So the caller must also be this person."""
+    if sys.platform != "linux":
+        return True
+    ip = f"{int.from_bytes(bytes(map(int, peer[0].split('.'))), sys.byteorder):08X}"
+    port = f":{peer[1]:04X}"
+    try:
+        for table, at in (("tcp", ip + port), ("tcp6", "0000000000000000FFFF0000" + ip + port)):
+            with open("/proc/net/" + table) as f:
+                for x in map(str.split, f):
+                    if x[1] == at:
+                        return int(x[7]) == os.getuid()
+    except OSError:
+        return True
+    return False
+
+
+HERE = ("127.0.0.1", "localhost", window.NAME)   # names that only ever mean this computer
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    key, seen = "", time.time()
+    key = ""
 
     def log_message(self, *a):
         pass
 
     def _allowed(self, q):
+        if not mine_alone(self.client_address):
+            return False
         host = (self.headers.get("host") or "").rsplit(":", 1)[0]
         mine = self.headers.get("x-matinee") or q.get("k", [""])[0]
         origin = urllib.parse.urlsplit(self.headers.get("origin") or "").hostname
-        return (origin in (None, "127.0.0.1", "localhost")) and host in ("127.0.0.1", "localhost") and secrets.compare_digest(mine.encode(), Handler.key.encode())
+        return (origin in (None, *HERE)) and host in HERE and secrets.compare_digest(mine.encode(), Handler.key.encode())
 
     def _json(self, d, code=200):
         b = json.dumps(d).encode()
@@ -550,6 +676,32 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("cache-control", "no-store")
         self.end_headers()
         self.wfile.write(b)
+
+    def _here(self):
+        """The page holds this line open for as long as its window lives."""
+        self.close_connection = True
+        self.send_response(200)
+        self.send_header("content-type", "text/event-stream")
+        self.send_header("cache-control", "no-store")
+        self.end_headers()
+        with window.ONE_PAGE:
+            window.PAGES["open"] += 1
+        try:
+            mine = window.PAGES["round"]
+            while True:
+                if window.PAGES["round"] != mine:
+                    self.wfile.write(b"event: bye\ndata:\n\n")
+                    return
+                try:   # a film given to the program from outside, for whichever page comes first
+                    say = f"data: {json.dumps(window.FILMS.get(timeout=0.5))}\n\n".encode()
+                except queue.Empty:
+                    say = b": here\n\n"
+                self.wfile.write(say)
+                self.wfile.flush()
+        finally:
+            with window.ONE_PAGE:
+                window.PAGES["open"] -= 1
+                window.PAGES["seen"] = time.time()
 
     def _file(self, p, cache=False):
         size = p.stat().st_size
@@ -585,7 +737,6 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urllib.parse.urlsplit(self.path)
         q, path = urllib.parse.parse_qs(u.query), urllib.parse.unquote(u.path)
-        Handler.seen = time.time()
         try:
             if path in ("/", "/app.js", "/style.css", "/icon.svg"):   # the page itself holds nothing private
                 return self._file(WEB / ("index.html" if path == "/" else path[1:]))
@@ -595,6 +746,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(about())
             if path == "/api/job":
                 return self._json({"job": JOBS.view()})
+            if path == "/api/here":
+                return self._here()
             if path == "/api/browse":
                 return self._json(browse(q.get("dir", [""])[0]))
             if path == "/api/movie":
@@ -609,40 +762,50 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionError):
             pass
         except Exception as e:
+            if not isinstance(e, (RuntimeError, KeyError, OSError)):
+                traceback.print_exc()
             self._json({"error": plain(e)}, 400)
 
     def do_POST(self):
         try:
-            body = self.rfile.read(min(int(self.headers.get("content-length") or 0), 4 << 20))
+            body = self.rfile.read(max(0, min(int(self.headers.get("content-length") or 0), 4 << 20)))
             if not self._allowed({}):
                 return self._json({"error": "Not allowed"}, 403)
-            Handler.seen = time.time()
-            try:
-                d, code = post(self.path.removeprefix("/api/"), json.loads(body or b"{}")), 200
-            except Exception as e:
-                if not isinstance(e, (RuntimeError, judge.Refused, KeyError, OSError)):
-                    traceback.print_exc()
-                d, code = {"error": plain(e)}, 400
-            self._json(d, code)
+            path, got = self.path.removeprefix("/api/"), []
+
+            def work():
+                try:
+                    got[:] = post(path, json.loads(body or b"{}")), 200
+                except Exception as e:
+                    if not isinstance(e, (RuntimeError, judge.Refused, KeyError, OSError)):
+                        traceback.print_exc()
+                    got[:] = {"error": plain(e), "failed": True}, 400
+            if path not in ("pick", "clip"):
+                work()
+                return self._json(*got)
+            t = threading.Thread(target=work, daemon=True)
+            t.start()
+            t.join(QUIET)
+            if not t.is_alive():
+                return self._json(*got)
+            # Someone looks around in the file window, or a preview takes long. A web view gives up after a minute of silence, so blanks go out until the answer is there.
+            self.close_connection = True
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            while t.is_alive():
+                self.wfile.write(b" ")
+                t.join(QUIET)
+            self.wfile.write(json.dumps(got[0]).encode())
         except (BrokenPipeError, ConnectionError):
             pass
 
 
-# --- the window ---
+# --- start ---
 
-def browser():
-    """An app window from a browser that is already here. Edge comes with every Windows 10 and 11."""
-    if media.WIN:
-        for base in ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA"):
-            for x in (r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe", r"BraveSoftware\Brave-Browser\Application\brave.exe"):
-                p = Path(os.environ.get(base, "")) / x
-                if os.environ.get(base) and p.exists():
-                    return str(p)
-    if sys.platform == "darwin":
-        for x in ("Google Chrome", "Microsoft Edge", "Brave Browser", "Chromium"):
-            if (p := Path(f"/Applications/{x}.app/Contents/MacOS/{x}")).exists():
-                return str(p)
-    return next((p for x in ("chromium", "brave", "brave-browser", "google-chrome-stable", "google-chrome", "microsoft-edge") if (p := shutil.which(x))), None)
+QUIET = 10   # seconds without an answer before blanks go out
 
 
 class Server(ThreadingHTTPServer):
@@ -653,6 +816,11 @@ class Server(ThreadingHTTPServer):
         socketserver.TCPServer.server_bind(self)
         self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
 
+    def handle_error(self, request, address):
+        """A page that closes in the middle of an answer is nothing to write down."""
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            traceback.print_exc()
+
 
 def serve(port=0, key=None):
     Handler.key = key or secrets.token_urlsafe(24)
@@ -662,35 +830,4 @@ def serve(port=0, key=None):
 
 
 def main():
-    media.ROOT.mkdir(parents=True, exist_ok=True)
-    if "--no-window" not in sys.argv and (sys.stdout is None or sys.platform in ("win32", "darwin") and not sys.stdout.isatty()):
-        sys.stdout = sys.stderr = open(media.ROOT / "matinee.log", "w", encoding="utf8", buffering=1)
-    server, url = serve()
-    if "--no-window" in sys.argv:
-        print(url, flush=True)
-        threading.Event().wait()
-    if sys.platform == "darwin":
-        try:
-            from . import mac
-        except ImportError:
-            pass   # running from source: use a browser window, as elsewhere
-        else:
-            return mac.window(url, JOBS)
-    exe = browser()
-    if not exe:
-        import webbrowser
-        if not webbrowser.open(url):
-            note = "Matinee needs a web browser for its window. Install one, or open this address in any browser on this computer:"
-            print(note, url, flush=True)
-            if shutil.which("notify-send"):
-                subprocess.run(["notify-send", "Matinee", "Matinee needs a web browser for its window. Install Firefox or Chromium, then open Matinee again."], check=False)
-        while time.time() - Handler.seen < 90 or JOBS.busy():
-            time.sleep(5)
-        return
-    w = media.popen([exe, f"--app={url}", f"--user-data-dir={media.ROOT / 'window'}", "--no-first-run", "--no-default-browser-check", "--window-size=1360,900", "--autoplay-policy=no-user-gesture-required", "--disable-background-mode"],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    began = time.time()
-    w.wait()
-    # A window that was already open takes over and this one returns at once; the page's own calls then show it is alive.
-    while JOBS.busy() or (time.time() - Handler.seen < 20 if time.time() - began < 15 or time.time() - Handler.seen < 4 else False):
-        time.sleep(2)
+    return window.main(serve, JOBS)

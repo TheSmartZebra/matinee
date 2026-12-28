@@ -15,7 +15,7 @@ Makes a family version of a film you own. Matinee watches and listens to the who
 | macOS 13+, Apple or Intel chip | `Matinee.dmg` | System Settings > Privacy & Security > Open Anyway |
 | Linux, 64-bit | `sh Matinee-linux.run` | none; no root needed. `--uninstall` removes it |
 
-Both warnings appear because the files aren't signed with a paid certificate. Everything needed is inside the file, and it takes about 5 GB of space in all. The window opens as an app on a Mac, and through an installed browser (Edge, Chrome, Brave or another) on Windows and Linux. The on-device second look is a separate 3.4 GB download, offered in the app.
+Both warnings appear because the files aren't signed with a paid certificate. Everything needed is inside the file, and it takes about 5 GB of space in all. Matinee opens in its own window. On Windows that uses WebView2, which is part of Windows 11 and nearly every Windows 10; on Linux, an installed Chromium-type browser or WebKitGTK. The on-device second look is a separate 3.4 GB download, offered in the app.
 
 ## Good to know
 
@@ -35,4 +35,4 @@ Both warnings appear because the files aren't signed with a paid certificate. Ev
     python pack/build.py linux
     python pack/build.py mac      # then pack/stage-mac/make-dmg.sh on a Mac
 
-Tests: `python -m unittest tests.test_edit`. MIT licence; parts by others are listed in `THIRD-PARTY.md`.
+Tests: `python -m unittest discover -s tests -t .`. MIT licence; parts by others are listed in `THIRD-PARTY.md`.

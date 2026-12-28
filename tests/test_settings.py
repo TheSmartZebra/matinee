@@ -1,7 +1,108 @@
 """What the window sends is merged and checked: two windows never undo each other, and no odd value gets in."""
+import hashlib
+import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
 from matinee import app
+
+
+class Library(unittest.TestCase):
+    def test_a_moved_film_keeps_its_choices(self):
+        with tempfile.TemporaryDirectory() as t:
+            t, old = Path(t), (app.LIB, app.media.probe)
+            app.LIB, app.media.probe = t / "library", lambda p: {"path": str(p), "name": p.stem, "duration": 9}
+            try:
+                (t / "a.mkv").write_bytes(b"film")
+                m = app.Movie.open(t / "a.mkv")
+                m.folder.write("settings.json", {**app.fresh_settings(), "own_words": ["clown"]})
+                self.assertEqual(app.Movie.open(t / "a.mkv").id, m.id)
+                (t / "a.mkv").rename(t / "b.mkv")
+                n = app.Movie.open(t / "b.mkv")
+                self.assertEqual((n.settings["own_words"], n.info["name"], len(list(app.LIB.iterdir()))), (["clown"], "b", 1))
+                (t / "c.mkv").write_bytes(b"film")   # a copy is another film
+                self.assertEqual(app.Movie.open(t / "c.mkv").settings["own_words"], [])
+            finally:
+                app.LIB, app.media.probe = old
+
+
+class Rescan(unittest.TestCase):
+    def test_the_old_result_stays_until_the_new_one_is_done(self):
+        with tempfile.TemporaryDirectory() as t:
+            t, real, on = Path(t), (app.LIB, app.media.probe, app.scan.scan, app.Movie.edit), app.APP["provider"]
+            app.LIB, app.APP["provider"] = t / "library", "none"
+            app.media.probe = lambda p: {"path": str(p), "name": p.stem, "duration": 9, "aindex": 1, "audio": [{"index": 1}, {"index": 2}]}
+            app.Movie.edit = lambda m: None
+            quick, end = [{"frames": [0, 48]}, {"frames": [48, 96]}], [app.scan.Stopped()]
+
+            def scan(folder, info, *a):
+                if end:   # a stopped scan leaves the folder as it was; test_scan covers the real one
+                    raise end.pop()
+                folder.write("info.json", info)
+                app.shutil.rmtree(folder / "stills")
+                (folder / "stills").mkdir()
+                (folder / "stills/new").touch()
+                folder.write("quick.json", [quick[0], {"frames": [48, 90]}])
+                folder.write("scan.json", {"n": "new"})
+            app.scan.scan = scan
+            try:
+                (t / "a.mkv").write_bytes(b"film")
+                m = app.movie(app.Movie.open(t / "a.mkv").id)
+                for name, d in (("scan.json", {"n": "old"}), ("quick.json", quick), ("review.json", {"0": "paid", "1": "paid too"})):
+                    m.folder.write(name, d)
+                (m.folder / "stills").mkdir()
+                (m.folder / "stills/old").touch()
+                m._load()
+
+                def again(track):
+                    app.start_scan(m, track=track)
+                    while app.JOBS.busy():
+                        app.time.sleep(.01)
+                    n = app.Movie(m.id)
+                    return n.data["n"], n.info["aindex"], m.info["aindex"], n.folder.read("review.json"), [p.name for p in (n.folder / "stills").iterdir()]
+                self.assertEqual(again(2), ("old", 1, 1, {"0": "paid", "1": "paid too"}, ["old"]))
+                self.assertEqual(again(None), ("new", 1, 1, {"0": "paid"}, ["new"]))   # same stretch, same sound: the answer still counts
+                self.assertEqual(again(2)[1:4], (2, 2, None))
+                with self.assertRaisesRegex(RuntimeError, "sound track"):
+                    app.start_scan(m, track=7)
+            finally:
+                app.LIB, app.media.probe, app.scan.scan, app.Movie.edit = real
+                app.APP["provider"] = on
+
+
+class Download(unittest.TestCase):
+    def test_carries_on_and_checks(self):
+        data, asked = bytes(range(256)) * 9000, []
+
+        class Site(BaseHTTPRequestHandler):
+            def do_GET(self):
+                asked.append(self.headers["range"])
+                at = int(self.headers["range"][6:-1]) if self.headers["range"] else 0
+                self.send_response(206 if at else 200)
+                self.end_headers()
+                self.wfile.write(data[at:at + 1500000])   # cut off after 1.5 MB
+
+            def log_message(self, *a):
+                pass
+        s = HTTPServer(("127.0.0.1", 0), Site)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        self.addCleanup(s.server_close)
+        self.addCleanup(s.shutdown)
+        url, sha = f"http://127.0.0.1:{s.server_port}/", hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as t:
+            to = Path(t) / "model"
+            with self.assertRaisesRegex(RuntimeError, "cut off"):
+                app.fetch(url, to, len(data), sha)
+            app.fetch(url, to, len(data), sha)
+            self.assertEqual((to.read_bytes() == data, asked), (True, [None, "bytes=1500000-"]))
+            to.unlink()
+            with self.assertRaisesRegex(RuntimeError, "cut off"):
+                app.fetch(url, to, len(data), "0" * 64)
+            with self.assertRaisesRegex(RuntimeError, "damaged"):
+                app.fetch(url, to, len(data), "0" * 64)
+            self.assertEqual(list(Path(t).iterdir()), [])
 
 
 class Settings(unittest.TestCase):

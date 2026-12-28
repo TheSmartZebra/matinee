@@ -19,18 +19,22 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import pack
+
 HERE = Path(__file__).resolve().parent
 APP, CACHE, STAGE, TUX, DIST = HERE.parent, HERE / "cache", HERE / "stage", HERE / "stage-linux", HERE.parent / "dist"
 HF, GH = "https://huggingface.co", "https://github.com"
 VERSION = re.search(r'VERSION = "(.+)"', (APP / "matinee/__init__.py").read_text())[1]
+# BtbN keeps its month-end builds for two years, the others for two weeks
 PARTS = {
     "python.zip": ("https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip", "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3"),
-    "ffmpeg.zip": (GH + "/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-27-12-42/ffmpeg-n8.1.4-49-gaa9f7a5289-win64-gpl-shared-8.1.zip", "5068c88f70c8993661e938b85189dc34eabba225af21ea89cc7421d78c652108"),
+    "ffmpeg.zip": (GH + "/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-win64-gpl-shared-8.1.zip", "c857d67074b27ebbe31f22aaffea840dbf471d199c141b7fa89f1f18c28c4022"),
+    "webview2.zip": ("https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4443.33/microsoft.web.webview2.1.0.4443.33.nupkg", "a570cb0767db31c525040c4f889aa32cedbd71ff92d5fc2e0e98b85f9530d44b"),
     "llama.zip": (GH + "/ggml-org/llama.cpp/releases/download/b13738/llama-b13738-bin-win-vulkan-x64.zip", "6d4644a623243b511baaab0865989dc9a4c758c76dee8471bfe7eb892e7439a7"),
 }
 TUX_PARTS = {
     "python.tgz": (GH + "/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz", "482ab7e324d42b0701f9ae88a8a86e9591b84a9a89d69e91d760796474609aad"),
-    "ffmpeg.txz": (GH + "/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-27-12-42/ffmpeg-n8.1.4-49-gaa9f7a5289-linux64-gpl-8.1.tar.xz", "43b82e0090b8a9332e071c5b5bc9cf394d3fd85035276536d1f6178c796903c9"),
+    "ffmpeg.txz": (GH + "/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-shared-8.1.tar.xz", "e74164b65c9ea1487ace76af2c1ff7b3b1476bd4d62bd584b0fd986e0a8f3222"),
     "llama.tgz": (GH + "/ggml-org/llama.cpp/releases/download/b13738/llama-b13738-bin-ubuntu-vulkan-x64.tar.gz", "815cb9eba4a34de47c66ad6bcd350bb428fbf9035c705a8acfe33b1fcd98fe23"),
 }
 MAC_FF = "https://ffmpeg.martin-riedl.de/download/macos/"
@@ -61,11 +65,10 @@ TUX_LIBS = {
 }
 SIG, WHI = HF + "/onnx-community/siglip2-base-patch16-224-ONNX/resolve/main/", HF + "/Zoont/faster-whisper-large-v3-turbo-int8-ct2/resolve/main/"
 MODELS = {
-    "demucs.onnx": (HF + "/StemSplitio/htdemucs-ft-vocals-onnx/resolve/main/htdemucs_ft_vocals_fp16weights.onnx", "0cbe651f535415c9d26a7bb614f7d322dd5a080fa0298f2e50f478030a994dce"),
     "ced.onnx": (HF + "/k2-fsa/sherpa-onnx-ced-small-audio-tagging-2024-04-19/resolve/main/model.int8.onnx", "ccb9f661014c047e5878a140eda1d816b5579a9ac32a196f062240872e32f489"),
     "ced.csv": (HF + "/k2-fsa/sherpa-onnx-ced-small-audio-tagging-2024-04-19/resolve/main/class_labels_indices.csv", "cdd1049833c4b86127c2773ac0d14a2754b6a6d0d1798002ed5c66e699708429"),
     "transnetv2.onnx": (HF + "/elya5/transnetv2/resolve/main/transnetv2.onnx", "c4d54a682bace32f25136ef83ca2c9d403e8f8193775efeb995172a0d95a8e0c"),
-    "siglip2/vision.onnx": (SIG + "onnx/vision_model_int8.onnx", "0dd31785a2713f1113ef2272472165c69d580473dae38d7b47568ac587795e70"),
+    "siglip2/vision.onnx": (SIG + "onnx/vision_model.onnx", "c0573e3f4140c3a7c4e9cc5912bd6b26a033b46a6a8e8af26cbea262b163bcad"),
     "siglip2/text.onnx": (SIG + "onnx/text_model_int8.onnx", "3a0603d3a00c05a80a6ded4743c16aaac7b1e62cdcc7e362e7ce418659b96400"),
     "siglip2/tokenizer.json": (SIG + "tokenizer.json", "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322"),
     "whisper/config.json": (WHI + "config.json", "27ec8ecb8ba05f3ac81522a7a035bd5ab19a5b567640bf68ccec90ded4fc1726"),
@@ -74,8 +77,19 @@ MODELS = {
     "whisper/tokenizer.json": (WHI + "tokenizer.json", "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd"),
     "whisper/vocabulary.json": (WHI + "vocabulary.json", "697ee5a65726e46b4d294d1a243d98e1878f5d81caba17891b1c5ebab7a912a9"),
 }
-WHEELS = ["numpy==2.2.6", "scipy==1.15.3", "pillow", "tokenizers<1", "ctranslate2==4.9.5", "huggingface-hub", "av", "tqdm", "certifi"]
+SEES = "604b6f9539f61f3f8419759b5ea8284268ec725524f7f0b43272594cb46e18a4"   # the picture model as it was tested
+# The voice lifter is made here from the authors' own file, and must come out exactly as it was tested
+SPEAKER = ("https://zenodo.org/api/records/12701995/files/checkpoint-multi.ckpt/content", "abcfccf65446752a057f4a302c941479a54b7560ebf8d7bca039d2ea98e64cfc")
+SPEAKS = "13b9567ae3072ac418d0c44f5133054750105dea7b3242be09f6f442b4ea9c33"
+NOT_OURS = ("0cbe651f535415c9d26a7bb614f7d322dd5a080fa0298f2e50f478030a994dce", "5ee2990576760e32ca5c100e790e0086550dd79e395c881dcbe50404e6a6f43b")
+# Named one by one and put in without what they ask for: the rest of it (a second ffmpeg, downloaders, algebra) is never used
+WHEELS = ["numpy==2.2.6", "pillow==13.0.0", "tokenizers==0.23.3", "ctranslate2==4.9.5", "faster-whisper==1.2.1", "tqdm==4.70.2", "certifi==2026.11.20"]
 WIN_WHEELS = ["onnxruntime-directml==1.24.4", "msvc-runtime==14.51.36231"]
+TUX_WHEELS = ["onnxruntime==1.32.0"]
+MAC_WHEELS = ["onnxruntime==1.23.2", "pyobjc-core==13.1", "pyobjc-framework-Cocoa==13.1", "pyobjc-framework-WebKit==13.1"]
+# faster-whisper names these when it starts and calls them only to open a sound file or fetch a model, which Matinee never asks of it
+STAND_INS = ("av", "huggingface_hub")
+ENGINE_EXTRAS = re.compile(r"(lib)?llama-(batched-bench|bench|cli|completion|fit-params|perplexity|quantize)-impl\.")
 
 
 def digest(p):
@@ -122,12 +136,15 @@ def stage(python):
     with zipfile.ZipFile(CACHE / "llama.zip") as z:
         for n in z.namelist():
             base = n.rsplit("/", 1)[-1]
-            if keep.match(base):
+            if keep.match(base) and not ENGINE_EXTRAS.match(base) and base != "ggml-rpc.dll":
                 (STAGE / "runtime").mkdir(exist_ok=True)
                 (STAGE / "runtime" / base).write_bytes(z.read(n))
-    pip = ["uv", "pip", "install", "-q", "--python-platform", "x86_64-pc-windows-msvc", "--python-version", "3.12", "--only-binary", ":all:", "--target", str(STAGE / "lib")]
-    subprocess.run([*pip, *WHEELS, *WIN_WHEELS], check=True)
-    subprocess.run([*pip, "--no-deps", "faster-whisper==1.2.1"], check=True)   # it asks for the plain onnxruntime; the DirectML one replaces it
+    with zipfile.ZipFile(CACHE / "webview2.zip") as z:
+        (STAGE / "WebView2Loader.dll").write_bytes(z.read("runtimes/win-x64/native/WebView2Loader.dll"))
+        (STAGE / "licenses/WebView2.txt").write_bytes(z.read("LICENSE.txt"))
+        (CACHE / "webview2").mkdir(exist_ok=True)
+        (CACHE / "webview2/WebView2.h").write_bytes(z.read("build/native/include/WebView2.h"))
+    libraries(STAGE / "lib", [*WHEELS, *WIN_WHEELS], "--python-platform", "x86_64-pc-windows-msvc", "--python-version", "3.12")
     # A fresh Windows has no Visual C++ runtime; it must sit beside each program that needs it
     dlls = [p for p in (STAGE / "lib").rglob("*.dll") if re.match(r"(msvcp140|vcruntime140|concrt140|vcomp140)(_\w+)?\.dll$", p.name, re.I)]
     if not any(p.name.lower() == "msvcp140.dll" for p in dlls):
@@ -138,24 +155,95 @@ def stage(python):
     finish(STAGE, python)
 
 
+def allowed(folder):
+    """Stops the build if something is in it that may not be passed on: the weights of (HT-)Demucs are for research only."""
+    for p in folder.rglob("*"):
+        if "demucs" in p.name.lower() or p.is_file() and p.suffix == ".onnx" and (digest(p) in NOT_OURS or b"crosstransformer" in p.read_bytes()):
+            sys.exit(f"{p} may not be in a package: its licence doesn't allow it.")
+    # CC BY-SA asks for the names of the authors, the changes and the licence beside the file
+    found = [p for p in folder.rglob("speech.onnx")]
+    notes = [folder.rglob(n) for n in ("Bandit-v2.txt", "CC-BY-SA-4.0.txt")]
+    texts = "".join(p.read_text() for n in notes for p in n)
+    if len(found) != 1 or digest(found[0]) != SPEAKS or not all(t in texts for t in ("Watcharasupat", "zenodo.org/records/12701995", "converted to the ONNX format", "Section 8 -- Interpretation.")):
+        sys.exit(f"{folder}: the voice lifter, its note or its licence text is missing.")
+
+
+def speech():
+    """speech.onnx: the speech part of Bandit v2, see bandit.py. Kept for the next build."""
+    made = CACHE / "speech.onnx"
+    if not made.exists() or digest(made) != SPEAKS:
+        part = CACHE / "speech.part"
+        raw = fetch(*SPEAKER, CACHE / "bandit-multi.ckpt")
+        subprocess.run(["uv", "run", "-q", "--no-project", "--index", "https://download.pytorch.org/whl/cpu", "--with", "torch==2.16.0+cpu", "--with", "onnx==1.24.0", "--with", "numpy==2.5.5", "-p", "3.12", "python", HERE / "bandit.py", raw, part], check=True)
+        if digest(part) != SPEAKS:
+            sys.exit("The voice lifter came out different from the one that was tested.")
+        part.replace(made)
+    return made
+
+
+def ready(raw):
+    """The models as they ship: rewritten for the same answers with less space, memory and time. Kept for the next build."""
+    old, new = ["--with", "onnx==1.19.1", "--with", "numpy==2.2.6"], ["--with", "onnx==1.24.0", "--with", "numpy==2.5.5", "--with", "onnxruntime==1.32.0"]
+    see, text = "siglip2/vision.onnx", "siglip2/text.onnx"
+    steps = [(old, "lighter.py", "transnetv2.onnx"), (old, "half.py", "transnetv2.onnx"), (new, "fold.py", see, HERE / "ranges.json", see), (old, "smaller_words.py", text, "siglip2/tokenizer.json")]
+    scripts = b"".join((HERE / n).read_bytes() for n in ("lighter.py", "half.py", "fold.py", "ranges.json", "smaller_words.py"))
+    key = hashlib.sha256(scripts + "".join(sha for _, sha in MODELS.values()).encode() + (SEES + SPEAKS).encode()).hexdigest()[:16]
+    to = CACHE / f"ready-{key}"
+    if not to.exists():
+        part = CACHE / "ready.part"
+        shutil.rmtree(part, ignore_errors=True)
+        for n in MODELS:   # only what is named above, whatever else lies in the folder
+            (part / n).parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["cp", "--reflink=auto", raw / n, part / n], check=True)
+        for needs, script, *args in steps:
+            subprocess.run(["uv", "run", "-q", "--no-project", *needs, "-p", "3.12", "python", HERE / script, *(part / a for a in args)], check=True)
+        if digest(part / see) != SEES:
+            sys.exit("The picture model came out different from the one that was tested.")
+        shutil.copy(speech(), part / "speech.onnx")
+        part.rename(to)
+    return to
+
+
+def libraries(lib, wheels, *where, env=None):
+    """The Python libraries, without the parts of them that nothing here can reach."""
+    subprocess.run(["uv", "pip", "install", "-q", *where, "--only-binary", ":all:", "--no-deps", "--target", str(lib), *wheels], check=True, env=env)
+    for n in STAND_INS:
+        (lib / f"{n}.py").write_text('"""Empty on purpose: see STAND_INS in pack/build.py."""\n')
+    junk = [lib / n for n in ("bin", "Scripts", "share", "onnxruntime/transformers", "onnxruntime/tools", "onnxruntime/quantization", "onnxruntime/datasets", "onnxruntime/backend", "ctranslate2/converters", "numpy/f2py")]
+    junk += [*lib.rglob("__pycache__"), *lib.glob("numpy/**/tests")]
+    # onnxruntime's Python part holds the whole engine; the same engine lies beside it once more for C programs
+    junk += [*lib.glob("onnxruntime/capi/libonnxruntime.*"), *lib.glob("onnxruntime/capi/onnxruntime.dll")]
+    junk += [*lib.glob("PIL/_avif.*"), *lib.glob("pillow.libs/libavif-*"), *lib.glob("PIL/.dylibs/libavif.*")]
+    for p in junk:
+        shutil.rmtree(p) if p.is_dir() else p.unlink(missing_ok=True)
+
+
+def slim(python, *also):
+    """Leaves out what the bundled Python has for building programs, for its own windows and for installing more."""
+    lib = python / "lib"
+    for p in [python / "share", python / "include", *lib.glob("*tcl*"), *lib.glob("*tk9*"), *lib.glob("thread3*"), lib / "pkgconfig", *lib.glob("libpython*.tbd*"), *also,
+              *(lib / "python3.12" / n for n in ("test", "idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3", "site-packages/pip", "pydoc_data")),
+              *lib.glob("python3.12/site-packages/pip-*"), *lib.glob("python3.12/config-3.12*"), *lib.glob("python3.12/lib-dynload/_tkinter*"), *lib.glob("python3.12/lib-dynload/_xxtest*"),
+              *(p for p in (python / "bin").iterdir() if p.name not in ("python", "python3", "python3.12"))]:
+        shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink(missing_ok=True)
+
+
 def finish(to, python):
-    """What both systems share: the app, the models and the licences."""
-    for junk in [*(to / "lib").rglob("__pycache__"), to / "lib/bin", to / "lib/Scripts"]:
-        shutil.rmtree(junk, ignore_errors=True)
+    """What all systems share: the app, the models and the licences."""
     shutil.copytree(APP / "matinee", to / "matinee", ignore=shutil.ignore_patterns("__pycache__"))
     models(CACHE / "models")
-    subprocess.run(["cp", "-r", "--reflink=auto", CACHE / "models", to / "models"], check=True)
-    subprocess.run(["uv", "run", "-q", "--no-project", "--with", "onnx==1.19.1", "--with", "numpy==2.2.6", "-p", "3.12", "python", HERE / "portable.py", to / "models/siglip2/vision.onnx"], check=True)
+    subprocess.run(["cp", "-r", "--reflink=auto", ready(CACHE / "models"), to / "models"], check=True)
     # Matinee's own descriptions are worked out here, so a first scan doesn't have to
     code = ("import sys; sys.path.insert(0, sys.argv[1])\nfrom matinee import media, scan, catalog, models\nfrom pathlib import Path\n"
             "media.models = lambda: Path(sys.argv[2])\nmedia.ROOT = Path(sys.argv[2])\nimport numpy as np\nscan.picture_scores(np.zeros((1, 768), np.float32))\n")
     subprocess.run([python, "-c", code, str(APP), str(to / "models")], check=True)
     # Compiled ahead, since an installed or signed program can't store this itself
-    for d in [to / "matinee", *(p for p in (to / "lib", to / "arm64/lib", to / "x86_64/lib") if p.exists())]:
+    for d in [to / "matinee", *(p for a in ("", "arm64", "x86_64") for p in (to / a / "lib", to / a / "python/lib/python3.12") if p.exists())]:
         subprocess.run([CACHE / "run-python", "-m", "compileall", "-q", "-j", "4", "--invalidation-mode", "unchecked-hash", "-s", to, d], stdout=subprocess.DEVNULL)
     (to / "licenses").mkdir(exist_ok=True)
-    for f in ("LICENSE", "THIRD-PARTY.md"):
-        shutil.copy(APP / f, to / "licenses" / f)
+    for f in (APP / "LICENSE", APP / "THIRD-PARTY.md", *(HERE / "licenses").iterdir()):
+        shutil.copy(f, to / "licenses" / f.name)
+    allowed(to)
 
 
 def deb(path):
@@ -184,27 +272,29 @@ def linux():
         t.extractall(TUX, filter="data")
     with tarfile.open(CACHE / "ffmpeg.txz") as t:
         for m in t:
-            base = m.name.rsplit("/", 1)[-1]
-            if base in ("ffmpeg", "ffprobe") or base == "LICENSE.txt":
-                dest = TUX / ("licenses/FFmpeg.txt" if base == "LICENSE.txt" else f"ffmpeg/{base}")
-                dest.parent.mkdir(exist_ok=True)
-                dest.write_bytes(t.extractfile(m).read())
-                dest.chmod(0o644 if base == "LICENSE.txt" else 0o755)
+            # ffmpeg and ffprobe share their libraries, which they look for in ../lib
+            if m.name.endswith(("/bin/ffmpeg", "/bin/ffprobe")) or "/lib/lib" in m.name and m.name.count(".so.") and (m.isfile() or m.name.rsplit(".so.")[1].isdigit()):
+                m.name = "ffmpeg/" + m.name.split("/", 1)[1]
+                t.extract(m, TUX, filter="data")
+    for n in ("ffmpeg", "ffprobe"):
+        (TUX / "ffmpeg" / n).symlink_to(f"bin/{n}")
     with tarfile.open(CACHE / "llama.tgz") as t:
         t.extractall(CACHE / "llama", filter="data")
     top = next(p.parent for p in (CACHE / "llama").rglob("llama-server"))
     subprocess.run(["cp", "-a", top, TUX / "runtime"], check=True)
     for p in (TUX / "runtime").iterdir():
-        if p.name != "llama-server" and ".so" not in p.name and not p.name.startswith("LICENSE"):
+        if p.name != "llama-server" and ".so" not in p.name and not p.name.startswith("LICENSE") or ENGINE_EXTRAS.match(p.name) or p.name == "libggml-rpc.so":
             p.unlink() if not p.is_dir() else shutil.rmtree(p)
     for n, (u, h) in TUX_LIBS.items():
         for m, data in deb(fetch(u, h, CACHE / n)):
             if ".so." in m.name:
                 (TUX / "runtime" / soname(m.name)).write_bytes(data)
+            elif m.name.endswith("/copyright"):
+                (TUX / "licenses").mkdir(exist_ok=True)
+                (TUX / "licenses" / f"{n.split('.')[0]}.txt").write_bytes(data)
     python = str(TUX / "python/bin/python3.12")
-    pip = ["uv", "pip", "install", "-q", "--python", python, "--python-platform", "x86_64-manylinux_2_28", "--only-binary", ":all:", "--target", str(TUX / "lib")]
-    subprocess.run([*pip, *WHEELS, "onnxruntime"], check=True)
-    subprocess.run([*pip, "--no-deps", "faster-whisper==1.2.1"], check=True)
+    slim(TUX / "python", *(TUX / "python/lib").glob("libpython*"))   # the program itself has all of Python in it
+    libraries(TUX / "lib", [*WHEELS, *TUX_WHEELS], "--python", python, "--python-platform", "x86_64-manylinux_2_28")
     launcher = TUX / "matinee.sh"
     launcher.write_text('#!/bin/sh\n# Starts Matinee with its own Python and libraries.\nhere=$(dirname "$(readlink -f "$0")")\nPYTHONPATH="$here:$here/lib" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 exec "$here/python/bin/python3.12" -X utf8 -m matinee "$@"\n')
     launcher.chmod(0o755)
@@ -215,12 +305,12 @@ def linux():
     finish(TUX, str(wrapper))
     DIST.mkdir(exist_ok=True)
     out = DIST / "Matinee-linux.run"
-    head = (HERE / "install-linux.sh").read_bytes().replace(b"@VERSION@", VERSION.encode())
-    with open(out, "wb") as o:
-        o.write(head)
-        o.flush()
-        # The models barely shrink, so a light, fast squeeze is as good as a heavy one
-        subprocess.run(["tar", "-C", str(TUX), "--owner=0", "--group=0", "--sort=name", "-I", "gzip -1", "-cf", "-", "."], stdout=o, check=True)
+    shutil.copy(HERE / "unpack.py", TUX / "python")
+    first = subprocess.run(["tar", "-C", str(TUX), "--owner=0", "--group=0", "--sort=name", "-I", "gzip -9", "-cf", "-", "python"], stdout=subprocess.PIPE, check=True).stdout
+    with open(out, "wb") as o:   # the script, then Python for any computer to unpack, then the rest for that Python to unpack
+        o.write((HERE / "install-linux.sh").read_bytes().replace(b"@VERSION@", VERSION.encode()).replace(b"@PYTHON@", str(len(first)).encode()))
+        o.write(first)
+        pack.pack(TUX, o, CACHE / "blocks", skip=("python",))
     out.chmod(0o755)
     print(out, f"{out.stat().st_size / 1e9:.2f} GB", digest(out))
 
@@ -228,9 +318,16 @@ def linux():
 def installer():
     DIST.mkdir(exist_ok=True)
     run = ["podman", "run", "--rm", "--network=none", "-v", f"{HERE}:/pack:rw", "-v", f"{APP}:/app:ro", "-v", f"{DIST}:/dist:rw", "matinee-pack", "sh", "-ec"]
+    allowed(STAGE)
+    size = sum(p.stat().st_size for p in STAGE.rglob("*") if p.is_file()) >> 10
     subprocess.run([*run, "cd /pack; for s in 16 32 48 256; do rsvg-convert -w $s -h $s /app/matinee/web/icon.svg -o /tmp/$s.png; done; icotool -c -o stage/matinee.ico /tmp/16.png /tmp/32.png /tmp/48.png /tmp/256.png;"
-                         f"printf '1 ICON \"stage/matinee.ico\"\\n' > /tmp/i.rc; x86_64-w64-mingw32-windres /tmp/i.rc /tmp/i.o; x86_64-w64-mingw32-gcc -O2 -s -municode -mwindows launcher.c /tmp/i.o -o stage/Matinee.exe;"
-                         f"makensis -V2 -DVERSION={VERSION} setup.nsi"], check=True)
+                         "echo '#include <eventtoken.h>' > /tmp/EventToken.h;"
+                         f"printf '#define VERSION_NUM {VERSION.replace('.', ',')},0\\n#define VERSION_TEXT \"{VERSION}\"\\n' > /tmp/v.h;"
+                         "x86_64-w64-mingw32-windres --include-dir=. -Ocoff --preprocessor-arg=-include --preprocessor-arg=/tmp/v.h matinee.rc /tmp/i.o;"
+                         "x86_64-w64-mingw32-gcc -O2 -s -Wall -municode -mwindows -isystem /tmp -isystem cache/webview2 launcher.c /tmp/i.o -o stage/Matinee.exe -lole32 -loleaut32 -luuid -lcomctl32 -ldwmapi -lshell32 -ladvapi32;"
+                         f"makensis -V2 -DVERSION={VERSION} -DSIZE={size} setup.nsi"], check=True)
+    with open(DIST / "MatineeSetup.exe", "ab") as o:   # Windows runs the front part and doesn't mind what follows
+        pack.pack(STAGE, o, CACHE / "blocks", skip=("python",))
     out = DIST / "MatineeSetup.exe"
     print(out, f"{out.stat().st_size / 1e9:.2f} GB", digest(out))
 
@@ -246,8 +343,7 @@ def mac():
         got = {n: fetch(*parts[n], CACHE / f"mac-{arch}-{n}") or CACHE / f"mac-{arch}-{n}" for n in ("python", "llama", "ffmpeg", "ffprobe")}
         with tarfile.open(got["python"]) as t:
             t.extractall(to, filter="data")
-        for junk in ("share", "include", "lib/tcl9.0", "lib/tk9.0", "lib/python3.12/test", "lib/python3.12/idlelib"):
-            shutil.rmtree(to / "python" / junk, ignore_errors=True)
+        slim(to / "python")   # its libpython stays: the app's starter loads it
         for n in ("ffmpeg", "ffprobe"):
             with zipfile.ZipFile(got[n]) as z:
                 (to / "ffmpeg" / n).write_bytes(z.read(n))
@@ -258,14 +354,9 @@ def mac():
         top = next(p.parent for p in out.rglob("llama-server"))
         (to / "runtime").mkdir()
         for p in top.iterdir():
-            if p.name == "llama-server" or ".dylib" in p.name or p.name.startswith("LICENSE"):
+            if (p.name == "llama-server" or ".dylib" in p.name or p.name.startswith("LICENSE")) and not ENGINE_EXTRAS.match(p.name):
                 subprocess.run(["cp", "-a", p, to / "runtime"], check=True)
-        pip = ["uv", "pip", "install", "-q", "--python", CACHE / "run-python", "--python-platform", parts["triple"], "--only-binary", ":all:", "--target", str(to / "lib")]
-        env = {**os.environ, "MACOSX_DEPLOYMENT_TARGET": "13.0"}
-        subprocess.run([*pip, *WHEELS, "onnxruntime==1.23.2", "pyobjc-framework-WebKit==13.1"], check=True, env=env)
-        subprocess.run([*pip, "--no-deps", "faster-whisper==1.2.1"], check=True, env=env)
-        for junk in [*(to / "lib").rglob("__pycache__"), to / "lib/bin"]:
-            shutil.rmtree(junk, ignore_errors=True)
+        libraries(to / "lib", [*WHEELS, *MAC_WHEELS], "--python", CACHE / "run-python", "--python-platform", parts["triple"], env={**os.environ, "MACOSX_DEPLOYMENT_TARGET": "13.0"})
     finish(res, str(CACHE / "run-python"))
     (app / "Contents/Info.plist").write_text((HERE / "Info.plist").read_text().replace("@VERSION@", VERSION))
     launcher(app / "Contents/MacOS/Matinee")

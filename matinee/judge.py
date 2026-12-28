@@ -17,7 +17,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from . import catalog, media
+from . import catalog, look, media
 
 PROVIDERS = {
     "local": {"name": "On this computer", "url": "", "model": "", "note": "Private and free. Slower without a graphics card."},
@@ -51,10 +51,51 @@ class Refused(Exception):
     """The provider won't work until the user changes something (key, plan, sign-in)."""
 
 
-def sheet(folder, stills):
-    """Up to nine numbered stills on one picture. Returns (jpeg bytes, the still numbers used)."""
+class Declined(Exception):
+    """The provider won't look at this one stretch, as happens with violent or sexual pictures. The next may be fine."""
+
+
+def evenly(stills):
+    return stills if len(stills) <= 9 else [stills[round(i * (len(stills) - 1) / 8)] for i in range(9)]
+
+
+def runs(stills):
+    """Marked stills that belong together: at most one other still between them."""
+    out = []
+    for s in sorted(stills):
+        if out and s - out[-1][-1] <= 2:
+            out[-1].append(s)
+        else:
+            out.append([s])
+    return out
+
+
+def choose(beat):
+    """The stills to show, nine at most: first one from every run the fast look marked, the surest category first."""
+    stills = list(range(*beat["stills"]))
+    if len(stills) <= 9:
+        return stills
+    first = []
+    for c, s in sorted(beat["scores"].items(), key=lambda x: -x[1]):
+        if s >= look.floor(c):
+            for r in runs(beat["where"].get(c, [])):
+                if r[0] in stills and not set(r) & set(first):
+                    first.append(r[len(r) // 2])
+    pick = first[:9]
+    while len(pick) < 9:   # then whichever is farthest from those already chosen
+        pick.append(max((s for s in stills if s not in pick), key=lambda s: min((abs(s - p) for p in pick), default=0)) if pick else stills[0])
+    return sorted(pick) if first else evenly(stills)
+
+
+def unseen(beat, answer, what):
+    """The marked stills of a category that the careful look was never shown, so it can't have cleared them."""
+    shown = set(answer.get("shown") or evenly(list(range(*beat["stills"]))))
+    return [s for r in runs(beat["where"].get(what, [])) if not shown & set(r) for s in r]
+
+
+def sheet(folder, pick):
+    """The chosen stills, numbered, on one picture."""
     from PIL import Image, ImageDraw, ImageFont
-    pick = stills if len(stills) <= 9 else [stills[round(i * (len(stills) - 1) / 8)] for i in range(9)]
     cols = 1 if len(pick) == 1 else 2 if len(pick) <= 4 else 3
     ims = [Image.open(folder / f"stills/{i:06d}.jpg").convert("RGB") for i in pick]
     w = 400 if cols < 3 else 340
@@ -68,7 +109,7 @@ def sheet(folder, stills):
         d.text((x + 7, y + 1), str(k + 1), fill="white", font=font)
     b = io.BytesIO()
     page.save(b, "JPEG", quality=82)
-    return b.getvalue(), pick
+    return b.getvalue()
 
 
 def ask_text(beat, words, f, n):
@@ -122,6 +163,8 @@ def _http(url, headers, body, timeout=120):
         c.close()
     if r.status in (401, 402, 403, 404) or (r.status == 400 and (b"credit" in data or b"API key" in data)):
         raise Refused(_reason(data) or f"The provider answered {r.status}.")
+    if r.status == 400 and re.search(rb"safety|policy|content.?filter|moderation|inappropriate", data, re.I):
+        raise Declined
     if r.status != 200:
         e = RuntimeError(f"{r.status}: {_reason(data)}")
         e.wait = float(r.headers.get("retry-after") or 0) if str(r.headers.get("retry-after") or "").replace(".", "").isdigit() else 0
@@ -149,7 +192,7 @@ class Anthropic:
                   "output_config": {"format": {"type": "json_schema", "schema": self.brief[1]}},
                   "messages": [{"role": "user", "content": [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(jpeg).decode()}}, {"type": "text", "text": text}]}]})
         if r.get("stop_reason") == "refusal":
-            raise ValueError("declined")
+            raise Declined
         return "".join(b.get("text", "") for b in r["content"] if b["type"] == "text")
 
     def models(self):
@@ -167,7 +210,10 @@ class OpenAI:
         r = _http(self.url + "/chat/completions", self.head, {"model": self.model, **self.extra, "messages": [{"role": "system", "content": self.brief[0]}, {"role": "user", "content": [
             {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()}}, {"type": "text", "text": text}]}],
             **({} if getattr(self, "short", False) else {"response_format": {"type": "json_schema", "json_schema": {"name": "review", "strict": True, "schema": self.brief[1]}}})}, 300)
-        return r["choices"][0]["message"].get("content") or ""
+        c = r["choices"][0]
+        if c["message"].get("refusal") or c.get("finish_reason") == "content_filter":
+            raise Declined
+        return c["message"].get("content") or ""
 
     def models(self):
         return [m["id"].removeprefix("models/") for m in _http(self.url + "/models", self.head, None, 20)["data"]]
@@ -292,22 +338,34 @@ def review(folder, info, data, quick, client, depth="balanced", custom=(), progr
     todo = [i for i, b in enumerate(quick) if str(i) not in done and worth_asking(b, data["found_words"], f, depth)]
     short = getattr(client, "short", False)
     client.brief = brief(custom, short)
-    lock, bad, count = threading.Lock(), [], [0]
+    lock, bad, count, declined, silent = threading.Lock(), [], [0], [], [0]   # silent: failures in a row to get any answer
 
     def one(i):
-        if stop() or len(bad) > 8:
+        if stop() or silent[0] > 7:
             return
-        jpeg, pick = sheet(folder, list(range(*quick[i]["stills"])))
+        pick = choose(quick[i])
+        jpeg = sheet(folder, pick)
         text = ask_text(quick[i], data["words"], f, len(pick))
         for attempt in range(4):
             try:
-                got = (parse_short if short else parse)(client.ask(jpeg, text), pick)
+                answer = client.ask(jpeg, text)
+                silent[0] = 0
+                got = {**(parse_short if short else parse)(answer, pick), "shown": pick}
                 break
             except Refused:
                 raise
+            except Declined:
+                silent[0] = 0
+                declined.append(i)
+                return
+            except (ValueError, KeyError, IndexError, TypeError, AttributeError):   # it answered, but not in the agreed form
+                if attempt or stop():
+                    bad.append("the answer made no sense")
+                    return
             except Exception as e:
                 if attempt == 3 or stop():
-                    bad.append(f"{type(e).__name__}: {e}")
+                    silent[0] += 1
+                    bad.append(str(e) if isinstance(e, RuntimeError) else "no connection")
                     return
                 until = time.time() + min(60, max(getattr(e, "wait", 0), 1.5 ** attempt))
                 while time.time() < until and not stop():
@@ -329,4 +387,4 @@ def review(folder, info, data, quick, client, depth="balanced", custom=(), progr
         folder.write(path, done)
         if hasattr(client, "close"):
             client.close()
-    return {"asked": len(todo), "unanswered": len(todo) - count[0], "trouble": bad[:1]}
+    return {"asked": len(todo), "unanswered": len(todo) - count[0], "declined": len(declined), "trouble": bad[:1]}
