@@ -13,14 +13,17 @@ from . import catalog, judge, look, media
 REACH = 6.0      # how far (s) a cut may stretch to reach a camera cut
 OWN_REACH = 1.0  # the same for a cut the user timed by hand
 SCRAP = 1.6      # a leftover shorter than this between two cuts goes too
+GRAVE = {"blood", "killing", "fighting", "weapons", "monsters", "torture", "sex", "nudity"}   # where the fast look is sure of these, a second look that saw nothing only makes them mild
+CLEARED = "The second look saw nothing here"
 
 
 def _id(*x):
     return hashlib.sha1("|".join(map(str, x)).encode()).hexdigest()[:10]
 
 
-def findings(folder, info, data, quick):
-    """Everything found, whatever the limits: scenes from the review (or the fast models), words, flashes, bangs."""
+def findings(folder, info, data, quick, first=False):
+    """Everything found, whatever the limits: scenes from the review (or the fast models), words, flashes, bangs.
+    `first`: put together the way version 0.1.0 did, to know what the choices made there were about."""
     f, every = float(media.fps(info)), data["every"]
     review, out, old = folder.read("review.json", {}), [], look.old(data)
     shots = data["shots"]
@@ -49,14 +52,16 @@ def findings(folder, info, data, quick):
                     out.append({"kind": "scene", "what": x["what"], "strength": x["strength"], "a": a, "b": b, "note": x["why"] or r["about"], "by": "review", "sure": 0.9})
         for c, s in q["scores"].items():
             own = c.startswith("custom:")
-            where = q["where"].get(c)
+            where, doubt = q["where"].get(c), []
             if r and (not own or any(x["what"] == c for x in r["found"])):
-                where = judge.unseen(q, r, c)
+                where, marked = [] if first else judge.unseen(q, r, c), where or []
+                if not first and c in GRAVE and not any(x["what"] == c for x in r["found"]):
+                    doubt = [x for x in marked if x not in where]
             level = look.strength(c, s, old)
-            if not level or not where:
-                continue
-            for a, b in frames_of(where, lo, hi):
-                out.append({"kind": "scene", "what": c, "strength": level, "a": a, "b": b, "note": "", "by": "quick look", "sure": round(s, 2)})
+            for stills, strength, note in (where, level, ""), (doubt, 2 if level == 3 else 0, CLEARED):
+                if strength:
+                    for a, b in frames_of(stills or [], lo, hi):
+                        out.append({"kind": "scene", "what": c, "strength": strength, "a": a, "b": b, "note": note, "by": "quick look", "sure": round(s, 2)})
     for a, b in data["flashes"]:
         out.append({"kind": "scene", "what": "flashing", "strength": 3, "a": a, "b": b, "note": "Rapid light and dark", "by": "measured", "sure": 0.9})
     for a, b, rise in data["bangs"]:
@@ -66,7 +71,7 @@ def findings(folder, info, data, quick):
     merged = []
     for x in out:
         m = merged[-1] if merged else None
-        if m and m["what"] == x["what"] and m["strength"] == x["strength"] and x["a"] <= m["b"] + f:
+        if m and m["what"] == x["what"] and m["strength"] == x["strength"] and (first or (m["by"] == x["by"] and (m["note"] == CLEARED) == (x["note"] == CLEARED))) and x["a"] <= m["b"] + f:
             m["b"], m["sure"] = max(m["b"], x["b"]), max(m["sure"], x["sure"])
         else:
             merged.append(dict(x))
@@ -79,10 +84,19 @@ def findings(folder, info, data, quick):
         x["id"] = _id(x["kind"], x["what"], x["a"], x["b"], x.get("text", ""))
         x["a"], x["b"] = max(0, int(x["a"])), min(data["frames"], int(x["b"]))
         x["name"] = x["what"][7:] if x["what"].startswith("custom:") else "Your words" if x["what"] == "custom" else (catalog.WORDS[x["what"]][0] if x["kind"] == "word" else catalog.SCENES[x["what"]][1])
-    return sorted([x for x in merged if x["b"] > x["a"]], key=lambda x: x["a"])
+    one = {}   # both looks may name the same shots: one line then, with the stronger of the two
+    for x in merged:
+        if x["b"] > x["a"] and (x["id"] not in one or x.get("strength", 0) > one[x["id"]].get("strength", 0)):
+            one[x["id"]] = x
+    return sorted(one.values(), key=lambda x: x["a"])
 
 
 MARK = ("id", "kind", "what", "name", "strength", "a", "b", "start", "end", "text", "line", "note", "sure")
+
+
+def notes(found, picks):
+    """What each choice is about, for carry()."""
+    return {x["id"]: {k: x[k] for k in MARK if k in x} for x in found if x["id"] in picks}
 
 
 def carry(found, picks, marks, f):
@@ -279,8 +293,9 @@ def make(folder, info, data, found, settings):
     lifts.sort(key=lambda x: x["a"])
     joined = []
     for x in lifts:   # "damn, damn it": one lift, not two with a chirp between them
-        if joined and x["a"] - joined[-1]["b"] < 0.12 and x["b"] - joined[-1]["a"] < 5:
-            joined[-1].update(b=max(joined[-1]["b"], x["b"]), text=joined[-1]["text"] + " " + x["text"], ids=joined[-1]["ids"] + x["ids"], what=joined[-1]["what"] + x["what"], sure=min(joined[-1]["sure"], x["sure"]))
+        # A stretch the person marked stays apart, so that all of it is listened to again and not only the listed word
+        if joined and bool(x["text"]) == bool(joined[-1]["text"]) and x["a"] - joined[-1]["b"] < 0.12 and x["b"] - joined[-1]["a"] < 5:
+            joined[-1].update(b=max(joined[-1]["b"], x["b"]), text=(joined[-1]["text"] + " " + x["text"]).strip(), ids=joined[-1]["ids"] + x["ids"], what=joined[-1]["what"] + x["what"], sure=min(joined[-1]["sure"], x["sure"]))
         else:
             joined.append(dict(x))
     softs = [{"a": x["a"] / f, "b": x["b"] / f, "ids": [x["id"]]} for x in gone if x["kind"] == "sound" and not inside(x["a"] / f, x["b"] / f)]

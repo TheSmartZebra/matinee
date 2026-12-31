@@ -49,6 +49,7 @@ def _pictures(folder, info, tick, stop, seen=lambda x, last: None):
     """One pass over the film: tiny frames for shot finding (each batch goes to `seen`), two stills a second, and a light
     copy to play in the window."""
     f = media.fps(info)
+    was = os.stat(info["path"])
     every = max(1, round(float(f) / 2))
     shutil.rmtree(folder / "stills", ignore_errors=True)
     (folder / "stills").mkdir(exist_ok=True)
@@ -75,8 +76,15 @@ def _pictures(folder, info, tick, stop, seen=lambda x, last: None):
                 tick(min(1, n / guess))
                 if stop():
                     raise Stopped()
-        if p.wait() or not n:
-            raise RuntimeError("The film couldn't be read. " + (folder / "decode.log").read_text("utf8", "replace")[-300:])
+        said = p.wait(), (folder / "decode.log").read_text("utf8", "replace")
+        if said[0] or not n:
+            raise RuntimeError("The film couldn't be read. " + said[1][-300:])
+        try:
+            now = os.stat(info["path"])
+        except OSError:
+            now = None
+        if not now or (now.st_size, now.st_mtime_ns) != (was.st_size, was.st_mtime_ns) or "Input/output error" in said[1]:
+            raise RuntimeError("The film couldn't be read to its end: its file went away or changed meanwhile. Is the disk or the network it is on still connected?")
     finally:
         if p.poll() is None:
             p.kill()
@@ -572,10 +580,13 @@ def _scan(folder, info, custom, progress, stop, done, crew, cutters, over):
         found.sort(key=lambda w: w["start"])
     else:
         found = []
+    long = len(voice) / 16000 if voice is not None else 0
     del voice, mono
     np.savez(folder / "scores.npz", vecs=vecs.astype(np.float16), sounds=ev.astype(np.float16), env=env.astype(np.float16))
     data = {"look": MODEL, "frames": n, "every": every, "stills": sent, "shots": shots, "words": words, "cues": cues, "language": language, "found_words": found,
-            "flashes": flashes(luma, f), "bangs": bangs(env) if len(env) > 300 else []}
+            "flashes": flashes(luma, f), "bangs": bangs(env) if len(env) > 300 else [], "sound": round(long, 2)}
+    if max(n / f, long) < info["duration"] - max(3, info["duration"] / 100):   # a download or copy that broke off, usually
+        data["short"] = [round(max(n / f, long)), round(info["duration"])]
     if not info["duration"]:   # some recordings don't say how long they are
         info["duration"] = round(n / f, 3)
         folder.write("info.json", info)

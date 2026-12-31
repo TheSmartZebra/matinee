@@ -296,7 +296,7 @@ def linux():
     slim(TUX / "python", *(TUX / "python/lib").glob("libpython*"))   # the program itself has all of Python in it
     libraries(TUX / "lib", [*WHEELS, *TUX_WHEELS], "--python", python, "--python-platform", "x86_64-manylinux_2_28")
     launcher = TUX / "matinee.sh"
-    launcher.write_text('#!/bin/sh\n# Starts Matinee with its own Python and libraries.\nhere=$(dirname "$(readlink -f "$0")")\nPYTHONPATH="$here:$here/lib" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 exec "$here/python/bin/python3.12" -X utf8 -m matinee "$@"\n')
+    launcher.write_text('#!/bin/sh\n# Starts Matinee with its own Python and libraries.\nhere=$(dirname "$(readlink -f "$0")")\nPYTHONPATH="$here:$here/lib" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 exec "$here/python/bin/python3.12" -P -X utf8 -m matinee "$@"\n')
     launcher.chmod(0o755)
     env = {"PYTHONPATH": str(TUX / "lib"), "PATH": "/usr/bin", "PYTHONDONTWRITEBYTECODE": "1"}
     wrapper = CACHE / "run-python"

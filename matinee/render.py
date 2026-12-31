@@ -116,12 +116,16 @@ def clean_words(audio, lifts, words, settings, cues=(), language="en", stop=lamb
             continue
         tiers = {h["what"] for h in scan.match([[0, 0, w, 1] for w in x["text"].split()], own)} if x["text"] else None
 
+        plain = lambda w: "".join(c for c in w.lower() if c.isalnum())
+
         def heard(p, q):
             """Where the word is heard between two moments. Listening to the stretch alone, with nothing hinted, is the fairest test."""
             p, q = max(0, p), min(long, q)
             with LISTEN:
                 got = models.words(mono16(np.array(audio[int(p * RATE):int(q * RATE)])), language, offset=p)
-            return [(got[h["first"]][0], got[h["last"]][1]) for h in scan.match(got, own) if tiers is None or h["what"] in tiers]
+            if tiers is None:   # a stretch the person marked: any word in it counts, but not its neighbours
+                return [(w[0], w[1], plain(w[2]), w[3]) for w in got if a < (w[0] + w[1]) / 2 < b and plain(w[2])]
+            return [(got[h["first"]][0], got[h["last"]][1]) for h in scan.match(got, own) if h["what"] in tiers]
         guess, line = x.get("sure", 1) < 0.5 and tiers, _line(x, cues)
         line = (line[0] - offset - 1, line[1] - offset + 1)
         if guess:   # only the subtitles say so: look for the right moment first
@@ -130,10 +134,20 @@ def clean_words(audio, lifts, words, settings, cues=(), language="en", stop=lamb
                 (a, b), guess = at, False
         i, j = int(max(0, a - 2.5) * RATE), int(min(long, b + 2.5) * RATE)
         before, state = np.array(audio[i:j]), "removed"
+        # The listening model makes up words in silence and music, so a marked stretch is asked about before as well
+        said = None
+        if tiers is None:
+            near = [(a < (w[0] + w[1]) / 2 < b, plain(w[2])) for w in shifted if w[1] > a - 2 and w[0] < b + 2]
+            beside = {w for here, w in near if not here} - {w for here, w in near if here}   # it likes to stretch a neighbour into the gap
+            said = {h[2] for h in heard(a - 0.9, b + 0.9) if h[3] >= 0.2} - beside
         used = voice.lift(audio, [(a, b)], shifted)[0]
 
         def still_there():
-            return any(p < used[1] + 0.1 and q > used[0] - 0.1 for p, q in heard(used[0] - 0.9, used[1] + 0.9))
+            if tiers is None:
+                x = audio[int(max(0, a) * RATE):int(min(long, b) * RATE)]
+                if not len(x) or np.sqrt((x.astype(np.float64) ** 2).mean()) < 1e-3:   # as good as silent (-60 dB)
+                    return False
+            return said != set() and any(h[0] < used[1] + 0.1 and h[1] > used[0] - 0.1 and (said is None or h[2] in said) for h in heard(used[0] - 0.9, used[1] + 0.9))
         if still_there():
             audio[i:j] = before
             used = voice.lift(audio, [(max(0, a - 0.05), b + 0.08)], shifted, strength=2)[0]
@@ -274,6 +288,7 @@ def _fast_args(kind, q):
             "amf": ["-quality", "quality", "-rc", "cqp", "-qp_i", q, "-qp_p", q], "videotoolbox": ["-q:v", "65"]}[kind]
 
 
+UNREADABLE = "The film couldn't be read to its end. Is the disk or the network it is on still connected, and was the file copied completely? Nothing was kept."
 SLOW = {"h264": "libx264", "hevc": "libx265"}
 
 
@@ -334,7 +349,7 @@ def picture_out(info, plan, n, w, h, pix, sink, tick, stop, first=0, last=None):
     """Sends the kept frames to `sink`, blending the few joins that need it. Counts, never guesses."""
     parts, total = layout_of(plan, n)
     p, size = frames(info, w, h, pix, first, last)
-    kind, sent, held, src = np.dtype("<u2") if "10" in pix else np.uint8, 0, [], 0   # the plan counts from `first`
+    kind, sent, held, src, lost = np.dtype("<u2") if "10" in pix else np.uint8, 0, [], 0, 0   # the plan counts from `first`
     q, gave_up = queue.Queue(12), threading.Event()
 
     def feed():
@@ -374,9 +389,11 @@ def picture_out(info, plan, n, w, h, pix, sink, tick, stop, first=0, last=None):
             tail = (at + b - a - over) if over is not None else 0   # frames shared with the next part
             head, keep = held, []
             for i in range(b - a):
-                fr = take() or prev      # a file that ends a frame early repeats its last picture
-                if fr is None:
-                    raise RuntimeError("The film's picture couldn't be read.")
+                fr = take()
+                if fr is None:      # a file that ends a frame early repeats its last picture, but only that
+                    lost, fr = lost + 1, prev
+                    if fr is None or lost > media.fps(info):
+                        raise RuntimeError(UNREADABLE)
                 prev = fr
                 if i < len(head):
                     m = (i + 1) / (len(head) + 1)
@@ -501,12 +518,20 @@ def _export(folder, info, data, plan, settings, dest, progress=lambda stage, f: 
             enc = media.popen([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", RATE, "-ac", ch, "-channel_layout", reel.layout, "-i", "-", *codec, work[0]], stdin=-1)
             try:
                 for b in sound_out(reel, plan, n, f):
-                    enc.stdin.write(np.clip(b, -1, 1).tobytes())
+                    try:
+                        enc.stdin.write(np.clip(b, -1, 1).tobytes())
+                    except OSError:
+                        break   # it gave up; its result says so
                     if stop():
                         raise Stopped()
-                enc.stdin.close()
-            except (BrokenPipeError, OSError):
-                pass   # it gave up; its result says so
+                try:
+                    enc.stdin.close()
+                except OSError:
+                    pass
+                # The scan heard this much; a sound track that breaks off now would leave silence
+                due = min(data.get("sound", 0), planner.kept(plan, n)[-1][1] / f)
+                if reel.over and reel.end / RATE < due - 1 and enc.poll() is None:
+                    raise RuntimeError(UNREADABLE)
             finally:
                 reel.close()
                 lifts.close()

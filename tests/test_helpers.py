@@ -131,7 +131,7 @@ class SecondLook(unittest.TestCase):
         self.assertEqual(len(pick), 9)
         self.assertTrue({4, 5} & set(pick) and 10 in pick and {21, 22} & set(pick))
         self.assertEqual(judge.choose(self.beat(0)), [0, 3, 6, 9, 12, 14, 17, 20, 23])
-        self.assertEqual(self.look([q], [])[1], [])   # seen, and cleared
+        self.assertEqual({(x["strength"], x["note"]) for x in self.look([q], [])[1]}, {(2, plan.CLEARED)})   # seen, and doubted: mild from now on
 
     def test_what_was_never_shown_stays(self):
         q = [self.beat(0, nudity=[4, 5])]

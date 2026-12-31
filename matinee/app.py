@@ -58,12 +58,14 @@ def save_key(kind, key):
         f.unlink(missing_ok=True)
         return
     data = key.strip().encode()
+    new = f.with_name(kind + ".part")   # the old key stays until the new one is safely written
     if media.WIN:
-        f.write_bytes(_dpapi(data, True))
+        new.write_bytes(_dpapi(data, True))
     else:
-        os.close(os.open(f, os.O_CREAT | os.O_WRONLY, 0o600))
-        os.chmod(f, 0o600)
-        f.write_bytes(data)
+        os.close(os.open(new, os.O_CREAT | os.O_WRONLY, 0o600))
+        os.chmod(new, 0o600)
+        new.write_bytes(data)
+    new.replace(f)
 
 
 def load_key(kind):
@@ -125,6 +127,29 @@ class Movie:
         self.data, self.quick = self.folder.read("scan.json"), self.folder.read("quick.json")
         self.found = self.plan = None
 
+    @staticmethod
+    def _id(at, st, late=0):
+        return hashlib.sha1(os.fsencode(at) + f"|{st.st_size}|{int(st.st_mtime) + late}".encode()).hexdigest()[:16]
+
+    @classmethod
+    def file(cls, id, path):
+        """"here", "gone", or "changed": another film under the same name, for which this scan would cut the wrong places."""
+        try:
+            st = os.stat(path)
+            if cls._id(path, st) == id:
+                return "here"
+            # USB sticks keep local time, so summer time moves every file by an hour
+            return "here" if any(cls._id(path, st, h) == id for h in (-3600, 3600)) else "changed"
+        except OSError:
+            return "gone"
+
+    def must_be_here(self):
+        at = self.file(self.id, self.info["path"])
+        if at == "gone":
+            raise RuntimeError("The film isn't at its place any more. Put it back, or open it from its new place.")
+        if at == "changed":
+            raise RuntimeError("This file has changed since Matinee went through it. Open it again, so that Matinee goes through the new one.")
+
     @classmethod
     def open(cls, path):
         try:
@@ -134,8 +159,8 @@ class Movie:
         if not p.is_file():
             raise RuntimeError("That isn't a file.")
         st = p.stat()
-        known = lambda at: hashlib.sha1(os.fsencode(at) + f"|{st.st_size}|{int(st.st_mtime)}".encode()).hexdigest()[:16]
-        id = known(p)
+        known = lambda at: cls._id(at, st)
+        id = next((i for i in (cls._id(p, st, h) for h in (0, -3600, 3600)) if (LIB / i / "info.json").exists()), known(p))
         if not (LIB / id / "info.json").exists():
             cls._moved(p, id, known)
         new = not (LIB / id / "info.json").exists()
@@ -168,7 +193,9 @@ class Movie:
             if self.data and self.plan is None:
                 if self.found is None:
                     self.found = plan.findings(self.folder, self.info, self.data, self.quick)
-                marks = self.folder.read("marks.json", {})
+                marks = self.folder.read("marks.json")
+                if marks is None:   # choices from version 0.1.0, which didn't note what they were about
+                    marks = plan.notes(plan.findings(self.folder, self.info, self.data, self.quick, first=True), self.settings["picks"]) if self.settings["picks"] else {}
                 self.found, picks, now = plan.carry(self.found, self.settings["picks"], marks, float(media.fps(self.info)))
                 if picks != self.settings["picks"]:
                     self.settings = {**self.settings, "picks": picks}
@@ -208,12 +235,14 @@ class Movie:
 
     def view(self):
         p = self.edit()
-        d = {"id": self.id, "name": self.info["name"], "path": self.info["path"], "here": Path(self.info["path"]).exists(), "duration": self.info["duration"], "left_behind": self.left_behind(), "width": self.info["width"], "height": self.info["height"],
+        at = self.file(self.id, self.info["path"])
+        d = {"id": self.id, "name": self.info["name"], "path": self.info["path"], "here": at == "here", "changed": at == "changed", "duration": self.info["duration"], "left_behind": self.left_behind(), "width": self.info["width"], "height": self.info["height"],
              "fps": float(media.fps(self.info)), "hdr": self.info["hdr"], "settings": self.settings, "scanned": bool(self.data), "track": self.info["aindex"], "tracks": track_names(self.info["audio"]), "job": JOBS.view(self.id), "result": self.folder.read("result.json")}
         if self.data:
             f, on = float(media.fps(self.info)), set(p["gone"])
             rev = self.folder.read("review.json", {})
-            d.update(plan=p, old=look.old(self.data), every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=len(self.quick), subtitles=bool(self.data["cues"]), language=self.data["language"],
+            asked = sum(str(i) in rev or judge.worth_asking(q, self.data["found_words"], f, APP["depth"]) for i, q in enumerate(self.quick))
+            d.update(plan=p, short=self.data.get("short"), old=look.old(self.data), every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=asked, subtitles=bool(self.data["cues"]), language=self.data["language"],
                      found=[{**{k: x[k] for k in ("id", "kind", "what", "name", "note", "by", "sure")}, "text": x.get("text", ""), "strength": x.get("strength", 0), "start": round(x["a"] / f, 2), "end": round(x["b"] / f, 2), "on": x["id"] in on} for x in self.found])
         return d
 
@@ -308,10 +337,11 @@ def plain(e):
 
 
 def load_app():
+    first = {"provider": "local" if judge.local_files() else "none", "models": {}, "url": "", "depth": "balanced", "seen_note": False}
     try:
-        return json.loads((media.ROOT / "app.json").read_text("utf8"))
-    except (OSError, ValueError):
-        return {"provider": "local" if judge.local_files() else "none", "models": {}, "url": "", "depth": "balanced", "seen_note": False}
+        return {**first, **json.loads((media.ROOT / "app.json").read_text("utf8"))}
+    except (OSError, ValueError, TypeError):
+        return first
 
 
 APP = load_app()
@@ -319,7 +349,7 @@ APP = load_app()
 
 def save_app():
     media.ROOT.mkdir(parents=True, exist_ok=True)
-    (media.ROOT / "app.json").write_text(json.dumps(APP), "utf8")
+    scan.Folder(media.ROOT).write("app.json", APP)   # whole or not at all
 
 
 def client():
@@ -345,6 +375,8 @@ def start_scan(m, only_review=False, track=None):
     track = m.info["aindex"] if track is None else track
     if track is not None and track not in [s["index"] for s in m.info["audio"]]:
         raise RuntimeError("That sound track isn't in the film.")
+    if not only_review:
+        m.must_be_here()
     using = APP["provider"] != "none"
     stages = ([] if only_review else list(scan.STAGES)) + ([("review", "A careful second look", 1.0)] if using else [])
     if only_review and not using:
@@ -385,6 +417,7 @@ def start_scan(m, only_review=False, track=None):
 
 
 def start_export(m, dest):
+    m.must_be_here()
     dest = Path(m.info["path"]).parent / Path(tidy(dest)).expanduser()   # a bare name lands beside the original
     if dest.suffix.lower() not in (".mkv", ".mp4"):
         raise RuntimeError("Choose a name that ends in .mkv or .mp4.")
@@ -497,12 +530,13 @@ def about():
     for d in LIB.iterdir() if LIB.is_dir() else []:
         i = scan.Folder(d).read("info.json")
         if i:
-            lib.append({"id": d.name, "name": i["name"], "duration": i["duration"], "scanned": (d / "scan.json").exists(), "here": Path(i["path"]).exists(), "when": d.stat().st_mtime})
+            at = Movie.file(d.name, i["path"])
+            lib.append({"id": d.name, "name": i["name"], "duration": i["duration"], "scanned": (d / "scan.json").exists(), "here": at == "here", "changed": at == "changed", "when": d.stat().st_mtime})
     gb = lambda p: sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.is_dir() else 0
     return {"version": VERSION, "movies": sorted(lib, key=lambda m: -m["when"]), "job": JOBS.view(), "app": APP, "space": gb(LIB),
             "providers": [{"id": k, "name": v["name"], "note": v["note"], "ready": bool(judge.local_files()) if k == "local" else bool(judge.claude_path()) if k == "claude-code" else bool(load_key(k)) or k == "custom", "model": APP["models"].get(k) or v["model"]} for k, v in judge.PROVIDERS.items()],
             "ending": media.ENDING, "can_run_local": judge.engine_works(), "picker": bool(window.CHOOSE), "window": window.KIND,
-            "catalog": {"scenes": {k: v[:3] for k, v in catalog.SCENES.items()}, "words": {k: v[:2] for k, v in catalog.WORDS.items()}, "presets": catalog.PRESETS}}
+            "catalog": {"blind": [k for k, v in catalog.SCENES.items() if k not in ("flashing", "loud") and not v[3] and not v[4]], "scenes": {k: v[:3] for k, v in catalog.SCENES.items()}, "words": {k: v[:2] for k, v in catalog.WORDS.items()}, "presets": catalog.PRESETS}}
 
 
 def show_in_folder(path):
@@ -616,6 +650,7 @@ def post(path, b):
     elif path == "clip":
         return clip(m, b)
     elif path == "edl":
+        m.must_be_here()
         d = Path(m.info["path"]).with_suffix(".edl")
         if d.exists() and not b.get("replace"):
             return {"exists": d.name}

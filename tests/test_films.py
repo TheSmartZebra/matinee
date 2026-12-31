@@ -134,5 +134,95 @@ class Films(unittest.TestCase):
             app.LIB = lib
 
 
+class Broken(unittest.TestCase):
+    """A film that can't be read to its end must never pass as finished."""
+    setUp, tearDown = Films.setUp, Films.tearDown
+
+    def export(self, i, d):
+        s = settings()
+        return render.export(self.folder, i, d, plan.make(self.folder, i, d, [], s), s, self.t / "out.mkv", have=HAVE)
+
+    def test_a_broken_off_film_is_not_finished(self):
+        for what in ("both", "v", "a"):
+            with self.subTest(what):
+                whole = self.t / "whole.mkv"
+                make(whole)
+                i, d = ready(self.folder, whole)
+                d["sound"] = 12.0
+                if what == "v":
+                    ff("-t", 5, "-i", whole, "-i", whole, "-map", "0:v", "-map", "1:a", "-c", "copy", self.t / "short.mkv")
+                elif what == "a":
+                    ff("-i", whole, "-t", 5, "-i", whole, "-map", "0:v", "-map", "1:a", "-c", "copy", self.t / "short.mkv")
+                else:
+                    b = whole.read_bytes()
+                    (self.t / "short.mkv").write_bytes(b[:len(b) // 2])
+                with self.assertRaisesRegex(RuntimeError, "read to its end"):
+                    self.export({**i, "path": str(self.t / "short.mkv")}, d)
+                self.assertEqual([x.name for x in self.t.iterdir() if x.name.startswith((".matinee", "out"))], [])
+
+    def test_a_missing_last_picture_is_repeated(self):
+        make(self.t / "whole.mkv")
+        i, d = ready(self.folder, self.t / "whole.mkv")
+        d["frames"] += 3
+        d["shots"][-1][1] += 3
+        self.assertEqual(self.export(i, d)["frames"], 12 * 24 + 3)
+
+    def test_an_error_while_lifting_is_told(self):
+        """It used to be taken for the encoder giving up, and then nothing ever ended."""
+        make(self.t / "whole.mkv")
+        i, d = ready(self.folder, self.t / "whole.mkv")
+        s, real = settings(), render.clean_words
+        p = plan.make(self.folder, i, d, [], s)
+        p["lifts"] = [{"a": 5.0, "b": 5.5, "text": "x", "sure": 1, "ids": []}]
+
+        def full(*a, **k):
+            raise OSError(28, "No space left on device")
+        render.clean_words = full
+        try:
+            with self.assertRaises(OSError):
+                render.export(self.folder, i, d, p, s, self.t / "out.mkv", have=HAVE)
+        finally:
+            render.clean_words = real
+
+    def test_scan_notices_a_film_that_breaks_off(self):
+        make(self.t / "whole.mkv")
+        i = media.probe(self.t / "whole.mkv")
+        real = os.stat
+        seen = []
+
+        def grew(p, *a, **k):   # a download that is still going on
+            s = real(p, *a, **k)
+            if str(p) == i["path"]:
+                seen.append(1)
+                if len(seen) > 1:
+                    return os.stat_result([*s[:6], s.st_size + 1, *s[7:10]])
+            return s
+        scan.os.stat = grew
+        try:
+            with self.assertRaisesRegex(RuntimeError, "went away or changed"):
+                scan._pictures(self.folder, i, lambda x: None, lambda: False, lambda x, last: None)
+        finally:
+            scan.os.stat = real
+
+
+class Silences(unittest.TestCase):
+    def test_a_stretch_the_person_marked_counts_every_word_in_it(self):
+        real, said = (render.models.words, render.voice.lift), []
+        render.models.words = lambda x, language, offset=0: [[4.0, 4.3, "before", 1], *said, [6.5, 6.9, "after", 1]]
+        render.voice.lift = lambda audio, spans, words, strength=1: [spans[0]]
+        x = [{"a": 5.0, "b": 6.0, "text": "", "sure": 1, "ids": ["m"]}]
+        try:
+            state = lambda: render.clean_words(np.full((12 * 48000, 2), 0.05, np.float32), x, [], settings())[0]["state"]
+            self.assertEqual(state(), "removed")
+            said.append([5.2, 5.6, " Anything.", 1])
+            self.assertEqual(state(), "check this one")
+            lifted, tries = [], []   # nobody spoke there, and the model makes something up afterwards
+            render.models.words = lambda x, language, offset=0: [[5.1, 5.9, "you.", 1]] if lifted else []
+            render.voice.lift = lambda audio, spans, words, strength=1: (lifted.append(1), tries.append(strength), spans[0])[2:]
+            self.assertEqual((state(), tries), ("removed", [1]))
+        finally:
+            render.models.words, render.voice.lift = real
+
+
 if __name__ == "__main__":
     unittest.main()

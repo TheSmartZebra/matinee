@@ -64,7 +64,7 @@ class Delegate(NSObject):
             return 1
         a = NSAlert.alloc().init()
         a.setMessageText_("Matinee is still working.")
-        a.setInformativeText_("If you quit now, this step has to start again next time. Your choices are kept.")
+        a.setInformativeText_("If you quit now, this step stops. Going through a film carries on from there next time; anything else starts again. Your choices are kept.")
         a.addButtonWithTitle_("Keep Working")
         a.addButtonWithTitle_("Quit")
         if a.runModal() == NSAlertFirstButtonReturn:

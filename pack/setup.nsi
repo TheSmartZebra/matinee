@@ -8,6 +8,7 @@ Unicode true
 Name "Matinee"
 OutFile "/dist/MatineeSetup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Matinee"
+InstallDirRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Matinee" "DisplayIcon"   ; where an older version is
 RequestExecutionLevel user
 ManifestDPIAware true
 SetCompressor /SOLID lzma

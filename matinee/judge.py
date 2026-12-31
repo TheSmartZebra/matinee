@@ -70,14 +70,14 @@ def runs(stills):
     return out
 
 
-def choose(beat):
+def choose(beat, old=False):
     """The stills to show, nine at most: first one from every run the fast look marked, the surest category first."""
     stills = list(range(*beat["stills"]))
     if len(stills) <= 9:
         return stills
     first = []
     for c, s in sorted(beat["scores"].items(), key=lambda x: -x[1]):
-        if s >= look.floor(c):
+        if look.strength(c, s, old):
             for r in runs(beat["where"].get(c, [])):
                 if r[0] in stills and not set(r) & set(first):
                     first.append(r[len(r) // 2])
@@ -343,7 +343,7 @@ def review(folder, info, data, quick, client, depth="balanced", custom=(), progr
     def one(i):
         if stop() or silent[0] > 7:
             return
-        pick = choose(quick[i])
+        pick = choose(quick[i], look.old(data))
         jpeg = sheet(folder, pick)
         text = ask_text(quick[i], data["words"], f, len(pick))
         for attempt in range(4):

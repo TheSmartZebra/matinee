@@ -30,8 +30,8 @@ int main(int argc, char **argv) {
     void *lib = dlopen(buf, 10);                                  /* RTLD_NOW | RTLD_GLOBAL */
     int (*run)(int, char **) = lib ? (int (*)(int, char **))dlsym(lib, "Py_BytesMain") : 0;
     if (!run) { const char *e = dlerror(); write(2, e, strlen(e)); write(2, "\n", 1); return 1; }
-    static char *args[64] = {0, "-m", "matinee"};
-    int c = 3;
+    static char *args[64] = {0, "-P", "-m", "matinee"};
+    int c = 4;
     args[0] = argv[0];
     for (int i = 1; i < argc && c < 63; i++) args[c++] = argv[i];
     return run(c, args);

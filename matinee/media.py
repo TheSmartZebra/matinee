@@ -110,6 +110,15 @@ def popen(args, **k):
     return subprocess.Popen([str(a) for a in args], **{"stdin": subprocess.DEVNULL, **HIDE, **k})
 
 
+def _long(s):
+    """How long a track says it is, in seconds. Matroska writes it as 01:32:10.5 in a tag."""
+    t = s.get("duration") or next((x for k, x in s.get("tags", {}).items() if k.upper().startswith("DURATION")), "0")
+    try:
+        return sum(float(x) * k for x, k in zip(reversed(t.split(":")), (1, 60, 3600)))
+    except ValueError:
+        return 0
+
+
 def probe(path):
     try:
         d = json.loads(run([tool("ffprobe"), "-v", "error", "-show_streams", "-show_format", "-show_chapters", "-of", "json", path]))
@@ -141,10 +150,11 @@ def probe(path):
         except (RuntimeError, ValueError):
             pass
     lang = lambda s: s.get("tags", {}).get("language", "")
+    long = max((_long(s) for s in (v, *audio)), default=0)   # the file's own length may be that of a subtitle that runs on after the end
     # English first, since the word lists are English, but never a track where someone talks about the film
     aside = lambda s: any(s.get("disposition", {}).get(k) for k in ("comment", "visual_impaired", "hearing_impaired")) or bool(re.search(r"comment|descri|director", s.get("tags", {}).get("title", ""), re.I))
     best = max(audio, key=lambda s: (not aside(s), lang(s) in ("eng", "en"), s.get("disposition", {}).get("default", 0), s.get("channels", 0))) if audio else None
-    return {"path": str(path), "name": Path(path).stem.encode("utf8", "replace").decode("utf8"), "duration": float(d["format"].get("duration") or v.get("duration") or 0),
+    return {"path": str(path), "name": Path(path).stem.encode("utf8", "replace").decode("utf8"), "duration": min(long or 1e9, float(d["format"].get("duration") or long)),
             "size": int(d["format"].get("size", 0)), "width": v["width"], "height": v["height"], "fps": [fps.numerator, fps.denominator],
             "vindex": v["index"], "vcodec": v["codec_name"], "pix": v.get("pix_fmt", "yuv420p"), "sar": v.get("sample_aspect_ratio", "1:1"),
             "color": {k: v.get(k) for k in ("color_range", "color_space", "color_transfer", "color_primaries")},

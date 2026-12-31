@@ -540,12 +540,12 @@ static BOOL may_quit(void) {
     c.pszWindowTitle = NAME;
     c.pszMainIcon = TD_WARNING_ICON;
     c.pszMainInstruction = L"Matinee is still working.";
-    c.pszContent = L"If you quit now, this step has to start again next time. Your choices are kept.";
+    c.pszContent = L"If you quit now, this step stops. Going through a film carries on from there next time; anything else starts again. Your choices are kept.";
     c.cButtons = 2;
     c.pButtons = b;
     c.nDefaultButton = IDNO;
     if (FAILED(TaskDialogIndirect(&c, &hit, NULL, NULL)))
-        hit = MessageBoxW(win, L"Matinee is still working. If you quit now, this step has to start again next time. Your choices are kept.\n\nQuit anyway?", NAME, MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2);
+        hit = MessageBoxW(win, L"Matinee is still working. If you quit now, this step stops. Going through a film carries on from there next time; anything else starts again. Your choices are kept.\n\nQuit anyway?", NAME, MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2);
     return hit == IDYES;
 }
 

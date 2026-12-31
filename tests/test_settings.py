@@ -28,6 +28,53 @@ class Library(unittest.TestCase):
                 app.LIB, app.media.probe = old
 
 
+    def test_summer_time_is_not_a_new_film(self):
+        with tempfile.TemporaryDirectory() as t:
+            t, old = Path(t), (app.LIB, app.media.probe)
+            app.LIB, app.media.probe = t / "library", lambda p: {"path": str(p), "name": p.stem, "duration": 9}
+            try:
+                (t / "a.mkv").write_bytes(b"film")
+                m = app.Movie.open(t / "a.mkv")
+                for late, says in ((3600, "here"), (60, "changed")):
+                    now = (t / "a.mkv").stat().st_mtime
+                    app.os.utime(t / "a.mkv", (now + late, now + late))
+                    self.assertEqual(m.file(m.id, m.info["path"]), says)
+                    self.assertEqual(app.Movie.open(t / "a.mkv").id == m.id, says == "here")
+            finally:
+                app.LIB, app.media.probe = old
+
+    def test_another_film_under_the_same_name(self):
+        with tempfile.TemporaryDirectory() as t:
+            t, old = Path(t), (app.LIB, app.media.probe)
+            app.LIB, app.media.probe = t / "library", lambda p: {"path": str(p), "name": p.stem, "duration": 9, "aindex": None, "audio": []}
+            try:
+                (t / "a.mkv").write_bytes(b"film")
+                m = app.movie(app.Movie.open(t / "a.mkv").id)
+                m.must_be_here()
+                self.assertEqual([(x["here"], x["changed"]) for x in app.about()["movies"]], [(True, False)])
+                (t / "a.mkv").write_bytes(b"another film")
+                self.assertEqual([(x["here"], x["changed"]) for x in app.about()["movies"]], [(False, True)])
+                for start in (lambda: app.start_export(m, "b.mkv"), lambda: app.start_scan(m)):
+                    with self.assertRaisesRegex(RuntimeError, "has changed"):
+                        start()
+                self.assertNotEqual(app.Movie.open(t / "a.mkv").id, m.id)
+                (t / "a.mkv").unlink()
+                with self.assertRaisesRegex(RuntimeError, "its place"):
+                    app.start_export(m, "b.mkv")
+            finally:
+                app.LIB, app.media.probe = old
+
+    def test_a_saved_key_can_be_replaced(self):
+        with tempfile.TemporaryDirectory() as t:
+            old, app.media.ROOT = app.media.ROOT, Path(t)
+            try:
+                app.save_key("gemini", "one")
+                app.save_key("gemini", " two ")
+                self.assertEqual((app.load_key("gemini"), [p.name for p in (Path(t) / "keys").iterdir()]), ("two", ["gemini"]))
+            finally:
+                app.media.ROOT = old
+
+
 class Rescan(unittest.TestCase):
     def test_the_old_result_stays_until_the_new_one_is_done(self):
         with tempfile.TemporaryDirectory() as t:

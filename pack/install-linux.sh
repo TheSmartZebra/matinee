@@ -8,6 +8,11 @@ bin="$HOME/.local/bin/matinee"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 entry="$data/applications/matinee.desktop"
 icon="$data/icons/hicolor/scalable/apps/matinee.svg"
+open() {   # Matinee holds this file while it runs
+    lock="${MATINEE_HOME:-$HOME/.local/share/matinee}/running.lock"
+    [ -f "$lock" ] && command -v flock >/dev/null && ! flock -n "$lock" true
+}
+if open; then echo "Matinee is open. Close it first, then try again."; exit 1; fi
 if [ "${1:-}" = "--uninstall" ]; then
     [ -f "$to/matinee.sh" ] || { echo "Matinee isn't installed in $to."; exit 0; }
     rm -rf "$to"

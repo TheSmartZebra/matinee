@@ -174,6 +174,18 @@ class Plans(unittest.TestCase):
         self.assertEqual([(x["id"], x["by"]) for x in found], [("s", "you")])
         self.assertEqual(plan.carry([], picks3, marks3, 24)[0], found)
 
+    def test_a_marked_stretch_is_not_joined_to_a_word(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            film(t / "a.mkv", secs=8)
+            folder = scan.Folder(t / "lib")
+            i, d = ready(folder, t / "a.mkv")
+            mine = [{"id": str(a), "way": "mute", "a": a, "b": b} for a, b in ((1.0, 3.0), (3.05, 4.0))]
+            word = {"kind": "word", "what": "strong", "id": "w", "a": 48, "b": 60, "start": 2.0, "end": 2.5, "text": "jerk", "sure": 1, "strength": 2}
+            p = plan.make(folder, i, d, [word], settings(mine=mine, words={"strong": True}))
+            self.assertEqual(sorted((x["text"], x["a"]) for x in p["lifts"])[-1], ("jerk", 2.0))
+            self.assertTrue(all(x["text"] in ("", "jerk") for x in p["lifts"]))
+
     def test_limits(self):
         x = {"id": "a", "kind": "scene", "what": "blood", "strength": 2, "sure": .9, "by": "review"}
         for limit, gone in ((0, False), (1, False), (2, False), (3, True), (4, True)):
