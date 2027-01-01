@@ -82,7 +82,12 @@ def main():
         fn(gtk, "gtk_window_maximize", None, P)(win)
 
     ctx = fn(web, "webkit_web_context_new_ephemeral", P)()   # nothing about films is kept in a browser's store
-    view = fn(web, "webkit_web_view_new_with_context", P, P)(ctx)
+    try:   # the second player of "Watch edited" starts by itself, so films may play without a click on each player
+        rules = fn(web, "webkit_website_policies_new_with_policies", P, S, I, P)(b"autoplay", 0, None)
+        kind = fn(web, "webkit_web_view_get_type", C.c_size_t)()
+        view = fn(gobj, "g_object_new", P, C.c_size_t, S, P, S, P, P)(kind, b"web-context", ctx, b"website-policies", rules, None)
+    except AttributeError:   # WebKitGTK before 2.30
+        view = fn(web, "webkit_web_view_new_with_context", P, P)(ctx)
     fn(gtk, "gtk_container_add", None, P, P)(win, view)
     get_title, load_uri = fn(web, "webkit_web_view_get_title", S, P), fn(web, "webkit_web_view_load_uri", None, P, S)
     quit_, code = fn(gtk, "gtk_main_quit", None), [0]

@@ -52,6 +52,9 @@ main{flex:1;min-height:0;overflow:auto}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .chips button{padding:4px 11px;border-radius:20px}
 .chips button[aria-pressed=true]{background:var(--act);color:var(--act-ink);border-color:var(--act)}
+.side{overflow-wrap:anywhere}
+.advice{border-left:3px solid var(--cut);padding:2px 0 2px 12px;margin:10px 0;overflow-wrap:anywhere}.advice p{margin:6px 0}
+.gaps{margin:10px 0}.gaps button{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;font-size:14px;line-height:1.4}
 details summary{cursor:pointer;font-weight:650;list-style:none;display:flex;gap:8px;align-items:baseline}
 details summary::before{content:"›";color:var(--dim);transition:transform .12s}
 details[open] summary::before{transform:rotate(90deg)}
@@ -67,7 +70,13 @@ details[open] summary::before{transform:rotate(90deg)}
 .sum{display:flex;gap:26px;align-items:end;margin-bottom:14px;flex-wrap:wrap}
 .sum .big{font-size:25px;font-weight:650;line-height:1.1}
 .stagebox{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(250px,1fr);gap:16px;align-items:start}
-video{width:100%;background:#000;border-radius:10px;display:block;aspect-ratio:16/9}
+.screen{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:16/9}
+.screen:fullscreen{border-radius:0}
+video{position:absolute;inset:0;width:100%;height:100%;display:block}
+#altered{position:absolute;left:0;right:0;top:0;z-index:4;padding:12px 56px 12px 16px;color:#fff;background:#000b;font-size:15px;visibility:hidden;opacity:0;transition:opacity .4s,visibility .4s;pointer-events:none}
+#altered.on{visibility:visible;opacity:1}
+#full{position:absolute;right:8px;top:8px;z-index:5;padding:2px 9px;color:#fff;background:#0009;border-color:#fff6;opacity:0}
+.screen:hover #full,#full:focus-visible{opacity:1}
 .under{display:flex;gap:10px;align-items:center;margin-top:9px;flex-wrap:wrap}
 .strip{position:relative;margin:18px 0 6px;height:74px;background:var(--film);border-radius:6px;overflow:hidden;cursor:pointer;touch-action:none}
 .strip::before,.strip::after{content:"";position:absolute;left:0;right:0;height:5px;z-index:2;background:repeating-linear-gradient(90deg,#ffffff50 0 6px,transparent 6px 14px)}

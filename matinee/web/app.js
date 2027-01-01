@@ -172,7 +172,7 @@ function editor() {
   $("#main").replaceChildren(el("div", { class: "edit" }, el("aside", { class: "limits", id: "limits" }), el("div", { class: "work" },
     el("div", { class: "sum", id: "sum" }),
     el("div", { class: "stagebox" },
-      el("div", {}, el("video", { id: "vid", "aria-label": "The film", src: media("proxy.mp4"), controls: true, preload: "metadata", ontimeupdate: follow, onplay: () => requestAnimationFrame(filter) }),
+      el("div", {}, screen_(),
         el("div", { class: "under" }, el("div", { class: "seg", id: "how" }), el("span", { class: "dim small", id: "clipnote" }))),
       el("div", { class: "side", id: "side" })),
     el("div", { class: "strip", id: "strip", tabIndex: 0, role: "slider", "aria-label": "Place in the film", "aria-valuemin": 0, "aria-valuemax": Math.round(film.duration), onpointerdown: scrub, onpointermove: e => e.buttons && scrub(e) }),
@@ -182,10 +182,10 @@ function editor() {
 }
 let watch = "edited";
 function how() {
-  $("#how").replaceChildren(...[["edited", "Watch edited"], ["original", "Watch original"]].map(([k, t]) => el("button", { "aria-pressed": String(watch === k && !clipMode), onclick: () => { watch = k; if (clipMode) leaveClip(); how(); } }, t)));
-  $("#clipnote").textContent = clipMode ? clipMode : watch === "edited" ? "Skips and silences as it plays. To judge a join, use “Preview join”." : "";
+  $("#how").replaceChildren(...[["edited", "Watch edited"], ["original", "Watch original"]].map(([k, t]) => el("button", { "aria-pressed": String(watch === k && !clipMode), onclick: () => { watch = k; if (clipMode) leaveClip(); how(); snap(); } }, t)));
+  $("#clipnote").textContent = clipMode ? clipMode : watch === "edited" ? "Skips and silences as it plays, in a light copy of the picture. Bangs aren’t softened. To judge a join, use “Preview join”." : "";
 }
-async function change(ch) { film = await api("settings", { id: film.id, ...ch }); if (clipMode) { clipMode = "This preview is from before your last change."; how(); } results(); }
+async function change(ch) { film = await api("settings", { id: film.id, ...ch }); if (clipMode) { clipMode = "This preview is from before your last change."; how(); } results(); snap(); }
 function limits() {
   const s = film.settings, C = about.catalog, open = new Set([...document.querySelectorAll("#limits details[open]")].map(d => d.dataset.g));
   const set = guard(async ch => { await change({ settings: ch }); limits(); });
@@ -216,9 +216,10 @@ function results() {
     el("div", {}, el("div", { class: "big num" }, String(p.cuts.length)), el("div", { class: "dim small" }, `${p.cuts.length === 1 ? "cut" : "cuts"}, ${long(gone)} in all`)),
     el("div", {}, el("div", { class: "big num" }, String(p.lifts.length)), el("div", { class: "dim small" }, p.lifts.length === 1 ? LIFT.one : LIFT.many), foreign() ? el("div", { class: "small", style: { color: "var(--cut)" } }, film.subtitles ? "subtitles only" : "not checked") : null),
     el("div", { class: "grow" }), el("button", { class: "go", disabled: !film.here || !p.keep, onclick: exportDialog }, "Make the film"));
-  const short = p.keep / p.total, unseen = LOOK.needed();
-  $("#side").replaceChildren(...el("div", {}, el("h2", { style: { marginBottom: "6px" } }, film.changed ? "This file has changed" : !film.here ? "The film has moved" : film.short ? "The film seems incomplete" : short < .5 ? "Not much film left" : unseen ? LOOK.headline : weak ? "A few joins to look at" : film.reviewed && film.reviewed < film.beats ? LOOK.part : "Ready when you are"),
-    el("p", {}, film.changed ? `The file at ${film.path} isn’t the one Matinee went through, so these cuts would land in the wrong places.` : !film.here ? `It was at ${film.path}. Put it back, or open it from its new place.` : short < .5 ? `Only ${Math.round(short * 100)}% stays. The story may be hard to follow.` : weak ? `${weak} of ${pl(p.cuts.length, "join", "joins")} ${weak === 1 ? "is" : "are"} worth checking. Preview ${weak === 1 ? "it" : "them"}, or keep that moment.` : some ? `${some} of ${pl(p.cuts.length, "join", "joins")} may show a little. Preview ${some === 1 ? "it" : "them"} under Joins.` : p.cuts.length ? unseen ? LOOK.joins : "Every join should be well hidden." : unseen ? LOOK.nothing : "Nothing needs cutting with these limits."),
+  const unseen = LOOK.needed();
+  $("#side").replaceChildren(...el("div", {}, el("h2", { style: { marginBottom: "6px" } }, film.changed ? "This file has changed" : !film.here ? "The film has moved" : film.short ? "The film seems incomplete" : unseen ? LOOK.headline : weak ? "A few joins to look at" : film.reviewed && film.reviewed < film.beats ? LOOK.part : "Ready when you are"),
+    el("p", {}, film.changed ? `The file at ${film.path} isn’t the one Matinee went through, so these cuts would land in the wrong places.` : !film.here ? `It was at ${film.path}. Put it back, or open it from its new place.` : weak ? `${weak} of ${pl(p.cuts.length, "join", "joins")} ${weak === 1 ? "is" : "are"} worth checking. Preview ${weak === 1 ? "it" : "them"}, or keep that moment.` : some ? `${some} of ${pl(p.cuts.length, "join", "joins")} may show a little. Preview ${some === 1 ? "it" : "them"} under Joins.` : p.cuts.length ? unseen ? LOOK.joins : "Every join should be well hidden." : unseen ? LOOK.nothing : "Nothing needs cutting with these limits."),
+    advice(), gaps(),
     film.changed ? el("div", { class: "row" }, el("button", { class: "go", onclick: guard(() => openPath(film.path)) }, "Open the new file")) : null,
     film.short ? el("p", { style: { color: "var(--cut)", fontWeight: 600 } }, `This film should last ${clock(film.short[1])}, but only ${clock(film.short[0])} could be read. The file may not have been downloaded or copied completely.`) : null,
     film.old ? el("p", { style: { fontWeight: 600 } }, "An older Matinee went through this film. This version finds more: choose “Scan again”. Your choices stay.") : null,
@@ -229,6 +230,9 @@ function results() {
       el("button", { title: "A skip list Kodi can use with your original, so no copy is made", onclick: guard(async () => { let r = await api("edl", { id: film.id }); if (r.exists) { if (!await ask("Replace the skip list?", `There already is one beside the film: ${r.exists}`, "Replace", "Cancel")) return; r = await api("edl", { id: film.id, replace: true }); } await ask("Skip list saved", r.file + "\n\nKodi uses it by itself when it plays the original film. It skips and silences, but it can’t soften bangs, and words known only from the subtitles are silenced at a guessed moment."); }) }, "Save Kodi skip list"), el("button", { onclick: () => { stopPlayer(); before(); } }, "Scan again"))).childNodes);
   strip(); lists(); follow();
 }
+const advice = () => { const s = film.story; return s && s.level ? el("div", { class: "advice" }, el("b", {}, s.head), s.text.map(t => el("p", { class: "small" }, t))) : null; };
+const gaps = () => { const g = film.story ? film.story.gaps : []; return g.length ? el("details", { class: "gaps" }, el("summary", {}, `Biggest gaps (${g.length})`), el("p", { class: "dim small" }, "Places to check, not mistakes in the story. Click one to play the film from just before it."),
+  g.map(x => el("button", { class: "plain", onclick: () => seek(Math.max(0, x.at - 5)) }, el("b", { class: "num" }, clock(x.at)), " ", x.text))) : null; };
 function strip() {
   const p = film.plan, n = 28, pc = t => (t / p.total * 100) + "%";
   const cut = (a, b) => el("div", { class: "c", style: { left: pc(a), width: pc(b - a) } });
@@ -257,6 +261,7 @@ function moments(l) {
     const m = x.kind === "scene" && out.slice(-6).find(m => m.kind === "scene" && m.by === x.by && Math.min(m.end, x.end) - Math.max(m.start, x.start) > .6 * (Math.max(m.end, x.end) - Math.min(m.start, x.start)));
     if (!m) { out.push({ ...x, ids: [x.id], names: [[x.name, x.strength]] }); continue; }
     m.ids.push(x.id); m.start = Math.min(m.start, x.start); m.end = Math.max(m.end, x.end);
+    if (x.note && !m.note.includes(x.note)) m.note = (m.note ? m.note.replace(/\.$/, "") + "; " : "") + x.note;
     if (!m.names.some(n => n[0] === x.name)) m.names.push([x.name, x.strength]);
   }
   return out;
@@ -277,26 +282,14 @@ function join(c) {
 }
 
 // --- playing ---
-const vid = () => $("#vid");
-function stopPlayer() { const v = vid(); if (v) { v.pause(); v.removeAttribute("src"); v.load(); } }
 function seek(t) { if (clipMode) leaveClip(); const v = vid(); v.currentTime = Math.max(0, t); v.play().catch(() => {}); toFilm(); }
 const toFilm = () => vid().scrollIntoView({ block: "center", behavior: "smooth" });
 function scrub(e) { if (clipMode) leaveClip(); const r = $("#strip").getBoundingClientRect(); vid().currentTime = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * film.plan.total; }
 function follow() { if (!film || clipMode || !$("#now")) return; const t = vid().currentTime; $("#now").style.left = t / film.plan.total * 100 + "%"; $("#pos").textContent = clock(t); $("#strip").setAttribute("aria-valuenow", Math.round(t)); $("#strip").setAttribute("aria-valuetext", clock(t)); }
-let hush = false, before0 = false, back = 0;   // hush: silenced by Matinee, not by the person's own mute button
-function quiet(on) { const v = vid(); if (on === hush) return; if (on) before0 = v.muted; v.muted = on || before0; hush = on; }
-function filter() {
-  const v = vid(); if (!v || v.paused || !film || !film.plan) return;
-  if (!clipMode && watch === "edited") {
-    const t = v.currentTime, c = film.plan.cuts.find(c => t >= c.a / film.fps - .02 && t < c.b / film.fps - .05);
-    if (c) c.b / film.fps >= film.plan.total - .1 ? v.pause() : v.currentTime = c.b / film.fps + .01;
-    quiet(film.plan.lifts.some(l => t > l.a - .06 && t < l.b + .06));
-  } else quiet(false);
-  requestAnimationFrame(filter);
-}
+let back = 0;
 const preview = (what, note) => guard(async e => {
   const b = e.currentTarget, t = b.textContent; b.disabled = true; b.textContent = "Making…";
-  try { const r = await api("clip", { id: film.id, ...what }); if (!clipMode) back = vid().currentTime; clipMode = note; quiet(false); const v = vid(); v.src = r.url + "?k=" + encodeURIComponent(key); v.play().catch(() => {}); how(); toFilm(); }
+  try { const r = await api("clip", { id: film.id, ...what }); if (!clipMode) back = vid().currentTime; drop(); clipMode = note; const v = vid(); hush(v, false); v.dark = false; v.style.opacity = 1; v.src = r.url + "?k=" + encodeURIComponent(key); v.play().catch(() => {}); how(); toFilm(); }
   catch (e) { film = await api("movie?id=" + film.id); limits(); results(); throw e; }
   finally { b.disabled = false; b.textContent = t; }
 });
@@ -315,10 +308,10 @@ function mineDialog() {
 function exportDialog() {
   const sep = film.path.includes("\\") ? "\\" : "/", base = film.path.slice(0, film.path.lastIndexOf(sep) + 1);
   const to = el("input", { type: "text", value: base + film.name + " (Matinee)" + about.ending }), q = el("select", {}, [["best", "Best: closest to the original, slowest"], ["good", "Good: hard to tell apart, much faster"], ["small", "Small: for tablets and phones"]].map(([v, t]) => el("option", { value: v, selected: film.settings.quality === v }, t)));
-  dialog(el("h1", {}, "Make the film"), el("p", {}, `A new file of ${clock(film.plan.keep)}. The original stays as it is.`),
+  dialog(el("h1", {}, "Make the film"), el("p", {}, `A new file of ${clock(film.plan.keep)}. The original stays as it is.`), advice(),
     field("Save as (.mkv or .mp4)", to), about.picker ? el("div", { style: { marginTop: "8px" } }, el("button", { onclick: guard(async e => { const p = await choose(e.currentTarget, { save: true, where: to.value.trim() }); if (p) to.value = p; }) }, "Choose where…")) : null, field("Quality", q),
     LIFT.note && film.plan.lifts.length ? el("p", { style: { marginTop: "14px" } }, LIFT.note) : null,
-    el("p", { class: "dim small", style: { marginTop: "14px" } }, "For films you own, for watching at home. In the US the Family Movie Act covers skipping and muting while you watch, as long as no edited copy is saved. A saved copy falls outside it, and rules differ elsewhere. Watching edited here, or the Kodi skip list, makes no copy."),
+    el("p", { class: "dim small", style: { marginTop: "14px" } }, "For films you own, for your own use at home; don’t share, sell or publicly show edited copies. You are responsible for having the right to make one. In the US the Family Movie Act covers skipping and muting while you watch, as long as no edited copy is saved. A saved copy falls outside it, and rules differ elsewhere. Watching edited here, or the Kodi skip list, makes no copy. This isn’t legal advice."),
     el("div", { class: "end" }, el("button", { onclick: close }, "Cancel"), el("button", { class: "go", onclick: guard(async () => { await api("settings", { id: film.id, settings: { quality: q.value } }); film = await api("export", { id: film.id, dest: to.value.trim() }); close(); show(); }) }, "Start")));
 }
 const places = l => el("ul", {}, l.map(x => el("li", { class: "num" }, `${clock(x.at)} ${x.text ? `“${x.text}”` : "a stretch you marked"}`)));
