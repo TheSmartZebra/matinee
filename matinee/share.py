@@ -23,7 +23,7 @@ import urllib.parse
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from . import lock, media, plan, qr, stream, window
+from . import media, plan, qr, stream, window
 
 WEB = Path(__file__).parent / "web"
 PAGE = {"/": "home.html", **{"/" + x: x for x in ("home.js", "base.js", "text.js", "review.js", "tv.js", "style.css", "icon.svg")}}
@@ -72,9 +72,9 @@ digest = lambda key: hashlib.sha256(key.encode()).hexdigest()   # the keys are l
 
 
 class Share:
-    def __init__(self, answers, parent, hall, movie):
-        """answers: the base class that sends files; parent(): the lock; hall(): who watches; movie(id)"""
-        self.answers, self.parent, self.hall, self.movie, self.clips = answers, parent, hall, movie, threading.Lock()
+    def __init__(self, answers, hall, movie):
+        """answers: the base class that sends files; hall(): who watches; movie(id)"""
+        self.answers, self.hall, self.movie, self.clips = answers, hall, movie, threading.Lock()
         self.server, self.film, self.code, self.lock, self.ip = None, None, None, threading.RLock(), ""
         self.devices, self.port = None, PORT
 
@@ -289,7 +289,7 @@ def handler(share):
             super().end_headers()
 
         def _no(self, code, **more):
-            self._json({"error": {401: "Pair this device first.", 403: "Not allowed.", 404: "Not found.", 410: "The edit has changed.", 423: "Matinee is locked. Enter the PIN on the computer.", 429: "That code doesn’t fit."}.get(code, "That didn’t work."), **more}, code)
+            self._json({"error": {401: "Pair this device first.", 403: "Not allowed.", 404: "Not found.", 410: "The edit has changed.", 429: "That code doesn’t fit."}.get(code, "That didn’t work."), **more}, code)
 
         def _from_here(self, changes):
             """Asked by our own page under this computer's own address. That shuts out other web pages, also ones that
@@ -317,8 +317,6 @@ def handler(share):
                 self.close_connection = True
             except stream.Gone:
                 self._no(410)
-            except lock.Shut:
-                self._no(423, locked=True)
             except RuntimeError as e:
                 self._no(400, **({"error": str(e)} if str(e) in PLAIN else {}))
             except Exception:
@@ -331,14 +329,12 @@ def handler(share):
             d = share.who(self.headers.get("cookie"))
             if not d:
                 return self._no(401)
-            shut = share.parent().shut
             if path == "/me":
-                return self._json({"role": d["role"], "film": self._film().info["name"], "locked": shut})
+                return self._json({"role": d["role"], "film": self._film().info["name"]})
             if path.startswith("/watch/"):
                 return self._bytes(*share.hall().ask("home " + d["id"], self._film(), path[7:]))
             if d["role"] != "review":
                 return self._no(403)
-            share.parent().must_be_open()   # a phone shows what was found, so it waits for the PIN as the window does
             if path == "/found":
                 return self._json(found(self._film()))
             if m := re.fullmatch(r"/scene/([0-9a-f]{10}(?:\.[0-9a-f]{10}){0,40})/(still\.jpg|clip\.mp4|ready)", path):
@@ -383,13 +379,11 @@ def handler(share):
                 return self._no(401)
             if path != "/choose" or d["role"] != "review":
                 return self._no(403)
-            share.parent().must_be_open()
             m, picks = self._film(), b.get("picks")
             m.edit()
             here = {x["id"] for x in m.found}
             if not isinstance(picks, dict) or len(picks) > 200 or any(i not in here or w not in (None, *plan.WAYS) for i, w in picks.items()):
                 return self._no(400)
-            share.parent().touch()
             m.pick(picks)
             self._json(found(m, brief=True))
 

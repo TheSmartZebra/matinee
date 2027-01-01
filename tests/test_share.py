@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from matinee import app, lock, media, share, stream
+from matinee import app, media, share, stream
 from tests.test_stream import Film
 
 KEYS = {"id", "kind", "what", "name", "note", "by", "sure", "text", "strength", "start", "end", "on"}
@@ -28,14 +28,13 @@ class Home(unittest.TestCase):
         m.pick = lambda p: m.picked.append(p)
         (m.folder / "stills").mkdir()
         (m.folder / "stills/000005.jpg").write_bytes(b"jpg")
-        self.lock = lock.Lock()
-        for p in (mock.patch.object(media, "ROOT", t), mock.patch.dict(lock.COST, n=1 << 10), mock.patch.object(share, "PORT", 0), mock.patch.object(share, "HOME", [share.ipaddress.ip_network("127.0.0.0/8")]),
+        for p in (mock.patch.object(media, "ROOT", t), mock.patch.object(share, "PORT", 0), mock.patch.object(share, "HOME", [share.ipaddress.ip_network("127.0.0.0/8")]),
                   mock.patch.object(share, "addresses", lambda: ["127.0.0.1"])):
             p.start()
             self.addCleanup(p.stop)
         self.hall = stream.Hall()
 
-        self.share = share.Share(app.Answers, lambda: self.lock, lambda: self.hall, lambda id: {"ab": m}[id])
+        self.share = share.Share(app.Answers, lambda: self.hall, lambda id: {"ab": m}[id])
         self.share.port = 0
         self.share.start("ab")
         self.addCleanup(self.share.stop)
@@ -74,7 +73,7 @@ class Home(unittest.TestCase):
             code, b = self.ask(path)
             self.assertEqual(code, 401, path)
             self.assertNotIn(b"holiday", b)
-        for path in ("/choose", "/api/pin", "/api/export", "/api/open"):
+        for path in ("/choose", "/api/export", "/api/open"):
             self.assertEqual(self.ask(path, {"picks": {}})[0], 401, path)
         self.assertEqual(self.ask("/")[0], 200)
         self.assertIn("frame-ancestors 'none'", self.head["content-security-policy"])
@@ -128,10 +127,12 @@ class Home(unittest.TestCase):
 
     def test_a_tv_only_watches(self):
         k = self.paired("watch")
-        self.assertEqual(json.loads(self.ask("/me", cookie=k)[1]), {"role": "watch", "film": "holiday film", "locked": False})
+        self.assertEqual(json.loads(self.ask("/me", cookie=k)[1]), {"role": "watch", "film": "holiday film"})
         for path in ("/found", "/scene/0123456789/clip.mp4", "/scene/0123456789/still.jpg"):
             self.assertEqual(self.ask(path, cookie=k)[0], 403, path)
         self.assertEqual(self.ask("/choose", {"picks": {"0123456789": "keep"}}, k)[0], 403)
+        self.assertEqual(self.m.picked, [])
+        self.only_what_is_allowed(k)
         code, b = self.ask("/watch/about.json", cookie=k)
         d = json.loads(b)
         self.assertEqual(code, 200)
@@ -142,8 +143,18 @@ class Home(unittest.TestCase):
         for bad in ("../ab/proxy.mp4", "proxy.mp4", "v0.m4s/..", "%2e%2e/proxy.mp4"):
             self.assertEqual(self.ask(f"/watch/{d['key']}/{bad}", cookie=k)[0], 410, bad)
 
+    def only_what_is_allowed(self, k):
+        """No paired device reaches the original, settings, files, the list of devices or any other action."""
+        for path in ("/media/ab/proxy.mp4", "/media/ab/stills/000005.jpg", "/api/about", "/api/movie?id=ab", "/api/browse?dir=/", "/api/summary?id=ab", "/api/captions?id=ab", "/api/home", "/share.json", "/app.js"):
+            self.assertIn(self.ask(path, cookie=k)[0], (403, 404), path)
+        for path in ("open", "settings", "export", "clip", "scan", "forget", "edl", "app", "test", "download", "stop", "show", "pick", "try", "summary", "subtitles", "learned", "unlearn", "switch", "home"):
+            for at in ("/" + path, "/api/" + path):
+                self.assertEqual(self.ask(at, {"id": "ab", "path": "/etc/passwd", "do": "invite", "role": "review"}, k)[0], 403, at)
+        self.assertIsNone(self.share.code)
+
     def test_a_phone_goes_through_scenes(self):
         k = self.paired()
+        self.only_what_is_allowed(k)
         d = json.loads(self.ask("/found", cookie=k)[1])
         self.assertEqual((set(d), set(d["found"][0])), ({"name", "picks", "found"}, KEYS))
         self.assertNotIn(str(self.root), json.dumps(d))
@@ -159,17 +170,6 @@ class Home(unittest.TestCase):
         for bad in ({"0123456789": "explode"}, {"nobody": "keep"}, {"0123456789": {"a": 1}}, ["x"], "x", None):
             self.assertEqual(self.ask("/choose", {"picks": bad, "settings": {"own_words": ["x"]}}, k)[0], 400, bad)
         self.assertEqual(len(self.m.picked), 1)
-
-    def test_the_parent_lock_counts_here_too(self):
-        k = self.paired()
-        self.lock.set("2580")
-        self.lock.close()
-        for path in ("/found", "/scene/0123456789/clip.mp4"):
-            self.assertEqual(self.ask(path, cookie=k)[0], 423, path)
-        self.assertEqual(self.ask("/choose", {"picks": {"0123456789": "keep"}}, k)[0], 423)
-        self.assertEqual(self.ask("/watch/about.json", cookie=k)[0], 200)
-        self.assertTrue(json.loads(self.ask("/me", cookie=k)[1])["locked"])
-        self.assertEqual(self.m.picked, [])
 
     def test_odd_requests(self):
         k = self.paired()
@@ -205,7 +205,7 @@ class Home(unittest.TestCase):
         with self.assertRaises(OSError):
             self.ask("/")
         self.assertFalse(self.share.view()["on"])
-        fresh = share.Share(app.Answers, lambda: self.lock, lambda: self.hall, lambda id: self.m)
+        fresh = share.Share(app.Answers, lambda: self.hall, lambda id: self.m)
         self.assertEqual((fresh.view()["on"], len(fresh.view()["devices"])), (False, 1))   # a new start: off, but the phone is remembered
         self.share.start("ab")
         self.at = f"127.0.0.1:{self.share.port}"

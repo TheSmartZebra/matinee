@@ -25,8 +25,8 @@ function pairing() {
   main.replaceChildren(el("div", { class: "door" }, el("h1", {}, T.home.pair), el("p", {}, T.home.how), el("label", { htmlFor: "code" }, T.home.code), i, el("button", { class: "go", onclick: go }, T.home.go), out)); i.focus();
 }
 function start(me) {
-  const watch = el("button", { class: "go", onclick: watching }, T.home.watch), review = me.role === "review" ? el("button", { disabled: me.locked, onclick: () => scenes().catch(back) }, T.home.review) : null;
-  main.replaceChildren(el("div", { class: "door" }, el("h1", {}, me.film), me.locked && review ? el("p", { role: "status" }, T.home.locked) : null, review, watch)); (review && !me.locked ? review : watch).focus();
+  const watch = el("button", { class: "go", onclick: watching }, T.home.watch), review = me.role === "review" ? el("button", { onclick: () => scenes().catch(back) }, T.home.review) : null;
+  main.replaceChildren(el("div", { class: "door" }, el("h1", {}, me.film), review, watch)); (review || watch).focus();
 }
 const back = e => { if (e && e.code === 401) { pairing(); return say(T.home.removed); } begin().then(() => { if (e && e.message) say(e.message); }); };
 function watching() {

@@ -47,21 +47,11 @@ const T = {
     again: "See on a short stretch how your limits work out. The result you have stays.", from: "From (hours:minutes:seconds)", start: "Try ten minutes", go: "Go through these ten minutes",
     only: "A try of ten minutes", comes: "Change what you like. Your limits and choices are used for the whole film.", whole: "Go on to the whole film",
   },
-  lock: {
-    title: "Locked", head: "Parent lock", pin: "PIN", open: "Unlock", parents: "For parents",
-    film: "Only the edited film can be watched while Matinee is locked.", none: "Enter the PIN to use Matinee.", watch: "Watch edited",
-    what: "With a PIN, children can watch the edited film but not the original, change what goes, save a copy or open other films. Matinee locks when it starts and after 15 minutes without use.",
-    reset: f => `It stops children, not experts. If you forget the PIN, close Matinee and delete this file: ${f}`,
-    choose: "PIN, 4 to 12 digits", new: "New PIN, 4 to 12 digits", again: "The same once more", now: "Your PIN now",
-    turnOn: "Set a PIN", turnOff: "Turn the lock off", change: "Change the PIN or turn the lock off", save: "Change the PIN", lockNow: "Lock now",
-    stays: f => `“${f}” can then still be watched, edited.`, nothing: "No film can be watched then. Open one first to allow it.",
-    differ: "The two PINs aren’t the same.", saved: "The PIN is set. Use “Lock now” when you hand the computer over.", dropped: "The lock is off.",
-  },
   home: {   // the page on a paired phone or TV
     pair: "Pair this device", how: "On the computer, open Matinee, choose Settings, then “Phone and TV at home”, and add a device. Type the six digits it shows.",
     code: "Code", go: "Pair", wrong: "That code doesn’t fit, or it is too old. Ask for a new one on the computer.",
     off: "Matinee can’t be reached. Is it open on the computer, and is “Phone and TV at home” switched on?", retry: "Try again",
-    watch: "Watch edited", review: "Go through the scenes", stop: "Back", locked: "Matinee is locked. Enter the PIN on the computer to go through the scenes. The edited film can still be watched.",
+    watch: "Watch edited", review: "Go through the scenes", stop: "Back",
     removed: "This device isn’t paired any more.",
   },
   share: {   // the same, in Matinee's own window

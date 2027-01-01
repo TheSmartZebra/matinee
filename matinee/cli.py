@@ -1,6 +1,5 @@
 """Matinee without a window: python -m matinee cli FILM [--age little] [--review none] [--out FILE] [--list]"""
 import argparse
-import getpass
 import json
 import sys
 from pathlib import Path
@@ -24,8 +23,6 @@ def main(argv):
         print("Matinee is open. Close it first, so that both don't work on the same films.", file=sys.stderr)
         return 1
     try:
-        if app.LOCK.shut:
-            app.LOCK.open(getpass.getpass("PIN: "))
         return work(o)
     except (RuntimeError, judge.Refused) as e:
         print(e, file=sys.stderr)

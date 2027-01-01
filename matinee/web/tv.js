@@ -1,6 +1,6 @@
 "use strict";
-// Plays the edited film as it is made: the removed parts never reach this page. Used for a TV or tablet at home, and in
-// Matinee's own window while the parent lock is on. Most browsers put the pieces together themselves; Apple's play a list (HLS).
+// Plays the edited film as it is made: the removed parts never reach this page. Used for a TV, tablet or phone at home.
+// Most browsers put the pieces together themselves; Apple's play a list (HLS).
 function streamPlayer(root, base, query) {
   const q = query ? "?" + query : "", AHEAD = 24, BEHIND = 40, Source = window.MediaSource;
   const video = el("video", { controls: true, playsInline: true, autoplay: true, tabIndex: 0, "aria-label": T.tv.film, disablePictureInPicture: true });
@@ -27,7 +27,7 @@ function streamPlayer(root, base, query) {
   }
   async function start(at = 0) {
     const r = await fetch(base + "about.json" + q); if (over) return;
-    const d = await r.json(); if (!r.ok) throw Object.assign(new Error(d.error || T.tv.failed), { locked: r.status === 401 || r.status === 423 });
+    const d = await r.json(); if (!r.ok) throw Object.assign(new Error(d.error || T.tv.failed), { refused: r.status === 401 });
     info = d; parts = []; player.info = d; if (player.ready) player.ready(d);
     if (video.getAttribute("src")) at = video.currentTime || at;   // someone may have moved on meanwhile
     at = Math.min(at, Math.max(0, d.long - 2));
@@ -58,7 +58,7 @@ function streamPlayer(root, base, query) {
       for (let n; !over && parts.includes(p) && p.m.readyState !== "closed" && (n = next(p)) >= 0;) {
         for (const name of p.head ? [p.k + n + ".m4s"] : [p.k + ".mp4", p.k + n + ".m4s"]) {
           const r = await fetch(base + p.key + "/" + name + q); if (over || !parts.includes(p)) return;
-          if (!r.ok) throw Object.assign(new Error(), { changed: r.status === 410, locked: r.status === 401 || r.status === 423 });
+          if (!r.ok) throw Object.assign(new Error(), { changed: r.status === 410, refused: r.status === 401 });
           const b = await r.arrayBuffer(); await settled(p); if (over || !parts.includes(p)) return;
           if (b.byteLength) { p.to.appendBuffer(b); await settled(p); }
           p.head = true;
@@ -74,7 +74,7 @@ function streamPlayer(root, base, query) {
   function again(e = {}) {   // the edit changed, the line broke, or Matinee was closed
     if (over || waiting) return;
     const at = video.currentTime; parts = []; waiting = true; clearInterval(timer);
-    if (e.locked) { stop(); return player.refused && player.refused(e); }
+    if (e.refused) { stop(); return player.refused && player.refused(e); }
     if (!e.changed) { trouble.textContent = e instanceof TypeError ? T.tv.lost : e.message || T.tv.lost; tries++; }
     setTimeout(() => { waiting = false; if (!over) start(video.currentTime || at).catch(again); }, e.changed ? 50 : Math.min(15000, 1000 * 2 ** tries));
   }

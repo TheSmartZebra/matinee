@@ -23,7 +23,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, captions, catalog, judge, learn, lock, look, media, models, news, plan, render, scan, share, story, stream, summary, tryout, window
+from . import VERSION, captions, catalog, judge, learn, look, media, models, news, plan, render, scan, share, story, stream, summary, tryout, window
 
 WEB = Path(__file__).parent / "web"
 LIB = media.ROOT / "library"
@@ -573,21 +573,11 @@ def about():
     gb = lambda p: sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.is_dir() else 0
     return {"version": VERSION, "movies": sorted(lib, key=lambda m: -m["when"]), "job": JOBS.view(), "app": APP, "space": gb(LIB),
             "providers": [{"id": k, "name": v["name"], "note": v["note"], "ready": bool(judge.local_files()) if k == "local" else bool(judge.claude_path()) if k == "claude-code" else bool(load_key(k)) or k == "custom", "model": APP["models"].get(k) or v["model"]} for k, v in judge.PROVIDERS.items()],
-            "learned": LEARN.count(), "update": news.newer() if APP["updates"] else None, "lock": {"on": LOCK.on, "file": str(LOCK.file)}, "ending": media.ENDING, "can_run_local": judge.engine_works(), "picker": bool(window.CHOOSE), "window": window.KIND,
+            "learned": LEARN.count(), "update": news.newer() if APP["updates"] else None, "ending": media.ENDING, "can_run_local": judge.engine_works(), "picker": bool(window.CHOOSE), "window": window.KIND,
             "catalog": {"blind": [k for k, v in catalog.SCENES.items() if k not in ("flashing", "loud") and not v[3] and not v[4]], "scenes": {k: v[:3] for k, v in catalog.SCENES.items()}, "words": {k: v[:2] for k, v in catalog.WORDS.items()}, "presets": catalog.PRESETS}}
 
 
-LOCK, HALL = lock.Lock(), stream.Hall()
-
-
-def behind_the_lock():
-    """All that the window learns while the parent lock is shut: the one film that may be watched, edited."""
-    try:
-        m = movie(LOCK.film)
-        film = {"id": m.id, "name": m.info["name"]} if m.data else None
-    except (KeyError, RuntimeError):
-        film = None
-    return {"version": VERSION, "window": window.KIND, "locked": True, "wait": LOCK.wait(), "film": film, "app": {"text": APP["text"]}}
+HALL = stream.Hall()
 
 
 def home(b):
@@ -604,20 +594,6 @@ def home(b):
     elif do == "remove":
         SHARE.remove(b.get("device"))
     return SHARE.view()
-
-
-def pin(b):
-    """The lock's own questions."""
-    do = b.get("do")
-    if do == "open":
-        LOCK.open(b.get("pin", ""))
-    elif do == "set":
-        LOCK.set(b.get("pin", ""), b.get("old", ""))
-    elif do == "drop":
-        LOCK.drop(b.get("pin", ""))
-    elif do == "close":
-        LOCK.close(str(b.get("film") or "") or None)
-    return {"on": LOCK.on, "locked": LOCK.shut, "file": "" if LOCK.shut else str(LOCK.file)}
 
 
 def show_in_folder(path):
@@ -670,8 +646,6 @@ def clip(m, b):
 
 
 def post(path, b):
-    if path == "pin":
-        return pin(b)
     if path == "home":
         return home(b)
     if path == "pick":   # the system's own Open or Save window; the page then sends the path like a typed one
@@ -814,14 +788,14 @@ def mine_alone(peer):
     return False
 
 
-PAGE = ("/", "/base.js", "/text.js", "/access.js", "/player.js", "/review.js", "/tv.js", "/more.js", "/app.js", "/style.css", "/icon.svg")
+PAGE = ("/", "/base.js", "/text.js", "/access.js", "/player.js", "/review.js", "/more.js", "/app.js", "/style.css", "/icon.svg")
 HERE = ("127.0.0.1", "localhost", window.NAME)   # names that only ever mean this computer
 
 
 class Answers(BaseHTTPRequestHandler):
     """Sends files and data: for the window here, and for paired devices in share.py."""
     protocol_version = "HTTP/1.1"
-    policy = "default-src 'self'; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+    policy = "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
 
     def log_message(self, *a):
         pass
@@ -871,7 +845,7 @@ class Answers(BaseHTTPRequestHandler):
                 left -= len(b)
 
 
-SHARE = share.Share(Answers, lambda: LOCK, lambda: HALL, movie)
+SHARE = share.Share(Answers, lambda: HALL, movie)
 
 
 class Handler(Answers):
@@ -921,19 +895,8 @@ class Handler(Answers):
                 return self._json({"error": "Not allowed"}, 403)
             if path == "/api/here":
                 return self._here()
-            shut = LOCK.shut
             if path == "/api/job":
-                return self._json({"locked": True} if shut else {"job": JOBS.view()})
-            if path == "/api/about" and shut:
-                return self._json(behind_the_lock())
-            if path.startswith("/watch/"):
-                _, _, id, name = path.split("/", 3)
-                if shut and id != LOCK.film:
-                    LOCK.must_be_open()
-                return self._bytes(*HALL.ask("window", movie(id), name, u.query))
-            LOCK.must_be_open()   # everything below shows the original, or what was found in it
-            if path.startswith("/media/"):
-                LOCK.touch()
+                return self._json({"job": JOBS.view()})
             if path == "/api/about":
                 return self._json(about())
             if path == "/api/browse":
@@ -954,10 +917,6 @@ class Handler(Answers):
             self._json({"error": "Not found"}, 404)
         except (BrokenPipeError, ConnectionError):
             pass
-        except stream.Gone:
-            self._json({"error": "The edit has changed."}, 410)
-        except lock.Shut as e:
-            self._json({"error": str(e), "locked": True}, 423)
         except Exception as e:
             if not isinstance(e, (RuntimeError, KeyError, OSError)):
                 traceback.print_exc()
@@ -972,12 +931,7 @@ class Handler(Answers):
 
             def work():
                 try:
-                    if path not in ("pin", "show-window"):
-                        LOCK.must_be_open()
-                        LOCK.touch()
                     got[:] = post(path, json.loads(body or b"{}")), 200
-                except lock.Shut as e:
-                    got[:] = {"error": str(e), "failed": True, "locked": LOCK.shut, "wait": LOCK.wait()}, 423 if path != "pin" else 400
                 except Exception as e:
                     if not isinstance(e, (RuntimeError, judge.Refused, KeyError, OSError)):
                         traceback.print_exc()
