@@ -79,7 +79,7 @@ def page(d, lang="en", now=None):
 <h2>What goes</h2>{table(d['goes'], 'Where in the original')}
 <h2>What stays and may still need a talk</h2>{table(d['stays'], 'Where in the original')}{f"<p class=dim>Left out here: {pl(d['hints'], 'faint hint')}.</p>" if d['hints'] else ''}
 <h2>Biggest gaps</h2>{'<ul>' + ''.join(f"<li>At {clock(a)}: about {story.spell(s)}{f', in {n} cuts close together' if n > 1 else ''}</li>" for a, s, n in d['gaps']) + '</ul>' if d['gaps'] else '<p>No big ones.</p>'}
-<h2>How sure is this?</h2><p>{' '.join(e(t) for t in trust if t)}</p>
+<h2>How sure is this?</h2><p>{' '.join(f'<span>{e(t)}</span>' for t in trust if t)}</p>
 </body></html>""", lang)
 
 

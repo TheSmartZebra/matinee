@@ -167,3 +167,4 @@ dialog section{border-top:1px solid var(--line);padding:16px 0}dialog section h2
 summary{min-height:24px;align-items:center!important}input[type=range]{min-height:24px}
 @media (forced-colors:active){button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}.bar i{background:Highlight}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;scroll-behavior:auto!important}}
+select+p{margin-top:8px}
