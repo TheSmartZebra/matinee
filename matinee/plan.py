@@ -134,6 +134,9 @@ def carry(found, picks, marks, f):
     return found, new, {id: {k: here[id][k] for k in MARK if k in here[id]} if id in here else marks[id] for id in new if id in here or id in marks}
 
 
+WAYS = ("keep", "remove", "mute")   # what a person can choose for one finding. mute: a scene stays, the voices in it are lifted out
+
+
 def wanted(x, settings):
     """Should this finding go, by the user's limits and their own choices?"""
     pick = settings.get("picks", {}).get(x["id"])
@@ -359,6 +362,8 @@ def make(folder, info, data, found, settings):
     inside = lambda t0, t1: any(c["a"] / f <= t0 and t1 <= c["b"] / f + 0.05 for c in cuts)
     lifts = [{"a": x["start"], "b": x["end"], "ids": [x["id"]], "text": x["text"], "what": [x["what"]], "sure": x["sure"]} for x in gone if x["kind"] == "word" and way != "cut" and not inside(x["start"], x["end"])]
     lifts += [{"a": m["a"], "b": m["b"], "ids": [m["id"]], "text": "", "what": [], "sure": 1} for m in settings.get("mine", []) if m["way"] == "mute" and m["a"] * f < n]
+    picks = settings.get("picks", {})
+    lifts += [{"a": x["a"] / f, "b": x["b"] / f, "ids": [x["id"]], "text": "", "what": [], "sure": 1} for x in found if x["kind"] == "scene" and picks.get(x["id"]) == "mute" and not inside(x["a"] / f, x["b"] / f)]
     lifts.sort(key=lambda x: x["a"])
     joined = []
     for x in lifts:   # "damn, damn it": one lift, not two with a chirp between them

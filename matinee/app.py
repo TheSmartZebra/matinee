@@ -100,7 +100,7 @@ def check_settings(s):
     d["words"] = {w: bool(s.get("words", {}).get(w)) for w in catalog.WORDS}
     for k in ("own_words", "own_scenes"):
         d[k] = list(dict.fromkeys(re.sub(r"\s+", " ", str(x)).strip().lower()[:60] for x in s.get(k, []) if str(x).strip()))[:60]
-    d["picks"] = {str(k): v for k, v in s.get("picks", {}).items() if v in ("keep", "remove")}
+    d["picks"] = {str(k): v for k, v in s.get("picks", {}).items() if v in plan.WAYS}
     d["mine"] = [{"id": str(m["id"])[:20], "way": "mute" if m.get("way") == "mute" else "cut", "a": float(m["a"]), "b": float(m["b"])} for m in s.get("mine", []) if float(m["b"]) > float(m["a"]) >= 0]
     d["word_way"] = "cut" if s.get("word_way") == "cut" else "lift"
     d["quality"] = s.get("quality") if s.get("quality") in ("best", "good", "small") else "good"
@@ -698,6 +698,7 @@ def mine_alone(peer):
     return False
 
 
+PAGE = ("/", "/base.js", "/text.js", "/player.js", "/review.js", "/app.js", "/style.css", "/icon.svg")
 HERE = ("127.0.0.1", "localhost", window.NAME)   # names that only ever mean this computer
 
 
@@ -786,7 +787,7 @@ class Handler(BaseHTTPRequestHandler):
         u = urllib.parse.urlsplit(self.path)
         q, path = urllib.parse.parse_qs(u.query), urllib.parse.unquote(u.path)
         try:
-            if path in ("/", "/player.js", "/app.js", "/style.css", "/icon.svg"):   # the page itself holds nothing private
+            if path in PAGE:   # the page itself holds nothing private
                 return self._file(WEB / ("index.html" if path == "/" else path[1:]))
             if not self._allowed(q):
                 return self._json({"error": "Not allowed"}, 403)
