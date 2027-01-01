@@ -46,3 +46,6 @@ function scaredOf(s, set, open) {
       el("span", {}, x.name, el("div", { class: "dim small" }, x.hint + (x.rough ? ". Rough help" : "") + (on.includes(id) ? ` · ${here(id) ? here(id) + (id === "loud" ? " softened" : " taken out") + " in this film" : "nothing found in this film"}` : ""))))),
     el("p", { class: "dim small" }, "What you tick is taken out on top of the limits below. “Rough help” misses a good part of these scenes and brings up some harmless ones, so look through the Scenes list. Matinee can’t reliably tell ghosts, drowning, thunderstorms or the sight of a hurt animal, so they aren’t offered here.")));
 }
+
+// A Spanish or French film
+const ownWords = () => el("p", {}, el("b", {}, `This film is in ${foreign()}. `), `Matinee looks for ${foreign()} swear words in what is said${film.own_subtitles ? " and in its subtitles" : ""}. No native speaker has checked its list yet, so look through the Words list and add what is missing as your own words. What is said in another language can be missed.`);

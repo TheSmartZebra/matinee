@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import flash, joins as finer, media, models, plan as planner, scan, voice
+from . import flash, joins as finer, media, models, plan as planner, scan, tongues, voice
 from .media import RATE
 
 
@@ -115,7 +115,7 @@ def clean_words(audio, lifts, words, settings, cues=(), language="en", stop=lamb
             raise Stopped()
         if b <= 0 or a >= long:
             continue
-        tiers = {h["what"] for h in scan.match([[0, 0, w, 1] for w in x["text"].split()], own)} if x["text"] else None
+        tiers = {h["what"] for way in {"en", language} for h in scan.match([[0, 0, w, 1] for w in x["text"].split()], own, language=way)} if x["text"] else None
 
         plain = lambda w: "".join(c for c in w.lower() if c.isalnum())
 
@@ -126,7 +126,7 @@ def clean_words(audio, lifts, words, settings, cues=(), language="en", stop=lamb
                 got = models.words(mono16(np.array(audio[int(p * RATE):int(q * RATE)])), language, offset=p)
             if tiers is None:   # a stretch the person marked: any word in it counts, but not its neighbours
                 return [(w[0], w[1], plain(w[2]), w[3]) for w in got if a < (w[0] + w[1]) / 2 < b and plain(w[2])]
-            return [(got[h["first"]][0], got[h["last"]][1]) for h in scan.match(got, own) if h["what"] in tiers]
+            return [(got[h["first"]][0], got[h["last"]][1]) for h in scan.match(got, own, language=language) if h["what"] in tiers]
         guess, line = x.get("sure", 1) < 0.5 and tiers, _line(x, cues)
         line = (line[0] - offset - 1, line[1] - offset + 1)
         if guess:   # only the subtitles say so: look for the right moment first
@@ -166,7 +166,7 @@ class Lifts:
     def __init__(self, info, plan, data, settings, tick, stop):
         self.report, self.stop, self.halt, self.spans = [], stop, threading.Event(), []
         for x in sorted(plan["lifts"], key=lambda x: x["a"]):
-            a, b = _line(x, data["cues"])
+            a, b = _line(x, scan.lines(data))
             a, b = int(max(0, a - self.SIDE)), b + self.SIDE
             if self.spans and a <= self.spans[-1][1]:
                 self.spans[-1][1] = max(b, self.spans[-1][1])
@@ -174,7 +174,7 @@ class Lifts:
             else:
                 self.spans.append([a, b, [x]])
         self.ready, self.done, self.tick = queue.Queue(6), 0, tick
-        self.args = data["words"], settings, data["cues"], data["language"]
+        self.args = data["words"], settings, scan.lines(data), data["language"]
         self.info, self.softs, self.count = info, plan["softs"], max(1, len(plan["lifts"]))
         self.crew = ThreadPoolExecutor(min(4, models.CORES))
         self.t = threading.Thread(target=self._read, daemon=True)
@@ -461,11 +461,11 @@ def picture_out(info, plan, n, w, h, pix, sink, tick, stop, first=0, last=None):
 
 # --- subtitles and chapters ---
 
-def hush(text, kinds, own=()):
+def hush(text, kinds, own=(), language="en"):
     """Blanks every listed word of these kinds in a subtitle, however it is spelled there."""
     plain = re.sub(r"<[^>]*>|\{[^}]*\}", lambda m: " " * len(m.group()), text)
     parts = list(re.finditer(r"\S+", plain))
-    for h in reversed(scan.match([[0, 0, p.group(), 1] for p in parts], own)):
+    for h in reversed(scan.match([[0, 0, p.group(), 1] for p in parts], own, language=language)):
         if h["what"] in kinds:
             a = parts[h["first"]].start() + len(re.match(r"[^\w*]*", parts[h["first"]].group()).group())
             last = parts[h["last"]]
@@ -474,7 +474,7 @@ def hush(text, kinds, own=()):
     return text
 
 
-def subtitles(cues, plan, f, lifts=(), own=(), total=None):
+def subtitles(cues, plan, f, lifts=(), own=(), total=None, language="en"):
     """Re-timed subtitles without the removed words."""
     at, out = planner.mapper(plan, f), []
     for a, b, text in cues:
@@ -488,9 +488,10 @@ def subtitles(cues, plan, f, lifts=(), own=(), total=None):
             if x is None or y is None or y - x < 0.6:
                 continue
         near = [l for l in lifts if l["a"] < b + 0.6 and l["b"] > a - 0.6 and l["text"]]
-        text = hush(text, {w for l in near for w in l.get("what", [])}, own) if near else text
+        text = hush(text, {w for l in near for w in l.get("what", [])}, own, language) if near else text
         for l in near:
             text = re.sub(r"\b" + r"\W+".join(map(re.escape, l["text"].split())) + r"\b", "", text, flags=re.I)
+        text = re.sub(r"[¡¿]+\s*(?=[!?.,]|$)", "", text, flags=re.M) if near else text   # nothing left to open
         text = re.sub(r"[ \t]+([,.!?])", r"\1", re.sub(r"[ \t]{2,}", " ", text))
         text = "\n".join(q for q in (re.sub(r"^[\s,.;:!?-]+(?=\s|$)|^\s+", "", r).strip() for r in text.split("\n")) if re.search(r"\w", re.sub(r"<[^>]*>", "", q)))
         y = y if total is None else min(y, total)
@@ -597,8 +598,14 @@ def _export(folder, info, data, plan, settings, dest, progress=lambda stage, f: 
         parts, total = layout_of(plan, n)
         if not 0 < total <= n or any(not 0 <= c["a"] < c["b"] <= n for c in plan["cuts"]):
             raise RuntimeError("One of the cuts lies outside the film. Remove it and try again.")
-        srt = subtitles(data["cues"], plan, f, plan["lifts"], settings.get("own_words", []), total / f)
-        work[1].write_text(srt, "utf8")
+        written = []   # the subtitles to keep, each in its own language
+        for lines, tongue in scan.tracks(data):
+            at = work[1].with_name(f"{work[1].stem}-{tongue}.srt")
+            srt = subtitles(lines, plan, f, plan["lifts"], settings.get("own_words", []), total / f, tongue)
+            if srt:
+                at.write_text(srt, "utf8")
+                work.append(at)
+                written.append((at, tongues.TAGS[tongue]))
         work[2].write_text(chapters(info, plan, f, total / f), "utf8")
         w, h = info["width"] // 2 * 2, info["height"] // 2 * 2
         r = media.fps(info)
@@ -608,9 +615,9 @@ def _export(folder, info, data, plan, settings, dest, progress=lambda stage, f: 
             ins, maps, k = ["-i", work[0]], ["-map", "1:a"], 2
             lang = next(s["language"] for s in info["audio"] if s["index"] == info["aindex"])
             maps += ["-metadata:s:a:0", f"language={lang}"] if lang else []
-        if srt:
-            ins += ["-i", work[1]]
-            maps += ["-map", f"{k}:s", "-c:s", "mov_text" if mp4 else "srt", "-metadata:s:s:0", "language=eng"]
+        for i, (at, tag) in enumerate(written):
+            ins += ["-i", at]
+            maps += ["-map", f"{k}:s", "-c:s", "mov_text" if mp4 else "srt", f"-metadata:s:s:{i}", f"language={tag}"]
             k += 1
         ins += ["-i", work[2]]
         sar = info["sar"].replace(":", "/") if info["sar"] not in ("0:1", "N/A") else "1/1"
@@ -696,7 +703,7 @@ def preview(folder, info, data, plan, settings, at, dest, edited=True, side=4.0)
                 whole = reel[reel.zero:reel.zero + int((m / f + 1.5) * RATE)]
             finally:
                 reel.close()
-            clean_words(whole, [x for x in near["lifts"] if x["b"] > t0 and x["a"] < last / f], data["words"], settings, data["cues"], data["language"], offset=reel.zero / RATE)
+            clean_words(whole, [x for x in near["lifts"] if x["b"] > t0 and x["a"] < last / f], data["words"], settings, scan.lines(data), data["language"], offset=reel.zero / RATE)
             a = media.popen([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", RATE, "-ac", whole.shape[1], "-i", "-", "-c:a", "pcm_s16le", wav], stdin=-1)
             for b in sound_out(whole, near, m, f):
                 a.stdin.write(np.clip(b, -1, 1).tobytes())

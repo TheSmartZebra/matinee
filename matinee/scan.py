@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import catalog, flash, media, models
+from . import catalog, flash, media, models, tongues
 from .look import MODEL
 
 TINY = (27, 48)
@@ -105,6 +105,9 @@ def _sound(folder, info):
                "-map", f"0:{info['aindex']}", "-af", f"{even},aformat=channel_layouts=mono", "-ar", "16000", "-f", "f32le", folder / "mono.raw"])
 
 
+TEXT = ("subrip", "ass", "ssa", "mov_text", "webvtt", "text")   # subtitles that are letters, not pictures
+
+
 def parse_srt(text):
     out = []
     stamp = r"(\d+):(\d+):(\d+)[,.](\d+)"
@@ -117,9 +120,35 @@ def parse_srt(text):
     return out
 
 
+def own_subtitles(info, language):
+    """Subtitles in the film's own language, Spanish or French: inside the film, else a file beside it."""
+    codes = tongues.CODES[language]
+    here = lambda s: s["language"].lower().split("-")[0] in codes
+    text = sorted((s for s in info["subs"] if s["codec"] in TEXT and here(s)), key=lambda s: (bool(s["forced"]), "sdh" not in s["title"].lower()))
+    if text:
+        try:
+            return parse_srt(media.run([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-i", info["path"], "-map", f"0:{text[0]['index']}", "-f", "srt", "-"]).decode("utf8", "replace"))
+        except RuntimeError:
+            pass
+    p = Path(info["path"])
+    for f in sorted(p.parent.glob("*.srt")):
+        if f.stem.startswith(p.stem + ".") and re.split(r"[.\-_]", f.stem[len(p.stem) + 1:].lower())[0] in codes:
+            return parse_srt(f.read_text("utf8", "replace"))
+    return []
+
+
+def tracks(data):
+    """The subtitles to keep and to check: [(lines, language)]. The film's own language comes first, it fits what is said."""
+    return [x for x in ((data.get("own_cues", []), data["language"]), (data["cues"], data.get("cues_in", "en"))) if x[0]]
+
+
+def lines(data):
+    return data["cues"] + data.get("own_cues", [])
+
+
 def subtitles(folder, info):
     """The best text subtitles: English inside the film, else a file beside it."""
-    text = [s for s in info["subs"] if s["codec"] in ("subrip", "ass", "ssa", "mov_text", "webvtt", "text")]
+    text = [s for s in info["subs"] if s["codec"] in TEXT]
     text.sort(key=lambda s: (s["language"] not in ("eng", "en"), bool(s["forced"]), "sdh" not in s["title"].lower()))
     if text and text[0]["language"] in ("eng", "en", "", "und"):
         try:
@@ -135,12 +164,12 @@ def subtitles(folder, info):
 
 # --- words ---
 
-def match(words, custom=(), listed=True):
-    """Finds listed words and phrases in a run of timed words. Returns [{what, first, last, text}]."""
+def match(words, custom=(), listed=True, language="en"):
+    """Finds listed words and phrases in a run of timed words. Returns [{what, first, last, text}]. Languages without a list of their own get the English one."""
     out, a = [], 0
     for i in range(1, len(words) + 1):   # a phrase must be said in one breath
         if i == len(words) or words[i][0] - words[i - 1][1] > 1.2:
-            out += [{**h, "first": h["first"] + a, "last": h["last"] + a} for h in _match(words[a:i], custom, listed)]
+            out += [{**h, "first": h["first"] + a, "last": h["last"] + a} for h in _match(words[a:i], custom, listed, language)]
             a = i
     return sorted(out, key=lambda h: h["first"])
 
@@ -161,7 +190,7 @@ def _plain(raw, alone):
     return t + "," if name else t   # "Jesus, is that you" is not "Jesus is"
 
 
-def _match(words, custom, listed):
+def _match(words, custom, listed, language):
     text, spans, ended = "", [], True
     for w in words:
         t = _plain(w[2], ended)
@@ -170,9 +199,13 @@ def _match(words, custom, listed):
             text += " "
         spans.append((len(text), len(text) + len(t)))
         text += t
-    safe = [m.span() for m in catalog.INNOCENT_RE.finditer(text)]
+    kinds, innocent = catalog.compiled(custom, listed), catalog.INNOCENT_RE
+    if language in tongues.SPOKEN and listed:
+        kinds, innocent = tongues.compiled(language)
+        kinds = catalog.compiled(custom, False) + kinds
+    safe = [m.span() for m in innocent.finditer(text)]
     taken, out = [], []
-    for what, rx in catalog.compiled(custom, listed):
+    for what, rx in kinds:
         for m in rx.finditer(text):
             a, b = m.span()
             if a == b or any(a < y and b > x for x, y in taken) or (what != "custom" and any(x <= a and b <= y for x, y in safe)):
@@ -199,16 +232,25 @@ def _alike(a, b):
     return a == b or SequenceMatcher(None, a, b).ratio() > 0.6
 
 
-def find_words(words, cues, custom=(), voice=None, language="en", listed=True, tick=lambda f: None):
-    """Listed words from what was heard, double-checked against the subtitles. With `listed` off, only the user's own."""
+def find_words(words, cues, custom=(), voice=None, language="en", listed=True, tick=lambda f: None, more=()):
+    """Listed words from what was heard, double-checked against the subtitles. With `listed` off, only the user's own.
+    `cues` are checked as English; `more` are further subtitles with their language: [(lines, language)]."""
     out = [{"kind": "word", "what": h["what"], "text": h["text"], "start": words[h["first"]][0], "end": words[h["last"]][1],
-            "line": line_of(words, h["first"], h["last"]), "sure": min(w[3] for w in words[h["first"]:h["last"] + 1])} for h in match(words, custom, listed)]
+            "line": line_of(words, h["first"], h["last"]), "sure": min(w[3] for w in words[h["first"]:h["last"] + 1])} for h in match(words, custom, listed, language)]
+    sheets = [*more, *([(cues, "en")] if cues else [])]
+    for k, (lines_, tongue) in enumerate(sheets):
+        out = _written(out, lines_, tongue, custom, voice, language, listed, lambda f: tick((k + f) / len(sheets)))
+    return sorted(out, key=lambda o: o["start"])
+
+
+def _written(out, cues, tongue, custom, voice, language, listed, tick):
+    """Adds what the subtitles say and the ear missed."""
     written = []
     for c0, c1, raw in cues:
         raw = re.sub(r"<[^>]+>|\{[^}]+\}|\([^)]*\)|\[[^\]]*\]|♪", " ", raw)
         said = re.sub(r"(?m)^\s*-?\s*[A-Z][A-Z .'\d]+:", " ", raw).split()   # DICK: is who speaks, not what is said
         total = sum(len(s) + 1 for s in said)
-        for h in match([[0, 0, s, 1] for s in said], custom, listed):
+        for h in match([[0, 0, s, 1] for s in said], custom, listed, tongue):
             p, q = (sum(len(s) + 1 for s in said[:k]) / total for k in (h["first"], h["last"] + 1))
             written.append({**h, "cue": (c0, c1), "said": said, "a": c0 + p * (c1 - c0), "b": c0 + q * (c1 - c0)})
     # Each written word belongs to one heard word at most: the nearest pairs first
@@ -227,14 +269,14 @@ def find_words(words, cues, custom=(), voice=None, language="en", listed=True, t
     for w, second in zip(open_, more):
         f = None
         if second:
-            for g in match(second, custom, listed):
+            for g in match(second, custom, listed, language):
                 x, y = second[g["first"]][0], second[g["last"]][1]
                 if g["what"] == w["what"] and not any(o["what"] == g["what"] and o["start"] < y and o["end"] > x for o in out):
                     f = (x, y, 0.7)
                     break
         f = f or (w["a"] - 0.15, w["b"] + 0.15, 0.35)
         out.append({"kind": "word", "what": w["what"], "text": w["text"], "start": round(max(0, f[0]), 3), "end": round(f[1], 3), "line": " ".join(w["said"]), "sure": f[2], "by": "subtitles"})
-    return sorted(out, key=lambda o: o["start"])
+    return out
 
 
 def _near(out, a, b):
@@ -567,6 +609,13 @@ def _scan(folder, info, custom, progress, stop, done, crew, cutters, over):
     shots = refine(shots_from(cuts.chances(), n), keep)
     vecs = np.array([done.vecs[i] for i in range(sent)])
     words, language = heard
+    cues_in, own_cues = tongues.written_in(cues) if cues else "en", []
+    cues_in = cues_in if cues_in in tongues.SPOKEN else "en"
+    if language in tongues.SPOKEN and cues_in != language:
+        own_cues = own_subtitles(info, language)
+    # Spanish or French lines under a film in yet another language are kept and cleaned, but don't say what is spoken
+    sheets = [(own_cues, language)] if own_cues else [(cues, language)] if cues and cues_in == language else []
+    plain = [] if cues and cues_in == language else cues
     env, ev = np.zeros(1), np.zeros((1, 527), np.float32)
     progress("sort", 0.1)
     if voice is not None:
@@ -577,15 +626,15 @@ def _scan(folder, info, custom, progress, stop, done, crew, cutters, over):
         def tick(x):
             progress("sort", 0.1 + 0.7 * x)
             check()
-        found = find_words(words, cues, (), voice, language, tick=tick)
-        found += find_words(words, cues, custom, voice, language, listed=False, tick=tick) if custom else []
+        found = find_words(words, plain, (), voice, language, tick=tick, more=sheets)
+        found += find_words(words, plain, custom, voice, language, listed=False, tick=tick, more=sheets) if custom else []
         found.sort(key=lambda w: w["start"])
     else:
         found = []
     long = len(voice) / 16000 if voice is not None else 0
     del voice, mono
     np.savez(folder / "scores.npz", vecs=vecs.astype(np.float16), sounds=ev.astype(np.float16), env=env.astype(np.float16))
-    data = {"look": MODEL, "frames": n, "every": every, "stills": sent, "shots": shots, "words": words, "cues": cues, "language": language, "found_words": found,
+    data = {"look": MODEL, "frames": n, "every": every, "stills": sent, "shots": shots, "words": words, "cues": cues, "cues_in": cues_in, "own_cues": own_cues, "language": language, "found_words": found,
             "flashes": flashes(luma, f), "strobes": meter.found(), "bangs": bangs(env) if len(env) > 300 else [], "sound": round(long, 2)}
     if max(n / f, long) < info["duration"] - max(3, info["duration"] / 100):   # a download or copy that broke off, usually
         data["short"] = [round(max(n / f, long)), round(info["duration"])]

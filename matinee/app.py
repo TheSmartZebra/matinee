@@ -24,7 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import VERSION, catalog, fears, flash, judge, look, media, models, plan, render, scan, story, window
+from . import VERSION, catalog, fears, flash, judge, look, media, models, plan, render, scan, story, tongues, window
 
 WEB = Path(__file__).parent / "web"
 LIB = media.ROOT / "library"
@@ -228,7 +228,7 @@ class Movie:
             self.folder.write("settings.json", s)
             if self.data and words:
                 keep = [w for w in self.data["found_words"] if w["what"] != "custom"]
-                mine = scan.find_words(self.data["words"], self.data["cues"], s["own_words"], listed=False) if s["own_words"] else []
+                mine = scan.find_words(self.data["words"], [], s["own_words"], listed=False, more=scan.tracks(self.data)) if s["own_words"] else []
                 self.data["found_words"] = sorted(keep + mine, key=lambda w: w["start"])
                 self.folder.write("scan.json", self.data)
             if self.data and scenes:
@@ -243,9 +243,12 @@ class Movie:
         """Tracks of the original that the new film won't have, in one sentence."""
         i, text = self.info, ("subrip", "ass", "ssa", "mov_text", "webvtt", "text")
         a = len(i["audio"]) - 1
-        s = len(i["subs"]) - any(x["codec"] in text and x["language"] in ("eng", "en", "", "und") for x in i["subs"])
+        d = self.data or {"cues": [], "language": "en"}
+        own = bool(d.get("own_cues")) and any(x["codec"] in text and x["language"].lower().split("-")[0] in tongues.CODES[d["language"]] for x in i["subs"])
+        kept = " and ".join(tongues.ALL[t] for _, t in scan.tracks(d)) or "English"
+        s = len(i["subs"]) - any(x["codec"] in text and x["language"] in ("eng", "en", "", "und") for x in i["subs"]) - own
         some = " and ".join(f"{n} other {what}{'s' if n > 1 else ''}" for n, what in ((a, "sound track"), (s, "subtitle track")) if n > 0)
-        return f"The new film keeps the main sound and English subtitles. {some[0].upper() + some[1:]} won’t be in it." if some else ""
+        return f"The new film keeps the main sound and {kept} subtitles. {some[0].upper() + some[1:]} won’t be in it." if some else ""
 
     def view(self):
         p = self.edit()
@@ -256,7 +259,7 @@ class Movie:
             f, on = float(media.fps(self.info)), set(p["gone"])
             rev = self.folder.read("review.json", {})
             asked = sum(str(i) in rev or judge.worth_asking(q, self.data["found_words"], f, APP["depth"]) for i, q in enumerate(self.quick))
-            d.update(plan=p, story=self.story, short=self.data.get("short"), old=look.old(self.data), every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=asked, subtitles=bool(self.data["cues"]), language=self.data["language"],
+            d.update(plan=p, story=self.story, short=self.data.get("short"), old=look.old(self.data) or self.data["language"] in tongues.SPOKEN and "cues_in" not in self.data, every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=asked, subtitles=bool(scan.lines(self.data)), own_words_known=self.data["language"] in tongues.SPOKEN and "cues_in" in self.data, own_subtitles=any(t == self.data["language"] for _, t in scan.tracks(self.data)), language=self.data["language"],
                      found=[{**{k: x[k] for k in ("id", "kind", "what", "name", "note", "by", "sure")}, "text": x.get("text", ""), "strength": x.get("strength", 0), "start": round(x["a"] / f, 2), "end": round(x["b"] / f, 2), "on": x["id"] in on} for x in self.found])
         return d
 
@@ -556,7 +559,7 @@ def about():
     return {"version": VERSION, "movies": sorted(lib, key=lambda m: -m["when"]), "job": JOBS.view(), "app": APP, "space": gb(LIB),
             "providers": [{"id": k, "name": v["name"], "note": v["note"], "ready": bool(judge.local_files()) if k == "local" else bool(judge.claude_path()) if k == "claude-code" else bool(load_key(k)) or k == "custom", "model": APP["models"].get(k) or v["model"]} for k, v in judge.PROVIDERS.items()],
             "ending": media.ENDING, "can_run_local": judge.engine_works(), "picker": bool(window.CHOOSE), "window": window.KIND,
-            "catalog": {"blind": [k for k, v in catalog.SCENES.items() if k not in ("flashing", "loud") and not v[3] and not v[4]], "scenes": {k: v[:3] for k, v in catalog.SCENES.items()}, "words": {k: v[:2] for k, v in catalog.WORDS.items()}, "presets": catalog.PRESETS, "fears": fears.listed()}}
+            "catalog": {"blind": [k for k, v in catalog.SCENES.items() if k not in ("flashing", "loud") and not v[3] and not v[4]], "scenes": {k: v[:3] for k, v in catalog.SCENES.items()}, "words": {k: v[:2] for k, v in catalog.WORDS.items()}, "presets": catalog.PRESETS, "fears": fears.listed(), "examples": tongues.EXAMPLES}}
 
 
 def show_in_folder(path):
