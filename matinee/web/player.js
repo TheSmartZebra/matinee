@@ -16,8 +16,8 @@ function screen_() {
     v.setAttribute("controlslist", "nofullscreen");   // the button below shows both players
     v.addEventListener("timeupdate", () => { if (v === vid()) { follow(); caption(); } });
     v.addEventListener("loadedmetadata", () => v === vid() && snap());
-    v.addEventListener("seeking", () => { temper(v); if (v !== vid()) return; drop(); if (filtering()) { hush(v, true); snap(); } });
-    v.addEventListener("seeked", () => { if (v === vid()) { hold(v); tick(); setTimeout(light, window.chrome ? 0 : 160); if (v.paused) rest(v); } });   // WebKit still shows the old picture for a moment
+    v.addEventListener("seeking", () => { clearTimeout(v.dawn); temper(v); if (v !== vid()) return; drop(); if (filtering()) { hush(v, true); snap(); } });
+    v.addEventListener("seeked", () => { v.clear = performance.now() + (window.chrome ? 0 : 160); if (v === vid()) { hold(v); tick(); clearTimeout(v.dawn); v.dawn = setTimeout(light, window.chrome ? 0 : 165); setTimeout(() => temper(v), window.chrome ? 50 : 210); if (v.paused) rest(v); } });   // WebKit still shows the old picture for a moment
     v.addEventListener("play", () => v === vid() && started());
     v.addEventListener("pause", () => {
       if (v !== vid() || cross && cross.frozen) return;
@@ -92,14 +92,16 @@ const last = c => c.b / film.fps >= film.plan.total - .1;       // nothing follo
 const within = t => film.plan.cuts.find(c => t >= (c.a - .1) / film.fps && t < (c.b - .02) / film.fps);
 function snap() {   // never stands on a removed picture, playing or not
   const v = vid(); if (v) temper(v); if (!v || !filtering() || v.readyState < 1) return;
+  if (stale(v) && within(v.shown)) { v.dark = true; v.style.opacity = 0; }   // the list changed while it jumps, and the picture still there goes now
   const c = within(v.currentTime); if (!c) { if (v.dark && !v.seeking) light(); return; }
   v.dark = true; v.style.opacity = 0;   // back once the jump is done
   if (!last(c)) v.currentTime = into(c);
   else if (c.a > 0) { v.pause(); v.currentTime = Math.max(0, (c.a - 1.5) / film.fps); }
   else { v.pause(); hush(v, true); }
 }
+const stale = v => v.seeking || performance.now() < (v.clear || 0);   // the picture of the old place, v.shown, may still be there
 function light() {
-  const v = vid(); if (v) temper(v); if (!v || v.seeking || filtering() && within(v.currentTime)) return;
+  const v = vid(); if (v) temper(v); if (!v || stale(v) || filtering() && within(v.currentTime)) return;
   v.dark = false; shine(v, v.currentTime);
 }
 const shine = (v, t) => { v.style.opacity = v.dark ? 0 : filtering() ? glow(t) : 1; };
@@ -124,7 +126,7 @@ function notice() {   // 15 U.S.C. 1114(3)(B): at the beginning of each performa
 }
 function drop() {   // gives up a change of players that is under way
   if (!cross) return;
-  cross = null; held = -1; const s = spare(); s.pause(); s.style.opacity = UNSEEN; s.style.zIndex = 0; hush(s, true); vid().style.opacity = 1;
+  cross = null; held = -1; const s = spare(); s.pause(); s.style.opacity = UNSEEN; s.style.zIndex = 0; hush(s, true); shine(vid(), vid().currentTime);
 }
 function jump(v, c) {
   drop(); hush(v, true);
@@ -133,7 +135,7 @@ function jump(v, c) {
 }
 function swap() {
   const from = vid(), to = spare(), focus = document.activeElement === from;
-  cross = null; held = -1; live = 1 - live; from.pause(); hush(from, true); to.dark = from.dark = false; front(); temper(to); hold(to); hush(to, silent(to.currentTime, to));
+  cross = null; held = -1; live = 1 - live; from.pause(); hush(from, true); to.dark = from.dark = false; front(); temper(to); if (to.hushed) hold(to); hush(to, silent(to.currentTime, to));
   to.style.opacity = glow(to.currentTime); if (focus) to.focus();
 }
 function glow(t) {   // where the finished film fades to or from black, so does this
@@ -159,16 +161,21 @@ function tick() {
   if (t >= a + 1 / f) return jump(v, c);
   if (alone() || !s.duration) { drop(); hush(v, t >= edge - (.02 + late(v)) * rate || silent(t, v)); return t >= edge ? jump(v, c) : undefined; }
   if (held !== c.b && !cross && go - t < 30) { held = c.b; hush(s, true); s.pause(); s.currentTime = into(c); }
-  if (!cross && held === c.b && t >= go - EARLY * rate && !s.seeking && s.readyState > 2) {
+  if (!cross && held === c.b && t >= go - EARLY * rate && !s.seeking && s.readyState > 2 && performance.now() >= (s.clear || 0)) {
     lead(s); s.volume = v.volume; s.playbackRate = rate; if (s.gain) s.muted = v.muted; else { s.wasMuted = v.hushed && !v.gain ? v.wasMuted : v.muted; s.muted = true; }
     cross = { a: c.a, b: c.b, at: s.currentTime, since: performance.now(), frozen: false };
     s.play().catch(() => { if (cross) jump(vid(), c); });
   }
   if (!cross) { hush(v, t >= edge - (.02 + late(v)) * rate || silent(t, v)); return t >= edge ? jump(v, c) : undefined; }
   const runs = s.currentTime > cross.at + .004;
-  if (t >= edge) {
+  if (runs && within(s.currentTime)) {   // this player was so slow that the other one has come to the next cut already
+    const over = cross.frozen || t >= edge; drop();
+    if (over) { jump(v, c); v.play().catch(() => {}); }
+    return;
+  }
+  if (t >= edge || cross.frozen) {   // frozen stays so, also when the speed is changed meanwhile
     if (runs) return swap();
-    if (!cross.frozen) { cross.frozen = true; v.pause(); hush(v, true); }
+    if (!cross.frozen || !v.paused) { cross.frozen = true; v.pause(); hush(v, true); }   // also when Play is pressed meanwhile
     if (performance.now() - cross.since > 700) { jump(v, c); v.play().catch(() => {}); }
   } else if (mix && runs && t >= go) {   // a blend, as in the finished film
     const m = Math.min(1, (t - go) / mix); s.style.zIndex = 2; s.style.opacity = m;

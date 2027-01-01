@@ -58,17 +58,21 @@ function loudness(t) {   // 1: as it is in the film
 function temper(v) {
   const on = filtering(), t = v.currentTime;
   stand(v, on ? t : -1);
-  const parts = []; let m = 0, b = 0;
+  const parts = []; let m = 0, b = 0, dim = on ? shade(t) : "";
   if (on) for (const x of film.plan.veils) {
     if (x.way === "calm") m = Math.max(m, share(x, t * film.fps));
     else { const [h, r] = hidden(x, t, v.playbackRate); if (r && !alone() && PARTS) parts.push(r); else b = Math.max(b, h); }
   }
   if (v.seeking && parts.length) b = 1;
   // While it jumps, the old picture may still be there when the new place is already known
-  if (v.seeking) v.wait = performance.now() + (window.chrome ? 0 : 150);
-  if (v.seeking || performance.now() < v.wait) b = Math.max(b, v.veil || 0);
-  v.veil = b;
-  const look = (on ? shade(t) : "") + (m ? `brightness(${(1 - (1 - DARK) * m).toFixed(3)}) saturate(${(1 - (1 - PALE) * m).toFixed(3)}) ` : "") + (b ? `blur(${(Math.max(.004, BLUR * .1 ** (1 - b)) * v.clientHeight).toFixed(1)}px)` : "");
+  if (v.seeking || performance.now() < (v.clear || 0) + 40) {
+    b = Math.max(b, v.veil || 0); dim ||= v.dim || "";
+    if (on) for (const x of film.plan.veils) if (x.way !== "calm") b = Math.max(b, hidden(x, v.shown || 0, 1)[0]);   // the list may have changed since
+    if (on) dim ||= shade(v.shown || 0);
+  }
+  if (!stale(v)) v.shown = t;
+  v.veil = b; v.dim = dim;
+  const look = dim + (m ? `brightness(${(1 - (1 - DARK) * m).toFixed(3)}) saturate(${(1 - (1 - PALE) * m).toFixed(3)}) ` : "") + (b ? `blur(${(Math.max(.004, BLUR * .1 ** (1 - b)) * v.clientHeight).toFixed(1)}px)` : "");
   if (v.look !== look) v.style.filter = v.look = look;
   cover(v, b === 1 ? [] : parts);
   const g = on ? loudness(t + .02) : 1;
