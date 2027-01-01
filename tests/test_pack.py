@@ -59,5 +59,33 @@ class Packing(unittest.TestCase):
                 self.assertIn("Download it again", r.stderr, name)
 
 
+@unittest.skipIf(os.name == "nt", "a Linux installer")
+class Options(unittest.TestCase):
+    def test_only_what_was_asked_for(self):
+        """Help and unknown options change nothing: no folder is made, none is emptied."""
+        with tempfile.TemporaryDirectory() as t:
+            home, run = Path(t) / "home", Path(t) / "Matinee-linux.run"
+            (home / ".local/opt/matinee.new").mkdir(parents=True)
+            (home / ".local/opt/matinee").mkdir()
+            (home / ".local/opt/matinee/matinee.sh").write_text("mine")
+            run.write_bytes((PACK / "install-linux.sh").read_bytes().replace(b"@VERSION@", b"1.2.3").replace(b"@PYTHON@", b"1"))
+            look = lambda: sorted((str(p), p.stat().st_mtime_ns) for p in home.rglob("*"))
+            was, go = look(), lambda *a: subprocess.run(["sh", str(run), *a], env={"HOME": str(home), "PATH": os.environ["PATH"]}, capture_output=True, text=True)
+            for args, code in ((["--help"], 0), (["-h"], 0), (["--version"], 2), (["--unistall"], 2), (["help"], 2), ([""], 2), (["--uninstall", "x"], 2), (["--help", "--uninstall"], 2)):
+                r = go(*args)
+                self.assertEqual((r.returncode, look()), (code, was), args)
+                self.assertIn("--uninstall  remove", r.stderr if code else r.stdout)
+            self.assertEqual(go("--uninstall").returncode, 0)
+            self.assertFalse((home / ".local/opt/matinee").exists())
+
+    def test_the_program_itself(self):
+        with tempfile.TemporaryDirectory() as t:
+            go = lambda *a: subprocess.run([sys.executable, "-B", "-m", "matinee", *a], cwd=PACK.parent, env={**os.environ, "MATINEE_HOME": t + "/x"}, capture_output=True, text=True, timeout=60)
+            for args, code in ((["--help"], 0), (["--version"], 0), (["--nonsense"], 2), (["film.mkv", "--nonsense"], 2)):
+                r = go(*args)
+                self.assertEqual((r.returncode, bool(r.stderr)), (code, code == 2), (args, r.stderr))
+            self.assertFalse(Path(t, "x").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

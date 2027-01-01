@@ -3,6 +3,17 @@
 #   sh Matinee-linux.run              install or update
 #   sh Matinee-linux.run --uninstall  remove the program (films and choices stay)
 set -eu
+usage() {
+    echo "Matinee @VERSION@ for Linux"
+    echo "  sh Matinee-linux.run              install or update, in $HOME/.local/opt/matinee"
+    echo "  sh Matinee-linux.run --uninstall  remove the program; films, choices and settings stay"
+    echo "  sh Matinee-linux.run --help       show this and change nothing"
+}
+case "$#:${1:-}" in   # before anything is touched
+    0: | 1:--uninstall) ;;
+    1:--help | 1:-h) usage; exit 0 ;;
+    *) echo "Matinee's installer doesn't know: $*" >&2; usage >&2; exit 2 ;;
+esac
 to="${MATINEE_APP:-$HOME/.local/opt/matinee}"
 bin="$HOME/.local/bin/matinee"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
