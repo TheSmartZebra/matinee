@@ -23,11 +23,34 @@ function lockedPage(d) {
 }
 async function lockNow() { await api("pin", { do: "close", film: film && film.scanned ? film.id : "" }); lockedPage(await api("about")); }
 
-async function saveSubtitles() {
-  let r = await api("subtitles", { id: film.id });
-  if (r.exists) { if (!await ask(T.captions.again, T.captions.there(r.exists), T.captions.replace, T.captions.cancel)) return; r = await api("subtitles", { id: film.id, replace: true }); }
-  await ask(T.captions.saved, r.file + "\n\n" + T.captions.fits);
+async function saveBeside(what, text) {   // asks before it replaces a file
+  let r = await api(what, { id: film.id });
+  if (r.exists) { if (!await ask(text.again, T.more.there(r.exists), T.more.replace, T.more.cancel)) return; r = await api(what, { id: film.id, replace: true }); }
+  await ask(text.saved, r.file + (text.fits ? "\n\n" + text.fits : ""));
 }
+function summaryDialog() {
+  const page = el("iframe", { src: `/api/summary?id=${film.id}&k=${encodeURIComponent(key)}`, title: T.summary.title, class: "paper" });
+  dialog(el("h1", {}, T.summary.title), page, el("p", { class: "dim small" }, T.summary.hint), el("div", { class: "end" }, el("button", { onclick: close }, T.more.close), el("button", { onclick: guard(() => saveBeside("summary", T.summary)) }, T.summary.save),
+    el("button", { class: "go", onclick: () => { page.contentWindow.focus(); page.contentWindow.print(); } }, T.summary.print)));
+}
+
+// --- what Matinee noticed ---
+function suggestion() {
+  const s = film.suggest; if (!s) return null;
+  const name = s.kind === "word" ? about.catalog.words[s.what][0] : about.catalog.scenes[s.what][1];
+  const say_ = yes => guard(async () => { film = await api("learned", { id: film.id, yes }); limits(); results(); snap(); loadCues(); });
+  return el("div", { class: "advice ask", role: "status" }, el("p", {}, el("b", {}, T.learn.ask[s.way](name, T.strength[s.strength]))), el("p", { class: "small" }, T.learn.why(s.times, s.of, s.films)), el("div", { class: "row" }, el("button", { onclick: say_(true) }, T.learn.yes[s.way]), el("button", { onclick: say_(false) }, T.learn.no)));
+}
+const newer = () => about.update ? el("div", { class: "busy" }, el("span", { class: "grow" }, T.news.there(about.update)), el("button", { onclick: guard(() => api("website", {})) }, T.news.site), el("button", { class: "plain dim", onclick: guard(async () => { await api("switch", { name: "updates", on: false }); home(); }) }, T.news.off)) : null;
+
+// --- ten minutes first ---
+function tenMinutes() {
+  if (!film.can_try || !film.here) return null;
+  const at = el("input", { type: "text", value: clock(Math.floor(film.duration / 3 / 60) * 60), inputMode: "numeric" });
+  return el("section", { class: "ten" }, el("h2", {}, T.ten.title), el("p", { class: "small" }, film.scanned ? T.ten.again : T.ten.what), el("div", { class: "row" }, el("div", {}, field(T.ten.from, at)),
+    el("button", { onclick: guard(async () => { film = await api("try", { id: film.id, at: seconds(at.value) }); show(); }) }, T.ten.start)));
+}
+async function wholeFilm() { stopPlayer(); film = await api("movie?id=" + film.of); $("#crumb").textContent = film.name; before(); }
 
 // --- settings ---
 function moreDialog() {
@@ -42,7 +65,11 @@ function moreDialog() {
       el("details", {}, el("summary", {}, L.on ? T.lock.change : T.lock.turnOn), L.on ? rc : null, ra, rb, el("div", { class: "row", style: { marginTop: "12px" } }, el("button", { onclick: set }, L.on ? T.lock.save : T.lock.turnOn), L.on ? el("button", { onclick: drop }, T.lock.turnOff) : null)));
   };
   const home = el("section", { id: "athome" });
-  dialog(el("h1", {}, T.more.title), lockPart(), home, el("div", { class: "end" }, el("button", { onclick: close }, T.more.close)));
+  const tick = (name, label) => el("label", { class: "tick" }, el("input", { type: "checkbox", checked: about.app[name], onchange: guard(async e => { about.app = (await api("switch", { name, on: e.target.checked })).app; if (film) { film = await api("movie?id=" + film.id); if (film.scanned && $("#side")) results(); } }) }), el("span", {}, label));
+  const sizes = part(T.text.head, el("div", { class: "seg", role: "group", "aria-label": T.text.head }, Object.entries(T.text.sizes).map(([n, t]) => el("button", { "aria-pressed": String(about.app.text === +n), onclick: guard(async () => { about.app = (await api("text", { size: +n })).app; textSize(+n); draw(); [...$("#dlg").querySelectorAll(".seg button")].find(b => b.textContent === t).focus(); }) }, t))));
+  const rest = [sizes, part(T.learn.head, el("p", { class: "small" }, T.learn.what), tick("learn", T.learn.on), about.learned ? el("button", { onclick: guard(async () => { about = await api("unlearn", {}); draw(); later(T.learn.forgotten); }) }, T.learn.forget(about.learned)) : null),
+    part(T.news.head, el("p", { class: "small" }, T.news.what), tick("updates", T.news.on), el("p", { class: "dim small" }, T.news.here(about.version)))];
+  dialog(el("h1", {}, T.more.title), lockPart(), home, rest, el("div", { class: "end" }, el("button", { onclick: close }, T.more.close)));
   guard(async () => homePart(home, await api("home", {})))();
 }
 function homePart(box, h) {

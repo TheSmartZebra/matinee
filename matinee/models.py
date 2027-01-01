@@ -335,14 +335,20 @@ def listen(audio, tag="", tick=lambda f: None, known=None):
     from faster_whisper.transcribe import restore_speech_timestamps
     from faster_whisper.vad import VadOptions, get_speech_timestamps
     known = {} if known is None else known
-    pieces = _pieces(get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=700, speech_pad_ms=350, threshold=0.35)))
+    spots, part = get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=700, speech_pad_ms=350, threshold=0.35)), known.get("part")
     tick(0.02)
     w = whisper()
     tag = NAMES.get(tag, tag)
     tag = tag if tag in w.supported_languages else ""
+    # What a try of ten minutes has heard stays; talk that runs over its ends is listened to again, whole
+    open_ = [z for z in spots if z["start"] / 16000 < part["from"] or z["end"] / 16000 > part["to"]] if part else spots
+    had = [x for x in part["words"] if not any(z["start"] / 16000 < x[1] and z["end"] / 16000 > x[0] for z in open_)] if part else []
+    pieces = _pieces(open_)
     # What the file says about its language is believed at first, and checked with a piece from the middle on the way
     middle, sure = pieces[len(pieces) // 2] if pieces else None, []
-    language = known.get("language") or tag or tongue(audio, pieces)
+    language = known.get("language") or tag or tongue(audio, pieces or _pieces(spots))
+    if part and language != part["language"]:
+        pieces, part, had = _pieces(spots), None, []
     if language != tag or not pieces:
         known["language"] = language
 
@@ -361,12 +367,15 @@ def listen(audio, tag="", tick=lambda f: None, known=None):
             known["language"] = language if sure and sure[0] > 0.5 else tongue(audio, pieces, tag)
             if known["language"] != language:
                 language = known["language"]
+                if part:
+                    pieces, part, had = _pieces(spots), None, []
                 continue
         break
-    return sorted(heard + _missed(audio, heard, language, lambda f: tick(0.62 + f * 0.38), known)), language
+    heard = sorted(heard + had)
+    return sorted(heard + _missed(audio, heard, language, lambda f: tick(0.62 + f * 0.38), known, part)), language
 
 
-def _missed(audio, heard, language, tick, known):
+def _missed(audio, heard, language, tick, known, part=None):
     """Words the first listen skipped. After loud music the voice detector can stay deaf for a while, so it is restarted
     every few seconds wherever nothing was heard, and what it finds is listened to again."""
     from faster_whisper.vad import VadOptions, get_speech_timestamps
@@ -374,7 +383,8 @@ def _missed(audio, heard, language, tick, known):
     for w in [*heard, [len(audio) / 16000] * 2]:
         at = last
         while w[0] - last > 0.8 and at < w[0]:
-            looks.append((at, min(w[0], at + 5)))
+            if not (part and part["from"] <= at and min(w[0], at + 5) <= part["to"]):   # there it was done already
+                looks.append((at, min(w[0], at + 5)))
             at += 4
         last = max(last, w[1])
     found = several(lambda q: get_speech_timestamps(np.array(audio[int(q[0] * 16000):int(q[1] * 16000)]), opts), looks, lambda f: tick(f * 0.1))

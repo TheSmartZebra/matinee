@@ -98,6 +98,7 @@ function quickReview(root, source) {
     else if (e.target !== video && e.key === "ArrowRight") { if (list[at]) go(1); }
     else if (e.key === " " && !/BUTTON|VIDEO/.test(e.target.tagName)) video.paused ? video.play().catch(() => {}) : video.pause();
     else if (k === "u") back();
+    else if (k === "escape") leave();
     else if (c && !e.repeat) decide(c.id);
     else return;
     e.preventDefault();

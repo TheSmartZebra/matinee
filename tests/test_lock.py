@@ -119,13 +119,14 @@ class Server(unittest.TestCase):
     def test_only_the_edited_film(self):
         self.assertEqual(self.ask("/api/pin", {"do": "set", "pin": "2580"})[0], 200)
         self.assertEqual(self.ask("/api/pin", {"do": "close", "film": "ab"})[0], 200)
-        for path in ("/api/browse?dir=/", "/api/movie?id=ab", "/media/ab/proxy.mp4", "/media/ab/stills/000001.jpg", "/watch/cd/about.json", "/api/nothing"):
+        for path in ("/api/browse?dir=/", "/api/movie?id=ab", "/media/ab/proxy.mp4", "/media/ab/stills/000001.jpg", "/watch/cd/about.json", "/api/summary?id=ab", "/api/captions?id=ab", "/api/nothing"):
             self.assertEqual(self.ask(path)[0], 423, path)
-        for path in ("open", "settings", "export", "clip", "scan", "forget", "edl", "app", "test", "download", "stop", "show", "pick", "anything"):
+        for path in ("open", "settings", "export", "clip", "scan", "forget", "edl", "app", "test", "download", "stop", "show", "pick", "try", "summary", "subtitles", "learned", "unlearn", "switch", "text", "website", "anything"):
             self.assertEqual(self.ask("/api/" + path, {"id": "ab", "path": "/etc/passwd"})[0], 423, path)
         for do in ("set", "drop", "open"):
             self.assertEqual(self.ask("/api/pin", {"do": do, "pin": "1111"})[0], 400, do)
         d = json.loads(self.ask("/api/about")[1])
+        self.assertEqual(set(d.pop("app")), {"text"})   # the text size and no other setting
         self.assertEqual((set(d), d["film"]), ({"version", "window", "locked", "wait", "film"}, {"id": "ab", "name": "secret film"}))
         self.assertEqual(json.loads(self.ask("/api/job")[1]), {"locked": True})
         code, b = self.ask("/watch/ab/about.json")

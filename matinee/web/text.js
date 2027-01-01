@@ -19,7 +19,8 @@ const T = {
     keys: "Keys: C cut, M voices out, K keep, U undo, left and right arrow, space plays.",
     noPreview: "The preview couldn’t be shown. You can still choose.", making: "Getting the preview…", failed: "That choice wasn’t saved. Try again.",
   },
-  more: { title: "Settings", open: "Settings", close: "Close" },
+  more: { title: "Settings", open: "Settings", close: "Close", there: f => `There already is a file with this name: ${f}`, replace: "Replace", cancel: "Cancel" },
+  summary: { title: "Parent’s summary", hint: "One page to print: what goes, what stays and may still need a talk, and the biggest gaps. No removed word is written out.", print: "Print", save: "Save as a file", saved: "Summary saved", again: "Replace the summary?" },
   tv: {
     film: "The edited film", full: "Full screen", altered: "This film is altered from what its director or copyright holder intended.",
     failed: "The film can’t be shown right now.", cant: "This browser can’t play the film. Try another one, such as Chrome, Firefox or Safari.", lost: "Lost the connection to Matinee. Trying again…",
@@ -27,7 +28,24 @@ const T = {
   captions: {
     show: "Subtitles", save: "Save subtitles", what: "The film’s own English subtitles, without the removed words and timed for the edited film",
     saved: "Subtitles saved", fits: "They fit the edited film with the choices you have now. A film Matinee saves already has them inside.",
-    again: "Replace the subtitles?", there: f => `There already is a file with this name: ${f}`, replace: "Replace", cancel: "Cancel",
+    again: "Replace the subtitles?",
+  },
+  text: { head: "Text size", sizes: { 100: "Normal", 125: "Larger", 150: "Largest" }, now: (left, cuts) => `The film is now ${left} long, with ${cuts}.`, cut: ["cut", "cuts"] },
+  learn: {
+    head: "Learning from your choices", what: "When you keep deciding the same way in several films, Matinee asks whether that should be the rule. It never changes anything by itself, and what it remembers stays on this computer.",
+    on: "Notice what I usually choose", forget: n => `Forget what was noticed (${n})`, forgotten: "Forgotten.",
+    ask: { keep: (what, how) => `You usually keep “${what}”${how ? ` (${how})` : ""}. Keep it from now on?`, remove: (what, how) => `You usually remove “${what}”${how ? ` (${how})` : ""}. Remove it from now on?` },
+    why: (n, of, films) => `That was your choice ${n} of ${of} times, in ${films} films. A yes counts for this film and as the start for new ones.`,
+    yes: { keep: "Yes, keep it", remove: "Yes, remove it" }, no: "No",
+  },
+  news: {
+    head: "Newer versions", what: "Once a day, Matinee asks the public list of releases on GitHub for the newest version number. It sends nothing about you, your films or this computer, though GitHub sees the internet address, as any website does. Nothing is downloaded by itself.",
+    on: "Tell me when there is a newer version", here: v => `This is version ${v}.`, there: v => `There is a newer Matinee: version ${v}.`, site: "Open the website", off: "Don’t tell me any more",
+  },
+  ten: {
+    title: "Try ten minutes first", what: "See on a short stretch whether your limits fit. What Matinee sees and hears there is used again for the whole film, and your choices come along.",
+    again: "See on a short stretch how your limits work out. The result you have stays.", from: "From (hours:minutes:seconds)", start: "Try ten minutes", go: "Go through these ten minutes",
+    only: "A try of ten minutes", comes: "Change what you like. Your limits and choices are used for the whole film.", whole: "Go on to the whole film",
   },
   lock: {
     title: "Locked", head: "Parent lock", pin: "PIN", open: "Unlock", parents: "For parents",

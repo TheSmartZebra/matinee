@@ -19,10 +19,11 @@ import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, captions, catalog, judge, lock, look, media, models, plan, render, scan, share, story, stream, window
+from . import VERSION, captions, catalog, judge, learn, lock, look, media, models, news, plan, render, scan, share, story, stream, summary, tryout, window
 
 WEB = Path(__file__).parent / "web"
 LIB = media.ROOT / "library"
@@ -120,7 +121,7 @@ class Movie:
     def __init__(self, id):
         self.id, self.folder, self.lock = id, scan.Folder(LIB / id), threading.RLock()
         self.info = self.folder.read("info.json")
-        self.settings = self.folder.read("settings.json") or fresh_settings()
+        self.settings = self.folder.read("settings.json") or LEARN.start(fresh_settings())
         self._load()
         render.sweep(self.folder)
 
@@ -145,7 +146,7 @@ class Movie:
             return "gone"
 
     def must_be_here(self):
-        at = self.file(self.id, self.info["path"])
+        at = self.file(self.info.get("of") or self.id, self.info["path"])
         if at == "gone":
             raise RuntimeError("The film isn't at its place any more. Put it back, or open it from its new place.")
         if at == "changed":
@@ -184,6 +185,7 @@ class Movie:
                 with MLOCK:
                     MOVIES.pop(old, None)
                     d.parent.rename(LIB / id)
+                    tryout.drop(old, LIB)
                 scan.Folder(LIB / id).write("info.json", {**info, "path": str(p), "name": p.stem.encode("utf8", "replace").decode("utf8")})
                 return
             except (OSError, ValueError, KeyError):
@@ -194,18 +196,20 @@ class Movie:
             if self.data and self.plan is None:
                 if self.found is None:
                     self.found = plan.findings(self.folder, self.info, self.data, self.quick)
-                marks = self.folder.read("marks.json")
+                marks = had = self.folder.read("marks.json")
                 if marks is None:   # choices from version 0.1.0, which didn't note what they were about
                     marks = plan.notes(plan.findings(self.folder, self.info, self.data, self.quick, first=True), self.settings["picks"]) if self.settings["picks"] else {}
                 self.found, picks, now = plan.carry(self.found, self.settings["picks"], marks, float(media.fps(self.info)))
                 if picks != self.settings["picks"]:
                     self.settings = {**self.settings, "picks": picks}
                     self.folder.write("settings.json", self.settings)
-                if now != marks:
+                if now != had:   # also when they were only worked out just now
                     self.folder.write("marks.json", now)
                 self.plan = plan.make(self.folder, self.info, self.data, self.found, self.settings)
                 name = catalog.PRESETS.get(self.settings["preset"], {"name": ""})["name"]
                 self.story = story.about(self.data, self.found, self.plan, float(media.fps(self.info)), plan.wanted, self.settings, name if name.startswith("Age") else "")
+                if "of" in self.info:   # ten minutes say nothing about a whole film
+                    self.story.update(level=0, head="", text=[])
             return self.plan
 
     def change(self, s):
@@ -231,6 +235,7 @@ class Movie:
     def pick(self, picks):
         """Keep, Remove and the like for some findings; None takes a choice back."""
         with self.lock:
+            LEARN.note(self, picks)
             self.change(merged(self.settings, {"picks": picks}))
 
     def left_behind(self):
@@ -243,14 +248,14 @@ class Movie:
 
     def view(self):
         p = self.edit()
-        at = self.file(self.id, self.info["path"])
-        d = {"id": self.id, "name": self.info["name"], "path": self.info["path"], "here": at == "here", "changed": at == "changed", "duration": self.info["duration"], "left_behind": self.left_behind(), "width": self.info["width"], "height": self.info["height"],
+        at = self.file(self.info.get("of") or self.id, self.info["path"])
+        d = {"id": self.id, "of": self.info.get("of"), "can_try": self.info["duration"] >= tryout.WORTH and "of" not in self.info, "name": self.info["name"], "path": self.info["path"], "here": at == "here", "changed": at == "changed", "duration": self.info["duration"], "left_behind": self.left_behind(), "width": self.info["width"], "height": self.info["height"],
              "fps": float(media.fps(self.info)), "hdr": self.info["hdr"], "settings": self.settings, "scanned": bool(self.data), "track": self.info["aindex"], "tracks": track_names(self.info["audio"]), "job": JOBS.view(self.id), "result": self.folder.read("result.json")}
         if self.data:
             f, on = float(media.fps(self.info)), set(p["gone"])
             rev = self.folder.read("review.json", {})
             asked = sum(str(i) in rev or judge.worth_asking(q, self.data["found_words"], f, APP["depth"]) for i, q in enumerate(self.quick))
-            d.update(plan=p, story=self.story, short=self.data.get("short"), old=look.old(self.data), every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=asked, subtitles=bool(self.data["cues"]), language=self.data["language"],
+            d.update(plan=p, story=self.story, suggest=LEARN.suggest(self.settings), short=self.data.get("short"), old=look.old(self.data), every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=asked, subtitles=bool(self.data["cues"]), language=self.data["language"],
                      found=[{**{k: x[k] for k in ("id", "kind", "what", "name", "note", "by", "sure")}, "text": x.get("text", ""), "strength": x.get("strength", 0), "start": round(x["a"] / f, 2), "end": round(x["b"] / f, 2), "on": x["id"] in on} for x in self.found])
         return d
 
@@ -344,11 +349,11 @@ def plain(e):
     return "Something went wrong inside Matinee. Try again; the details are in its log."
 
 
-SWITCHES = {"captions": False}   # what the page may switch on and off
+SWITCHES = {"captions": False, "learn": True, "updates": True}   # what the page may switch on and off
 
 
 def load_app():
-    first = {"provider": "local" if judge.local_files() else "none", "models": {}, "url": "", "depth": "balanced", "seen_note": False, **SWITCHES}
+    first = {"provider": "local" if judge.local_files() else "none", "models": {}, "url": "", "depth": "balanced", "seen_note": False, "text": 100, **SWITCHES}
     try:
         return {**first, **json.loads((media.ROOT / "app.json").read_text("utf8"))}
     except (OSError, ValueError, TypeError):
@@ -356,6 +361,7 @@ def load_app():
 
 
 APP = load_app()
+LEARN = learn.Learn(lambda: APP["learn"])
 
 
 def save_app():
@@ -380,11 +386,20 @@ def go_through(m, track, tick, stop):
     info = {**m.info, "aindex": track}
     old = m.folder.read("review.json", {}) if m.data and track == m.info["aindex"] else {}
     answers = {tuple(q["frames"]): old[str(i)] for i, q in enumerate(m.quick or []) if str(i) in old}
-    scan.scan(m.folder, info, m.settings["own_words"], tick, stop)
+    if "of" not in info:
+        tryout.bring(m, LIB)
+    scan.scan(m.folder, info, m.settings["own_words"], tick, stop, tryout.lend(m, info, LIB))
+    if "of" not in info:
+        with MLOCK:
+            MOVIES.pop(tryout.id_of(m.id), None)
+        tryout.drop(m.id, LIB)
     with m.lock:
         (m.folder / "review.json").unlink(missing_ok=True)   # its answers are numbered by the old stretches
         m.info = info
         m._load()
+        if m.settings["own_scenes"]:   # the scan doesn't know of them
+            m.quick = scan.quick_findings(m.folder, info, m.data, m.settings["own_scenes"])
+            m.folder.write("quick.json", m.quick)
     return answers
 
 
@@ -433,7 +448,13 @@ def start_scan(m, only_review=False, track=None):
     JOBS.start(m.id, "review" if only_review else "scan", stages, work)
 
 
+def whole_only(m):
+    if "of" in m.info:
+        raise RuntimeError("This is only a try of ten minutes. Go through the whole film first.")
+
+
 def start_export(m, dest):
+    whole_only(m)
     m.must_be_here()
     dest = Path(m.info["path"]).parent / Path(tidy(dest)).expanduser()   # a bare name lands beside the original
     if dest.suffix.lower() not in (".mkv", ".mp4"):
@@ -546,13 +567,13 @@ def about():
     lib = []
     for d in LIB.iterdir() if LIB.is_dir() else []:
         i = scan.Folder(d).read("info.json")
-        if i:
+        if i and "of" not in i:
             at = Movie.file(d.name, i["path"])
             lib.append({"id": d.name, "name": i["name"], "duration": i["duration"], "scanned": (d / "scan.json").exists(), "here": at == "here", "changed": at == "changed", "when": d.stat().st_mtime})
     gb = lambda p: sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.is_dir() else 0
     return {"version": VERSION, "movies": sorted(lib, key=lambda m: -m["when"]), "job": JOBS.view(), "app": APP, "space": gb(LIB),
             "providers": [{"id": k, "name": v["name"], "note": v["note"], "ready": bool(judge.local_files()) if k == "local" else bool(judge.claude_path()) if k == "claude-code" else bool(load_key(k)) or k == "custom", "model": APP["models"].get(k) or v["model"]} for k, v in judge.PROVIDERS.items()],
-            "lock": {"on": LOCK.on, "file": str(LOCK.file)}, "ending": media.ENDING, "can_run_local": judge.engine_works(), "picker": bool(window.CHOOSE), "window": window.KIND,
+            "learned": LEARN.count(), "update": news.newer() if APP["updates"] else None, "lock": {"on": LOCK.on, "file": str(LOCK.file)}, "ending": media.ENDING, "can_run_local": judge.engine_works(), "picker": bool(window.CHOOSE), "window": window.KIND,
             "catalog": {"blind": [k for k, v in catalog.SCENES.items() if k not in ("flashing", "loud") and not v[3] and not v[4]], "scenes": {k: v[:3] for k, v in catalog.SCENES.items()}, "words": {k: v[:2] for k, v in catalog.WORDS.items()}, "presets": catalog.PRESETS}}
 
 
@@ -566,7 +587,7 @@ def behind_the_lock():
         film = {"id": m.id, "name": m.info["name"]} if m.data else None
     except (KeyError, RuntimeError):
         film = None
-    return {"version": VERSION, "window": window.KIND, "locked": True, "wait": LOCK.wait(), "film": film}
+    return {"version": VERSION, "window": window.KIND, "locked": True, "wait": LOCK.wait(), "film": film, "app": {"text": APP["text"]}}
 
 
 def home(b):
@@ -681,6 +702,16 @@ def post(path, b):
         APP["seen_note"] = bool(b.get("seen_note", APP.get("seen_note")))
         save_app()
         return about()
+    if path == "unlearn":
+        LEARN.forget()
+        return about()
+    if path == "website":
+        webbrowser.open(news.SITE)
+        return {}
+    if path == "text":
+        APP["text"] = b["size"] if b.get("size") in (100, 125, 150) else 100
+        save_app()
+        return {"app": APP}
     if path == "switch":
         if b.get("name") not in SWITCHES:
             raise KeyError(path)
@@ -714,28 +745,50 @@ def post(path, b):
     m = movie(b.get("id"))
     if path == "settings":
         with m.lock:
+            LEARN.note(m, b.get("picks"))
             m.change(merged(m.settings, b))
+    elif path == "learned":   # the person's answer to a suggestion
+        with m.lock:
+            new = LEARN.answer(m.settings, b.get("yes") is True)
+            if new:
+                m.change(new)
     elif path == "scan":
         start_scan(m, bool(b.get("only_review")), b.get("track"))
     elif path == "export":
         start_export(m, b["dest"])
     elif path == "clip":
         return clip(m, b)
+    elif path == "try":
+        m.must_be_here()
+        id = tryout.begin(m, float(b.get("at") or 0), LIB)
+        with MLOCK:
+            MOVIES.pop(id, None)
+        m = movie(id)
+        if not m.data:
+            start_scan(m)
     elif path == "edl":
+        whole_only(m)
         m.must_be_here()
         d = Path(m.info["path"]).with_suffix(".edl")
         if d.exists() and not b.get("replace"):
             return {"exists": d.name}
         d.write_text(render.edl(m.edit(), float(media.fps(m.info))), "utf8")
         return {"file": str(d)}
+    elif path == "summary":
+        m.must_be_here()
+        return summary.save(m, b.get("replace") is True)
     elif path == "subtitles":
+        whole_only(m)
         return captions.save(m, b.get("replace") is True)
     elif path == "forget":
-        if JOBS.busy() and JOBS.now["movie"] == m.id:
+        if JOBS.busy() and JOBS.now["movie"] in (m.id, tryout.id_of(m.id)):
             raise RuntimeError("Stop the work on this film first.")
         with MLOCK:
             MOVIES.pop(m.id, None)
         shutil.rmtree(m.folder.dir, ignore_errors=True)
+        tryout.drop(m.id, LIB)
+        for id in (m.id, tryout.id_of(m.id)):
+            LEARN.drop(id)
         return about()
     else:
         raise KeyError(path)
@@ -761,7 +814,7 @@ def mine_alone(peer):
     return False
 
 
-PAGE = ("/", "/base.js", "/text.js", "/player.js", "/review.js", "/tv.js", "/more.js", "/app.js", "/style.css", "/icon.svg")
+PAGE = ("/", "/base.js", "/text.js", "/access.js", "/player.js", "/review.js", "/tv.js", "/more.js", "/app.js", "/style.css", "/icon.svg")
 HERE = ("127.0.0.1", "localhost", window.NAME)   # names that only ever mean this computer
 
 
@@ -781,6 +834,8 @@ class Answers(BaseHTTPRequestHandler):
         self.send_header("content-type", kind)
         self.send_header("content-length", str(len(b)))
         self.send_header("cache-control", "no-store")
+        if kind.startswith("text/html"):
+            self.send_header("content-security-policy", self.policy)
         self.end_headers()
         self.wfile.write(b)
 
@@ -885,6 +940,9 @@ class Handler(Answers):
                 return self._json(browse(q.get("dir", [""])[0]))
             if path == "/api/captions":
                 return self._json(captions.original(movie(q["id"][0])))
+            if path == "/api/summary":
+                self.policy = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"
+                return self._bytes(summary.page(summary.facts(movie(q["id"][0]))).encode(), "text/html; charset=utf-8")
             if path == "/api/movie":
                 return self._json(movie(q["id"][0]).view())
             if path.startswith("/media/"):
@@ -974,4 +1032,5 @@ def serve(port=0, key=None):
 
 
 def main():
+    news.keep_asking(lambda: APP["updates"])
     return window.main(serve, JOBS)

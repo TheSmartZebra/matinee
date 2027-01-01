@@ -34,11 +34,11 @@ class Learn:
         if not picks or not self.on():
             return
         m.edit()
-        here = {x["id"]: x for x in m.found or []}
+        here, film = {x["id"]: x for x in m.found or []}, getattr(m, "info", {}).get("of") or m.id   # a try of ten minutes is the same film
         with self.lock:
             d = self._read()
             for id, way in picks.items():
-                x, key = here.get(id), f"{m.id}:{id}"
+                x, key = here.get(id), f"{film}:{id}"
                 d["seen"].pop(key, None)
                 if x and way in ("keep", "remove") and not x["what"].startswith("custom") and x["by"] != "you":
                     d["seen"][key] = ["word" if x["kind"] == "word" else "scene", x["what"], x.get("strength", 0) if x["kind"] != "word" else 0, way]
