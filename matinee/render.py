@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import joins as finer, media, models, plan as planner, scan, voice
+from . import joins as finer, media, models, plan as planner, scan, veil, voice
 from .media import RATE
 
 
@@ -52,7 +52,7 @@ class Reel:
             return
         x = np.frombuffer(b, np.float32, n * self.ch).reshape(n, self.ch).copy()
         for s in self.softs:
-            voice.soften(x, s["a"], s["b"], offset=self.end)
+            veil.level(x, s["levels"], RATE, self.end) if "levels" in s else voice.soften(x, s["a"], s["b"], offset=self.end)
         while self.fixes and self.fixes[0][0] < self.end + n:
             a, get = self.fixes[0]
             y = get()
@@ -159,6 +159,11 @@ def clean_words(audio, lifts, words, settings, cues=(), language="en", stop=lamb
     return report
 
 
+def softer(plan):
+    """Everything that only gets quieter: bangs, and the sudden sounds of calmer scenes."""
+    return [*plan["softs"], *(v for v in plan.get("veils", []) if v["levels"])]
+
+
 class Lifts:
     """Cleans every stretch with a word in it, several side by side, while the sound around them is already being saved."""
     SIDE = 5.0
@@ -175,7 +180,7 @@ class Lifts:
                 self.spans.append([a, b, [x]])
         self.ready, self.done, self.tick = queue.Queue(6), 0, tick
         self.args = data["words"], settings, data["cues"], data["language"]
-        self.info, self.softs, self.count = info, plan["softs"], max(1, len(plan["lifts"]))
+        self.info, self.softs, self.count = info, softer(plan), max(1, len(plan["lifts"]))
         self.crew = ThreadPoolExecutor(min(4, models.CORES))
         self.t = threading.Thread(target=self._read, daemon=True)
         if self.spans:
@@ -409,6 +414,7 @@ def picture_out(info, plan, n, w, h, pix, sink, tick, stop, first=0, last=None):
         return (x + 0.5).astype(kind).tobytes()
 
     prev, edge = None, {c["b"]: c for c in plan["cuts"]}
+    paint = veil.Painter(info, plan.get("veils", []), w, h, pix)
     try:
         for k, (a, b, at) in enumerate(parts):
             over = parts[k + 1][2] if k + 1 < len(parts) else None
@@ -426,6 +432,7 @@ def picture_out(info, plan, n, w, h, pix, sink, tick, stop, first=0, last=None):
                     if fr is None or lost > media.fps(info):
                         raise RuntimeError(UNREADABLE)
                 prev = fr
+                fr = paint(fr, a + i)
                 if i < len(head):
                     m = (i + 1) / (len(head) + 1)
                     x = np.frombuffer(head[i], kind).astype(np.float32) * (1 - m) + np.frombuffer(fr, kind).astype(np.float32) * m
@@ -563,7 +570,7 @@ def _export(folder, info, data, plan, settings, dest, progress=lambda stage, f: 
         if info["aindex"] is not None:
             progress("sound", 0)
             lifts = Lifts(info, plan, data, settings, lambda x: progress("sound", x * 0.95), stop)
-            reel = Reel(info, plan["softs"], lifts.fixes())
+            reel = Reel(info, softer(plan), lifts.fixes())
             ch = reel.ch
             codec = ["-c:a", "aac", "-b:a", "128k" if ch == 1 else "256k"] if ch <= 2 else ["-c:a", "eac3", "-b:a", "640k", *(["-ac", "6"] if ch > 6 else [])]
             enc = media.popen([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", RATE, "-ac", ch, "-channel_layout", reel.layout, "-i", "-", *codec, work[0]], stdin=-1)
@@ -672,8 +679,8 @@ def preview(folder, info, data, plan, settings, at, dest, edited=True, side=4.0)
     small = {**info, "path": str(folder / "proxy.mp4"), "vindex": 0, "interlaced": False, "hdr": False}
     pr = media.probe(small["path"])
     small.update(audio=[{**s, "index": s["index"]} for s in pr["audio"]], aindex=pr["aindex"], sar="1:1", color=pr["color"], pix=pr["pix"])
-    use = plan if edited else {"cuts": [], "lifts": [], "softs": []}
-    near = {"cuts": [{**c, "a": max(0, c["a"] - first), "b": min(last, c["b"]) - first} for c in use["cuts"] if c["b"] > first and c["a"] < last], "lifts": use["lifts"], "softs": use["softs"]}
+    use = plan if edited else {"cuts": [], "lifts": [], "softs": [], "veils": []}
+    near = {"cuts": [{**c, "a": max(0, c["a"] - first), "b": min(last, c["b"]) - first} for c in use["cuts"] if c["b"] > first and c["a"] < last], "lifts": use["lifts"], "softs": softer(use), "veils": veil.moved(use["veils"], first)}
     m, w, h = last - first, pr["width"], pr["height"]
     wav = folder / f"{Path(dest).stem}.wav"
     try:

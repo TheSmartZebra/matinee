@@ -100,8 +100,8 @@ def check_settings(s):
     d["words"] = {w: bool(s.get("words", {}).get(w)) for w in catalog.WORDS}
     for k in ("own_words", "own_scenes"):
         d[k] = list(dict.fromkeys(re.sub(r"\s+", " ", str(x)).strip().lower()[:60] for x in s.get(k, []) if str(x).strip()))[:60]
-    d["picks"] = {str(k): v for k, v in s.get("picks", {}).items() if v in ("keep", "remove")}
-    d["mine"] = [{"id": str(m["id"])[:20], "way": "mute" if m.get("way") == "mute" else "cut", "a": float(m["a"]), "b": float(m["b"])} for m in s.get("mine", []) if float(m["b"]) > float(m["a"]) >= 0]
+    d["picks"] = {str(k): v for k, v in s.get("picks", {}).items() if v in plan.STRICT}
+    d["mine"] = [{"id": str(m["id"])[:20], "way": m["way"] if m.get("way") in ("mute", "calm") else "cut", "a": float(m["a"]), "b": float(m["b"])} for m in s.get("mine", []) if float(m["b"]) > float(m["a"]) >= 0]
     d["word_way"] = "cut" if s.get("word_way") == "cut" else "lift"
     d["quality"] = s.get("quality") if s.get("quality") in ("best", "good", "small") else "good"
     return d
@@ -246,7 +246,7 @@ class Movie:
             rev = self.folder.read("review.json", {})
             asked = sum(str(i) in rev or judge.worth_asking(q, self.data["found_words"], f, APP["depth"]) for i, q in enumerate(self.quick))
             d.update(plan=p, story=self.story, short=self.data.get("short"), old=look.old(self.data), every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=asked, subtitles=bool(self.data["cues"]), language=self.data["language"],
-                     found=[{**{k: x[k] for k in ("id", "kind", "what", "name", "note", "by", "sure")}, "text": x.get("text", ""), "strength": x.get("strength", 0), "start": round(x["a"] / f, 2), "end": round(x["b"] / f, 2), "on": x["id"] in on} for x in self.found])
+                     found=[{**{k: x[k] for k in ("id", "kind", "what", "name", "note", "by", "sure")}, "text": x.get("text", ""), "strength": x.get("strength", 0), "start": round(x["a"] / f, 2), "end": round(x["b"] / f, 2), "on": x["id"] in on, "way": plan.way(x, self.settings)} for x in self.found])
         return d
 
 
@@ -583,7 +583,7 @@ def clip(m, b):
         at = (int(float(b["a"]) * f), int(float(b["b"]) * f))
     edited = bool(b.get("edited", True))
     side = 4.0 if edited or at[1] - at[0] < 40 * f else 1.0
-    key = hashlib.sha1(json.dumps([VERSION, m.info["aindex"], at, edited, p["cuts"], p["lifts"], p["softs"]]).encode()).hexdigest()[:12]
+    key = hashlib.sha1(json.dumps([VERSION, m.info["aindex"], at, edited, p["cuts"], p["lifts"], p["softs"], p["veils"]]).encode()).hexdigest()[:12]
     name = f"clip-{key}.mp4"
     with CLIPS:
         if not (m.folder / name).exists():
@@ -786,7 +786,7 @@ class Handler(BaseHTTPRequestHandler):
         u = urllib.parse.urlsplit(self.path)
         q, path = urllib.parse.parse_qs(u.query), urllib.parse.unquote(u.path)
         try:
-            if path in ("/", "/player.js", "/app.js", "/style.css", "/icon.svg"):   # the page itself holds nothing private
+            if path in ("/", "/player.js", "/picture.js", "/app.js", "/style.css", "/icon.svg"):   # the page itself holds nothing private
                 return self._file(WEB / ("index.html" if path == "/" else path[1:]))
             if not self._allowed(q):
                 return self._json({"error": "Not allowed"}, 403)
