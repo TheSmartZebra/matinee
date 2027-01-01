@@ -664,17 +664,27 @@ def verify(path, sent, total, f, sound):
     return {"frames": got}
 
 
+def light(folder, info):
+    """The film's light copy, in the same terms as the film itself."""
+    small = {**info, "path": str(folder / "proxy.mp4"), "vindex": 0, "interlaced": False, "hdr": False}
+    pr = media.probe(small["path"])
+    small.update(audio=[{**s, "index": s["index"]} for s in pr["audio"]], aindex=pr["aindex"], sar="1:1", color=pr["color"], pix=pr["pix"])
+    return small, pr["width"], pr["height"]
+
+
+def nearby(plan, first, last):
+    """The same edit for the frames first..last alone, counted from `first`. Times in seconds stay those of the film."""
+    return {"cuts": [{**c, "a": max(0, c["a"] - first), "b": min(last, c["b"]) - first} for c in plan["cuts"] if c["b"] > first and c["a"] < last], "lifts": plan["lifts"], "softs": plan["softs"]}
+
+
 def preview(folder, info, data, plan, settings, at, dest, edited=True, side=4.0):
     """A few seconds around one edit, made by the same code as the finished film, from the light copy."""
     f, n = float(media.fps(info)), data["frames"]
     lo, hi = at
     first, last = max(0, int(lo - side * f)), min(n, int(hi + side * f))
-    small = {**info, "path": str(folder / "proxy.mp4"), "vindex": 0, "interlaced": False, "hdr": False}
-    pr = media.probe(small["path"])
-    small.update(audio=[{**s, "index": s["index"]} for s in pr["audio"]], aindex=pr["aindex"], sar="1:1", color=pr["color"], pix=pr["pix"])
+    small, w, h = light(folder, info)
     use = plan if edited else {"cuts": [], "lifts": [], "softs": []}
-    near = {"cuts": [{**c, "a": max(0, c["a"] - first), "b": min(last, c["b"]) - first} for c in use["cuts"] if c["b"] > first and c["a"] < last], "lifts": use["lifts"], "softs": use["softs"]}
-    m, w, h = last - first, pr["width"], pr["height"]
+    near, m = nearby(use, first, last), last - first
     wav = folder / f"{Path(dest).stem}.wav"
     try:
         ins = []

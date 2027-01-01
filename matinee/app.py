@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, catalog, judge, look, media, models, plan, render, scan, story, window
+from . import VERSION, catalog, judge, lock, look, media, models, plan, render, scan, story, stream, window
 
 WEB = Path(__file__).parent / "web"
 LIB = media.ROOT / "library"
@@ -544,8 +544,35 @@ def about():
     gb = lambda p: sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.is_dir() else 0
     return {"version": VERSION, "movies": sorted(lib, key=lambda m: -m["when"]), "job": JOBS.view(), "app": APP, "space": gb(LIB),
             "providers": [{"id": k, "name": v["name"], "note": v["note"], "ready": bool(judge.local_files()) if k == "local" else bool(judge.claude_path()) if k == "claude-code" else bool(load_key(k)) or k == "custom", "model": APP["models"].get(k) or v["model"]} for k, v in judge.PROVIDERS.items()],
-            "ending": media.ENDING, "can_run_local": judge.engine_works(), "picker": bool(window.CHOOSE), "window": window.KIND,
+            "lock": {"on": LOCK.on, "file": str(LOCK.file)}, "ending": media.ENDING, "can_run_local": judge.engine_works(), "picker": bool(window.CHOOSE), "window": window.KIND,
             "catalog": {"blind": [k for k, v in catalog.SCENES.items() if k not in ("flashing", "loud") and not v[3] and not v[4]], "scenes": {k: v[:3] for k, v in catalog.SCENES.items()}, "words": {k: v[:2] for k, v in catalog.WORDS.items()}, "presets": catalog.PRESETS}}
+
+
+LOCK, HALL = lock.Lock(), stream.Hall()
+
+
+def behind_the_lock():
+    """All that the window learns while the parent lock is shut: the one film that may be watched, edited."""
+    try:
+        m = movie(LOCK.film)
+        film = {"id": m.id, "name": m.info["name"]} if m.data else None
+    except (KeyError, RuntimeError):
+        film = None
+    return {"version": VERSION, "window": window.KIND, "locked": True, "wait": LOCK.wait(), "film": film}
+
+
+def pin(b):
+    """The lock's own questions."""
+    do = b.get("do")
+    if do == "open":
+        LOCK.open(b.get("pin", ""))
+    elif do == "set":
+        LOCK.set(b.get("pin", ""), b.get("old", ""))
+    elif do == "drop":
+        LOCK.drop(b.get("pin", ""))
+    elif do == "close":
+        LOCK.close(str(b.get("film") or "") or None)
+    return {"on": LOCK.on, "locked": LOCK.shut, "file": "" if LOCK.shut else str(LOCK.file)}
 
 
 def show_in_folder(path):
@@ -598,6 +625,8 @@ def clip(m, b):
 
 
 def post(path, b):
+    if path == "pin":
+        return pin(b)
     if path == "pick":   # the system's own Open or Save window; the page then sends the path like a typed one
         return {"path": window.choose(b.get("save") is True, tidy(b.get("where") or ""))}
     if path == "show-window":
@@ -698,7 +727,7 @@ def mine_alone(peer):
     return False
 
 
-PAGE = ("/", "/base.js", "/text.js", "/player.js", "/review.js", "/app.js", "/style.css", "/icon.svg")
+PAGE = ("/", "/base.js", "/text.js", "/player.js", "/review.js", "/tv.js", "/more.js", "/app.js", "/style.css", "/icon.svg")
 HERE = ("127.0.0.1", "localhost", window.NAME)   # names that only ever mean this computer
 
 
@@ -718,9 +747,11 @@ class Handler(BaseHTTPRequestHandler):
         return (origin in (None, *HERE)) and host in HERE and secrets.compare_digest(mine.encode(), Handler.key.encode())
 
     def _json(self, d, code=200):
-        b = json.dumps(d).encode()
+        self._bytes(json.dumps(d).encode(), "application/json", code)
+
+    def _bytes(self, b, kind, code=200):
         self.send_response(code)
-        self.send_header("content-type", "application/json")
+        self.send_header("content-type", kind)
         self.send_header("content-length", str(len(b)))
         self.send_header("cache-control", "no-store")
         self.end_headers()
@@ -772,7 +803,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("cache-control", "max-age=86400" if cache else "no-store")
         self.send_header("x-content-type-options", "nosniff")
         if p.suffix == ".html":
-            self.send_header("content-security-policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+            self.send_header("content-security-policy", "default-src 'self'; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
         if code == 206:
             self.send_header("content-range", f"bytes {a}-{z}/{size}")
         self.end_headers()
@@ -791,12 +822,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self._file(WEB / ("index.html" if path == "/" else path[1:]))
             if not self._allowed(q):
                 return self._json({"error": "Not allowed"}, 403)
-            if path == "/api/about":
-                return self._json(about())
-            if path == "/api/job":
-                return self._json({"job": JOBS.view()})
             if path == "/api/here":
                 return self._here()
+            shut = LOCK.shut
+            if path == "/api/job":
+                return self._json({"locked": True} if shut else {"job": JOBS.view()})
+            if path == "/api/about" and shut:
+                return self._json(behind_the_lock())
+            if path.startswith("/watch/"):
+                _, _, id, name = path.split("/", 3)
+                if shut and id != LOCK.film:
+                    LOCK.must_be_open()
+                return self._bytes(*HALL.ask("window", movie(id), name, u.query))
+            LOCK.must_be_open()   # everything below shows the original, or what was found in it
+            if path.startswith("/media/"):
+                LOCK.touch()
+            if path == "/api/about":
+                return self._json(about())
             if path == "/api/browse":
                 return self._json(browse(q.get("dir", [""])[0]))
             if path == "/api/movie":
@@ -810,6 +852,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": "Not found"}, 404)
         except (BrokenPipeError, ConnectionError):
             pass
+        except stream.Gone:
+            self._json({"error": "The edit has changed."}, 410)
+        except lock.Shut as e:
+            self._json({"error": str(e), "locked": True}, 423)
         except Exception as e:
             if not isinstance(e, (RuntimeError, KeyError, OSError)):
                 traceback.print_exc()
@@ -824,7 +870,12 @@ class Handler(BaseHTTPRequestHandler):
 
             def work():
                 try:
+                    if path not in ("pin", "show-window"):
+                        LOCK.must_be_open()
+                        LOCK.touch()
                     got[:] = post(path, json.loads(body or b"{}")), 200
+                except lock.Shut as e:
+                    got[:] = {"error": str(e), "failed": True, "locked": LOCK.shut, "wait": LOCK.wait()}, 423 if path != "pin" else 400
                 except Exception as e:
                     if not isinstance(e, (RuntimeError, judge.Refused, KeyError, OSError)):
                         traceback.print_exc()

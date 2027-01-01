@@ -6,6 +6,7 @@ let about, film, tab = "going", poll, clipMode = null, limit = 150, dir = "";
 async function api(path, body) {
   const r = await fetch("/api/" + path, body === undefined ? { headers: { "x-matinee": key } } : { method: "POST", headers: { "x-matinee": key, "content-type": "application/json" }, body: JSON.stringify(body) });
   const d = await r.json();
+  if (r.status === 423 && path !== "about") lockedPage(await api("about"));
   if (!r.ok || d.failed) throw new Error(d.error || "Something went wrong.");
   return d;
 }
@@ -41,7 +42,8 @@ const size = b => b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) +
 // --- start ---
 async function home() {
   film = null; stopPlayer(); clearTimeout(poll);
-  about = await api("about"); helper();
+  about = await api("about"); if (about.locked) return lockedPage(about);
+  $("#helper").hidden = $("#more").hidden = false; helper();
   $("#crumb").textContent = "";
   $("#main").replaceChildren(el("div", { class: "start" },
     el("div", {}, el("h1", {}, "Pick a film to make family-friendly"),
@@ -330,9 +332,9 @@ function helperDialog(first) {
   draw(); if (about.job && about.job.kind === "download" && about.job.state === "running") watchDownload();
 }
 $("#dlg").onclose = () => { for (const n of document.querySelectorAll("#dlg .note")) n.remove(); };
-$("#home").onclick = guard(home); $("#helper").onclick = () => helperDialog();
+$("#home").onclick = guard(home); $("#helper").onclick = () => helperDialog(); $("#more").textContent = T.more.open; $("#more").onclick = guard(async () => { about = await api("about"); moreDialog(); });
 addEventListener("keydown", e => { if (!film || !film.scanned || $("#dlg").open || $("#ask").open || /INPUT|SELECT|BUTTON|VIDEO|SUMMARY/.test(e.target.tagName)) return; const v = vid(); if (!v) return; if (e.code === "Space") { e.preventDefault(); v.paused ? v.play() : v.pause(); } else if (e.key === "ArrowLeft") v.currentTime -= 5; else if (e.key === "ArrowRight") v.currentTime += 5; });
-setInterval(() => fetch("/api/job", { headers: { "x-matinee": key } }).then(r => r.text()).catch(() => say("Matinee has stopped. Close this window and open it again.")), 3000);
+setInterval(() => fetch("/api/job", { headers: { "x-matinee": key } }).then(r => r.json()).then(async d => { if (d.locked && !shown) lockedPage(await api("about")); }, () => say("Matinee has stopped. Close this window and open it again.")), 3000);
 
 // --- being an app ---
 // A film dropped on the window. Only the app's own windows may know where a file lies; a browser keeps that to itself.
@@ -360,4 +362,4 @@ function listen() {
   line.onmessage = e => take(JSON.parse(e.data));
   line.addEventListener("bye", () => { line.close(); localStorage.again = JSON.stringify([film ? film.id : "", Date.now()]); window.close(); });
 }
-guard(async () => { await home(); if (host) host.postMessage("ready"); const j = about.job; if (j && j.state === "running" && j.movie) return openId(j.movie); const [id, at] = JSON.parse(localStorage.again || "[]"); delete localStorage.again; if (id && Date.now() - at < 2e4) await openId(id); })().finally(listen);
+guard(async () => { await home(); if (host) host.postMessage("ready"); if (about.locked) return; const j = about.job; if (j && j.state === "running" && j.movie) return openId(j.movie); const [id, at] = JSON.parse(localStorage.again || "[]"); delete localStorage.again; if (id && Date.now() - at < 2e4) await openId(id); })().finally(listen);
