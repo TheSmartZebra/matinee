@@ -205,7 +205,8 @@ class Picture(Track):
 
     def make(self, piece, run):
         s, k = self.show, piece * self.frames
-        k0 = max(0, k - round(SETTLE * s.fps))
+        early = round(SETTLE * s.fps)   # only where a join is near: pictures take the most time
+        k0 = max(0, k - early) if any(k - early < at <= k for _, _, at in render.layout_of(s.plan, s.n)[0][1:]) else k
         first, skip = enter(s.plan, s.n, k0), k - k0
 
         class Sink:

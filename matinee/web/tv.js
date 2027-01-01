@@ -29,6 +29,7 @@ function streamPlayer(root, base, query) {
     const r = await fetch(base + "about.json" + q); if (over) return;
     const d = await r.json(); if (!r.ok) throw Object.assign(new Error(d.error || T.tv.failed), { locked: r.status === 401 || r.status === 423 });
     info = d; parts = []; player.info = d; if (player.ready) player.ready(d);
+    if (video.getAttribute("src")) at = video.currentTime || at;   // someone may have moved on meanwhile
     at = Math.min(at, Math.max(0, d.long - 2));
     if (Source && Object.values(d.tracks).every(t => Source.isTypeSupported(t.type))) {
       const m = new Source(); URL.revokeObjectURL(url); url = video.src = URL.createObjectURL(m);
@@ -74,8 +75,8 @@ function streamPlayer(root, base, query) {
     if (over || waiting) return;
     const at = video.currentTime; parts = []; waiting = true; clearInterval(timer);
     if (e.locked) { stop(); return player.refused && player.refused(e); }
-    if (!e.changed) { trouble.textContent = e.message || T.tv.lost; tries++; }
-    setTimeout(() => { waiting = false; if (!over) start(at).catch(again); }, e.changed ? 50 : Math.min(15000, 1000 * 2 ** tries));
+    if (!e.changed) { trouble.textContent = e instanceof TypeError ? T.tv.lost : e.message || T.tv.lost; tries++; }
+    setTimeout(() => { waiting = false; if (!over) start(video.currentTime || at).catch(again); }, e.changed ? 50 : Math.min(15000, 1000 * 2 ** tries));
   }
   function stop() { over = true; clearInterval(timer); parts = []; video.pause(); video.removeAttribute("src"); video.load(); URL.revokeObjectURL(url); }
   const player = { video, box, stop, captions: false, redraw: caption };

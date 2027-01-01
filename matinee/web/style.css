@@ -143,3 +143,9 @@ label.f{display:block;margin:12px 0 4px;font-size:13px;color:var(--dim)}
 .unlock{max-width:320px;margin-top:34px;border-top:1px solid var(--line);padding-top:16px}.unlock button{margin-top:12px}
 .pin{-webkit-text-security:disc;font-size:20px;letter-spacing:.2em}.warn{color:var(--cut);font-weight:600}
 dialog section{border-top:1px solid var(--line);padding:16px 0}dialog section h2{margin-bottom:6px}dialog section p{overflow-wrap:anywhere}
+/* phone and TV at home */
+.door{max-width:520px;margin:0 auto;padding:max(24px,8vh) 20px;display:grid;gap:14px}.door button{min-height:60px;font-size:19px;border-radius:12px;white-space:normal}.door .code{font-size:30px;letter-spacing:.3em;text-align:center;padding:12px}
+.theatre .screen{border-radius:0;aspect-ratio:auto;height:calc(100vh - 124px);height:calc(100dvh - 124px)}.home .under{padding:0 14px 8px}
+.qr{background:#fff;padding:14px;border-radius:8px;width:190px;flex:none}.qr svg{display:block;width:100%;shape-rendering:crispEdges}
+.invite{display:flex;gap:18px;align-items:center;margin:14px 0;flex-wrap:wrap}.invite .big{font-size:34px;font-weight:650;letter-spacing:.12em}
+.devices{list-style:none;padding:0;margin:8px 0}.devices li{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}.devices span{flex:1;min-width:0}

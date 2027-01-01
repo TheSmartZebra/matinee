@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, catalog, judge, lock, look, media, models, plan, render, scan, story, stream, window
+from . import VERSION, catalog, judge, lock, look, media, models, plan, render, scan, share, story, stream, window
 
 WEB = Path(__file__).parent / "web"
 LIB = media.ROOT / "library"
@@ -227,6 +227,11 @@ class Movie:
                 self.found = None
             self.plan = None
             self.edit()
+
+    def pick(self, picks):
+        """Keep, Remove and the like for some findings; None takes a choice back."""
+        with self.lock:
+            self.change(merged(self.settings, {"picks": picks}))
 
     def left_behind(self):
         """Tracks of the original that the new film won't have, in one sentence."""
@@ -561,6 +566,22 @@ def behind_the_lock():
     return {"version": VERSION, "window": window.KIND, "locked": True, "wait": LOCK.wait(), "film": film}
 
 
+def home(b):
+    """Phone and TV at home, as the window asks for it."""
+    do = b.get("do")
+    if do == "on":
+        SHARE.start(b.get("film") or SHARE.film, b.get("ip", ""))
+    elif do == "off":
+        SHARE.stop()
+    elif do == "film":
+        SHARE.choose(b.get("film"))
+    elif do == "invite":
+        SHARE.invite(b.get("role"))
+    elif do == "remove":
+        SHARE.remove(b.get("device"))
+    return SHARE.view()
+
+
 def pin(b):
     """The lock's own questions."""
     do = b.get("do")
@@ -627,6 +648,8 @@ def clip(m, b):
 def post(path, b):
     if path == "pin":
         return pin(b)
+    if path == "home":
+        return home(b)
     if path == "pick":   # the system's own Open or Save window; the page then sends the path like a typed one
         return {"path": window.choose(b.get("save") is True, tidy(b.get("where") or ""))}
     if path == "show-window":
@@ -731,20 +754,13 @@ PAGE = ("/", "/base.js", "/text.js", "/player.js", "/review.js", "/tv.js", "/mor
 HERE = ("127.0.0.1", "localhost", window.NAME)   # names that only ever mean this computer
 
 
-class Handler(BaseHTTPRequestHandler):
+class Answers(BaseHTTPRequestHandler):
+    """Sends files and data: for the window here, and for paired devices in share.py."""
     protocol_version = "HTTP/1.1"
-    key = ""
+    policy = "default-src 'self'; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
 
     def log_message(self, *a):
         pass
-
-    def _allowed(self, q):
-        if not mine_alone(self.client_address):
-            return False
-        host = (self.headers.get("host") or "").rsplit(":", 1)[0]
-        mine = self.headers.get("x-matinee") or q.get("k", [""])[0]
-        origin = urllib.parse.urlsplit(self.headers.get("origin") or "").hostname
-        return (origin in (None, *HERE)) and host in HERE and secrets.compare_digest(mine.encode(), Handler.key.encode())
 
     def _json(self, d, code=200):
         self._bytes(json.dumps(d).encode(), "application/json", code)
@@ -756,6 +772,52 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("cache-control", "no-store")
         self.end_headers()
         self.wfile.write(b)
+
+    def _file(self, p, cache=False):
+        size = p.stat().st_size
+        a, z, code = 0, size - 1, 200
+        r = re.fullmatch(r"bytes=([0-9]{0,18})-([0-9]{0,18})", self.headers.get("range", ""))
+        if r and r[0] != "bytes=-":
+            x, y = r.groups()
+            a, z = (int(x), min(int(y), size - 1) if y else size - 1) if x else (max(0, size - int(y)), size - 1)
+            code = 206
+            if a > z:
+                self.send_response(416)
+                self.send_header("content-range", f"bytes */{size}")
+                self.send_header("content-length", "0")
+                return self.end_headers()
+        self.send_response(code)
+        self.send_header("content-type", {".js": "text/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml"}.get(p.suffix) or mimetypes.guess_type(p.name)[0] or "application/octet-stream")
+        self.send_header("content-length", str(z - a + 1))
+        self.send_header("accept-ranges", "bytes")
+        self.send_header("cache-control", "max-age=86400" if cache else "no-store")
+        self.send_header("x-content-type-options", "nosniff")
+        if p.suffix == ".html":
+            self.send_header("content-security-policy", self.policy)
+        if code == 206:
+            self.send_header("content-range", f"bytes {a}-{z}/{size}")
+        self.end_headers()
+        with open(p, "rb") as f:
+            f.seek(a)
+            left = z - a + 1
+            while left > 0 and (b := f.read(min(left, 1 << 18))):
+                self.wfile.write(b)
+                left -= len(b)
+
+
+SHARE = share.Share(Answers, lambda: LOCK, lambda: HALL, movie)
+
+
+class Handler(Answers):
+    key = ""
+
+    def _allowed(self, q):
+        if not mine_alone(self.client_address):
+            return False
+        host = (self.headers.get("host") or "").rsplit(":", 1)[0]
+        mine = self.headers.get("x-matinee") or q.get("k", [""])[0]
+        origin = urllib.parse.urlsplit(self.headers.get("origin") or "").hostname
+        return (origin in (None, *HERE)) and host in HERE and secrets.compare_digest(mine.encode(), Handler.key.encode())
 
     def _here(self):
         """The page holds this line open for as long as its window lives."""
@@ -782,37 +844,6 @@ class Handler(BaseHTTPRequestHandler):
             with window.ONE_PAGE:
                 window.PAGES["open"] -= 1
                 window.PAGES["seen"] = time.time()
-
-    def _file(self, p, cache=False):
-        size = p.stat().st_size
-        a, z, code = 0, size - 1, 200
-        r = self.headers.get("range", "")
-        if r.startswith("bytes=") and "," not in r:
-            x, _, y = r[6:].partition("-")
-            a, z = (int(x), min(int(y), size - 1) if y else size - 1) if x else (max(0, size - int(y)), size - 1)
-            code = 206
-            if a > z:
-                self.send_response(416)
-                self.send_header("content-range", f"bytes */{size}")
-                self.send_header("content-length", "0")
-                return self.end_headers()
-        self.send_response(code)
-        self.send_header("content-type", {".js": "text/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml"}.get(p.suffix) or mimetypes.guess_type(p.name)[0] or "application/octet-stream")
-        self.send_header("content-length", str(z - a + 1))
-        self.send_header("accept-ranges", "bytes")
-        self.send_header("cache-control", "max-age=86400" if cache else "no-store")
-        self.send_header("x-content-type-options", "nosniff")
-        if p.suffix == ".html":
-            self.send_header("content-security-policy", "default-src 'self'; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
-        if code == 206:
-            self.send_header("content-range", f"bytes {a}-{z}/{size}")
-        self.end_headers()
-        with open(p, "rb") as f:
-            f.seek(a)
-            left = z - a + 1
-            while left > 0 and (b := f.read(min(left, 1 << 18))):
-                self.wfile.write(b)
-                left -= len(b)
 
     def do_GET(self):
         u = urllib.parse.urlsplit(self.path)

@@ -34,4 +34,22 @@ const T = {
     stays: f => `“${f}” can then still be watched, edited.`, nothing: "No film can be watched then. Open one first to allow it.",
     differ: "The two PINs aren’t the same.", saved: "The PIN is set. Use “Lock now” when you hand the computer over.", dropped: "The lock is off.",
   },
+  home: {   // the page on a paired phone or TV
+    pair: "Pair this device", how: "On the computer, open Matinee, choose Settings, then “Phone and TV at home”, and add a device. Type the six digits it shows.",
+    code: "Code", go: "Pair", wrong: "That code doesn’t fit, or it is too old. Ask for a new one on the computer.",
+    off: "Matinee can’t be reached. Is it open on the computer, and is “Phone and TV at home” switched on?", retry: "Try again",
+    watch: "Watch edited", review: "Go through the scenes", stop: "Back", locked: "Matinee is locked. Enter the PIN on the computer to go through the scenes. The edited film can still be watched.",
+    removed: "This device isn’t paired any more.",
+  },
+  share: {   // the same, in Matinee's own window
+    head: "Phone and TV at home", what: "Go through the scenes on your phone, or watch the edited film in the browser of a TV or tablet. Only the film you choose, and only while Matinee is open.",
+    care: "Use it in your home network only, not in a hotel or café: the connection isn’t encrypted, so someone in the same network could look in. Paired devices get nothing else from this computer.",
+    wall: "If a device can’t connect, this computer’s firewall may be in the way. Allow Matinee for private networks.",
+    on: f => `Switch on for “${f}”`, off: "Switch off", first: "Open a film first. It is switched on for one film.", film: f => `Shows “${f}”.`, other: f => `Show “${f}” instead`,
+    phone: "Add a phone for going through scenes", tv: "Add a TV or tablet for watching",
+    scan: "Point the phone’s camera at this, or open the address in its browser and type the code.", type: "Open this address in the TV’s or tablet’s browser and type the code.",
+    code: "Code", left: s => `It works once, for ${Math.max(1, Math.round(s / 60))} more ${Math.round(s / 60) > 1 ? "minutes" : "minute"}.`, qr: "QR code with the address and the code",
+    paired: "Paired devices", none: "No device is paired.", role: { review: "goes through scenes and watches", watch: "watches only" }, seen: d => `last here ${d}`, remove: "Remove", use: a => `Use ${a} instead`,
+    tv_note: "The TV gets the edited film only; the removed parts are never sent. A phone for going through scenes does show what was found.",
+  },
 };

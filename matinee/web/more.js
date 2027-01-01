@@ -35,5 +35,27 @@ function moreDialog() {
       L.on ? el("div", { class: "row" }, el("button", { class: "go", onclick: guard(lockNow) }, T.lock.lockNow), el("span", { class: "dim small" }, film && film.scanned ? T.lock.stays(film.name) : T.lock.nothing)) : null,
       el("details", {}, el("summary", {}, L.on ? T.lock.change : T.lock.turnOn), L.on ? rc : null, ra, rb, el("div", { class: "row", style: { marginTop: "12px" } }, el("button", { onclick: set }, L.on ? T.lock.save : T.lock.turnOn), L.on ? el("button", { onclick: drop }, T.lock.turnOff) : null)));
   };
-  dialog(el("h1", {}, T.more.title), lockPart(), el("div", { class: "end" }, el("button", { onclick: close }, T.more.close)));
+  const home = el("section", { id: "athome" });
+  dialog(el("h1", {}, T.more.title), lockPart(), home, el("div", { class: "end" }, el("button", { onclick: close }, T.more.close)));
+  guard(async () => homePart(home, await api("home", {})))();
+}
+function homePart(box, h) {
+  const does = body => guard(async () => { const d = await api("home", body); if (box.isConnected) homePart(box, d); });
+  const mine = film && film.scanned ? film : null, c = h.code;
+  rebuild(box, () => box.replaceChildren(...[el("h2", {}, T.share.head), el("p", { class: "small" }, T.share.what), el("p", { class: "dim small" }, T.share.care),
+    h.on ? [el("p", {}, T.share.film(h.film.name)), el("div", { class: "row", style: { flexWrap: "wrap" } },
+      el("button", { onclick: does({ do: "invite", role: "review" }) }, T.share.phone), el("button", { onclick: does({ do: "invite", role: "watch" }) }, T.share.tv),
+      mine && mine.id !== h.film.id ? el("button", { onclick: does({ do: "film", film: mine.id }) }, T.share.other(mine.name)) : null,
+      h.others.map(a => el("button", { onclick: does({ do: "on", ip: a }) }, T.share.use(a))), el("button", { onclick: does({ do: "off" }) }, T.share.off)),
+      c ? el("div", { class: "invite", role: "status" }, c.role === "review" ? qrCode(c.qr) : null, el("div", { class: "grow" }, el("p", {}, c.role === "review" ? T.share.scan : T.share.type), el("p", {}, el("b", {}, h.address)), el("p", {}, T.share.code + " ", el("span", { class: "big num" }, c.code)), el("p", { class: "dim small" }, T.share.left(c.left)))) : null,
+      el("p", { class: "dim small" }, T.share.wall), el("p", { class: "dim small" }, T.share.tv_note)]
+      : mine ? el("button", { onclick: does({ do: "on", film: mine.id }) }, T.share.on(mine.name)) : el("p", { class: "dim small" }, T.share.first),
+    h.on || h.devices.length ? [el("h2", { style: { marginTop: "14px" } }, T.share.paired), h.devices.length ? el("ul", { class: "devices" }, h.devices.map(d => el("li", {}, el("span", {}, d.name, el("div", { class: "dim small" }, `${T.share.role[d.role]}, ${T.share.seen(new Date(d.seen * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}`)),
+      el("button", { "aria-label": `${T.share.remove} ${d.name}`, onclick: does({ do: "remove", device: d.id }) }, T.share.remove)))) : el("p", { class: "dim small" }, T.share.none)] : null].flat(3).filter(Boolean)));
+  clearTimeout(homePart.soon); if (c) homePart.soon = setTimeout(async () => { if (!box.isConnected || !$("#dlg").open) return; try { homePart(box, await api("home", {})); } catch { /* the next one may work */ } }, 2000);   // until the device is there or the code is too old
+}
+function qrCode(rows) {
+  const n = rows.length, NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path");
+  s.setAttribute("viewBox", `0 0 ${n} ${n}`); p.setAttribute("d", rows.map((r, y) => [...r].map((b, x) => b === "1" ? `M${x} ${y}h1v1h-1z` : "").join("")).join("")); s.append(p);
+  return el("div", { class: "qr", role: "img", "aria-label": T.share.qr }, s);
 }
