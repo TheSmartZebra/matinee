@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import flash, joins as finer, lines, media, models, plan as planner, scan, tongues, veil, voice
+from . import flash, halves, joins as finer, lines, media, models, plan as planner, scan, tongues, veil, voice
 from .media import RATE
 
 
@@ -155,6 +155,7 @@ def clean_words(audio, lifts, words, settings, cues=(), language="en", stop=lamb
             state = "check this one" if still_there() else "removed on the second try"
         if guess and state.startswith("removed"):
             state = "not sure"
+        state = halves.finish(audio, before, i, x, used, state, shifted, heard, offset)
         report.append({"text": x["text"], "at": round(a + offset, 2), "state": state, "ids": x["ids"]})
     return report
 
@@ -514,6 +515,8 @@ def subtitles(cues, plan, f, lifts=(), own=(), total=None, language="en"):
         if any(not l["text"] and min(b, l["b"]) - max(a, l["a"]) > 0.5 * (b - a) for l in lifts):
             continue   # said where the person wants no voices
         near = [l for l in lifts if l["a"] < b + 0.6 and l["b"] > a - 0.6 and l["text"]]
+        for l in near:
+            text = halves.write(text, l)
         text = hush(text, {w for l in near for w in l.get("what", [])}, own, language) if near else text
         for l in near:
             text = re.sub(r"\b" + r"\W+".join(map(re.escape, l["text"].split())) + r"\b", "", text, flags=re.I)

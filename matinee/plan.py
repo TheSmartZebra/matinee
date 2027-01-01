@@ -8,7 +8,7 @@ import hashlib
 
 import numpy as np
 
-from . import catalog, fears, flash, joins, judge, lines, look, media, veil
+from . import catalog, fears, flash, halves, joins, judge, lines, look, media, veil
 
 REACH = 6.0      # how far (s) a cut may stretch to reach a camera cut
 OWN_REACH = 1.0  # the same for a cut the user timed by hand
@@ -393,11 +393,12 @@ def make(folder, info, data, found, settings):
     lifts = [{"a": x["start"], "b": x["end"], "ids": [x["id"]], "text": x["text"], "what": [x["what"]], "sure": x["sure"]} for x in gone if x["kind"] == "word" and how != "cut" and not inside(x["start"], x["end"])]
     lifts += [{"a": m["a"], "b": m["b"], "ids": [m["id"]], "text": "", "what": [], "sure": 1} for m in settings.get("mine", []) if m["way"] == "mute" and m["a"] * f < n]
     lifts += [{"a": x["a"] / f, "b": x["b"] / f, "ids": [x["id"]], "text": "", "what": [], "sure": 1} for x in found if x["kind"] == "scene" and way(x, settings) == "mute" and not inside(x["a"] / f, x["b"] / f)]
+    lifts = halves.narrow(lifts, data["words"], settings)
     lifts.sort(key=lambda x: x["a"])
     joined = []
     for x in lifts:   # "damn, damn it": one lift, not two with a chirp between them
         # A stretch the person marked stays apart, so that all of it is listened to again and not only the listed word
-        if joined and bool(x["text"]) == bool(joined[-1]["text"]) and x["a"] - joined[-1]["b"] < 0.12 and x["b"] - joined[-1]["a"] < 5:
+        if joined and not x.get("half") and not joined[-1].get("half") and bool(x["text"]) == bool(joined[-1]["text"]) and x["a"] - joined[-1]["b"] < 0.12 and x["b"] - joined[-1]["a"] < 5:
             joined[-1].update(b=max(joined[-1]["b"], x["b"]), text=(joined[-1]["text"] + " " + x["text"]).strip(), ids=joined[-1]["ids"] + x["ids"], what=joined[-1]["what"] + x["what"], sure=min(joined[-1]["sure"], x["sure"]))
         else:
             joined.append(dict(x))

@@ -3,6 +3,7 @@ import hashlib
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -159,6 +160,24 @@ class Settings(unittest.TestCase):
         s = app.merged(s, {"picks": {"b": "remove"}, "settings": {"word_way": "cut"}})
         self.assertEqual((s["picks"], s["word_way"]), ({"a": "keep", "b": "remove"}, "cut"))
         self.assertEqual(app.merged(s, {"picks": {"a": None}})["picks"], {"b": "remove"})
+
+    def test_a_film_from_before(self):
+        """Settings of 0.1.1 and 0.1.0 still open, with everything new switched off, and the notes about choices are kept."""
+        old = {k: v for k, v in app.fresh_settings().items() if k not in ("fears", "boxes", "lines", "flash_way", "phrase_way")}
+        new = app.check_settings({**old, "picks": {"a": "keep"}})
+        self.assertEqual([new[k] for k in ("fears", "boxes", "lines", "flash_way", "phrase_way")], [[], [], [], "cut", "all"])
+        self.assertEqual((new["picks"], new["scenes"], new["words"]), ({"a": "keep"}, old["scenes"], old["words"]))
+        for marks in (None, {}):
+            with tempfile.TemporaryDirectory() as t, mock.patch.object(app, "LIB", Path(t)), mock.patch.object(app.media, "probe", lambda p: {"path": str(p), "name": p.stem, "duration": 9, "fps": "24/1"}):
+                (Path(t) / "a.mkv").write_bytes(b"film")
+                m = app.Movie.open(Path(t) / "a.mkv")
+                x = {"id": "a", "kind": "scene", "what": "fighting", "name": "x", "a": 24, "b": 48, "start": 1, "end": 2, "strength": 2}
+                m.data, m.found, m.plan, m.settings = {"frames": 216}, None, None, new
+                if marks is not None:
+                    m.folder.write("marks.json", marks)
+                with mock.patch.object(app.plan, "findings", lambda *a, **k: [dict(x)]), mock.patch.object(app.plan, "make", lambda *a: {"cuts": []}), mock.patch.object(app.story, "about", lambda *a: {}), mock.patch.object(app.media, "fps", lambda i: 24):
+                    m.edit()
+                self.assertEqual((m.settings["picks"], list(m.folder.read("marks.json"))), ({"a": "keep"}, ["a"]))
 
     def test_own_cuts_are_added_and_dropped(self):
         one, two = {"id": "x1", "way": "cut", "a": 5, "b": 8}, {"id": "x2", "way": "mute", "a": 9, "b": 10}

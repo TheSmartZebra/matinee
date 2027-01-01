@@ -83,7 +83,7 @@ def load_key(kind):
 
 def fresh_settings():
     p = catalog.PRESETS["little"]
-    return {"preset": "little", "scenes": dict(p["scenes"]), "words": dict(p["words"]), "own_words": [], "own_scenes": [], "fears": [], "picks": {}, "mine": [], "boxes": [], "lines": [], "word_way": "lift", "flash_way": "cut", "quality": "good"}
+    return {"preset": "little", "scenes": dict(p["scenes"]), "words": dict(p["words"]), "own_words": [], "own_scenes": [], "fears": [], "picks": {}, "mine": [], "boxes": [], "lines": [], "word_way": "lift", "phrase_way": "all", "flash_way": "cut", "quality": "good"}
 
 
 def merged(old, b):
@@ -119,6 +119,7 @@ def check_settings(s):
     d["lines"] = [{"id": str(x["id"])[:20], "a": round(float(x["a"]), 2), "b": round(float(x["b"]), 2), "text": str(x.get("text", ""))[:400], "from": max(-1, int(x["from"])), "n": max(1, int(x["n"]))}
                   for x in s.get("lines", []) if 0 <= float(x["a"]) < float(x["b"]) <= float(x["a"]) + lines.LONGEST + 1][:200]
     d["word_way"] = "cut" if s.get("word_way") == "cut" else "lift"
+    d["phrase_way"] = "half" if s.get("phrase_way") == "half" else "all"
     d["flash_way"] = "soften" if s.get("flash_way") == "soften" else "cut"
     d["quality"] = s.get("quality") if s.get("quality") in ("best", "good", "small") else "good"
     return d
@@ -218,7 +219,7 @@ class Movie:
             if self.data and self.plan is None:
                 if self.found is None:
                     self.found = plan.findings(self.folder, self.info, self.data, self.quick, afraid=self.settings.get("fears", []))
-                marks = self.folder.read("marks.json")
+                marks = had = self.folder.read("marks.json")
                 if marks is None:   # choices from version 0.1.0, which didn't note what they were about
                     marks = plan.notes(plan.findings(self.folder, self.info, self.data, self.quick, first=True), self.settings["picks"]) if self.settings["picks"] else {}
                 self.found, picks, now = plan.carry(self.found, self.settings["picks"], marks, float(media.fps(self.info)))

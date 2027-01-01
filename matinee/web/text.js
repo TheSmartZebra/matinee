@@ -19,6 +19,7 @@ const T = {
     keys: "Keys: C cut, K keep, B blur, M no voices, L calmer, S even out flashing, U undo, left and right arrow, space plays.",
     noPreview: "The preview couldn’t be shown. You can still choose.", making: "Getting the preview…", failed: "That choice wasn’t saved. Try again.",
   },
+  half: { ask: "Phrases like “oh my God”", all: "Take out the whole phrase", half: "Keep “oh my”, take out “God”" },
   ways: {   // what else can happen to a scene
     blur: "Blur", blurNote: "It stays, with the picture hidden behind a heavy blur", blurred: "Blurred now",
     calm: "Calmer", calmNote: "It stays, a little darker and paler, with its sudden loud sounds turned down", calmed: "Calmer now",
