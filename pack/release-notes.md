@@ -40,7 +40,7 @@ Also
 - If the computer stops while a film is being saved, the unfinished file is cleared away the next time you open that film.
 - Other users of a shared Mac or Linux computer can't look into Matinee's working files.
 
-To update, close Matinee and install it over the old version. Your films, scans and choices stay. There is no need to scan a film again: flashing lights are measured when you open it, and "My child is scared of…" uses the scan you have.
+To update, close Matinee and install it over the old version. Your films, scans and choices stay. An English film needs no new scan: flashing lights are measured when you open it, and "My child is scared of…" uses the scan you have. For a Spanish or French film, choose "Scan again" so that its swear words are looked for.
 
 **Good to know**
 - No scan is perfect. Look through the lists before showing a film to a child.

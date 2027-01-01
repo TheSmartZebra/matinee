@@ -86,8 +86,9 @@ def bring(m, lib):
     with m.lock:
         new, noted = dict(m.settings), dict(m.folder.read("marks.json", {}))
         picks = dict(new["picks"])
-        for x in far.values():   # an earlier choice about the same moment gives way
-            same = lambda y: y.get("kind") == x.get("kind") and y.get("what") == x.get("what") and min(y["b"], x["b"]) - max(y["a"], x["a"]) >= 0.5 * min(y["b"] - y["a"], x["b"] - x["a"])
+        for i, x in far.items():   # an earlier choice about the same moment gives way; keeping a short part says nothing about a much longer scene around it
+            part = (lambda y: min(y["b"] - y["a"], x["b"] - x["a"])) if s["picks"].get(i) == "remove" else (lambda y: y["b"] - y["a"])
+            same = lambda y: y.get("kind") == x.get("kind") and y.get("what") == x.get("what") and min(y["b"], x["b"]) - max(y["a"], x["a"]) >= 0.5 * part(y)
             for id in [id for id in picks if id == x["id"] or id in noted and same(noted[id])]:
                 del picks[id]
         new["picks"] = {**picks, **{x["id"]: s["picks"][i] for i, x in far.items() if i in s["picks"]}}

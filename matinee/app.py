@@ -420,11 +420,6 @@ def go_through(m, track, tick, stop):
     if "of" not in info:
         tryout.bring(m, LIB)
     scan.scan(m.folder, info, m.settings["own_words"], tick, stop, tryout.lend(m, info, LIB))
-    if "of" not in info:
-        tryout.bring(m, LIB)   # it may have been changed meanwhile
-        with MLOCK:
-            MOVIES.pop(tryout.id_of(m.id), None)
-        tryout.drop(m.id, LIB)
     with m.lock:
         (m.folder / "review.json").unlink(missing_ok=True)   # its answers are numbered by the old stretches
         m.info = info
@@ -432,7 +427,18 @@ def go_through(m, track, tick, stop):
         if m.settings["own_scenes"]:   # the scan doesn't know of them
             m.quick = scan.quick_findings(m.folder, info, m.data, m.settings["own_scenes"])
             m.folder.write("quick.json", m.quick)
+    if "of" not in info:   # only now: this looks for new own words in the new scan
+        tryout.bring(m, LIB)   # it may have been changed meanwhile
+        with MLOCK:
+            MOVIES.pop(tryout.id_of(m.id), None)
+        tryout.drop(m.id, LIB)
     return answers
+
+
+def catch_up(m):
+    """What was changed in the ten minutes comes along whenever the whole film is opened, unless just this film is being worked on."""
+    if "of" not in m.info and not (JOBS.busy() and JOBS.now["movie"] in (m.id, tryout.id_of(m.id))):
+        tryout.bring(m, LIB)
 
 
 def start_scan(m, only_review=False, track=None):
@@ -799,8 +805,7 @@ def post(path, b):
     elif path == "whole":   # from the ten minutes on to the whole film
         if "of" in m.info:
             m = movie(m.info["of"])
-            if not JOBS.busy():
-                tryout.bring(m, LIB)
+        catch_up(m)
     elif path == "try":
         m.must_be_here()
         id = tryout.begin(m, float(b.get("at") or 0), LIB)
@@ -981,7 +986,9 @@ class Handler(Answers):
                 self.policy = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"
                 return self._bytes(summary.page(summary.facts(movie(q["id"][0])), self._language()).encode(), "text/html; charset=utf-8")
             if path == "/api/movie":
-                return self._json(movie(q["id"][0]).view())
+                m = movie(q["id"][0])
+                catch_up(m)
+                return self._json(m.view())
             if path.startswith("/media/"):
                 _, _, id, *rest = path.split("/")
                 base = movie(id).folder.dir.resolve()

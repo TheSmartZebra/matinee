@@ -5,6 +5,7 @@ import types
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -123,6 +124,59 @@ class Try(unittest.TestCase):
         tryout.begin(self.m, 3000, self.lib)
         self.assertEqual(self.m.settings["fears"], ["spiders"])
         self.assertEqual(scan.Folder(self.lib / tryout.id_of("ab")).read("settings.json")["fears"], ["spiders"])
+
+    def test_keeping_a_part_leaves_the_long_scene_alone(self):
+        for way, long in (("keep", True), ("blur", True), ("remove", False)):
+            self.m.settings, self.m.data = {**app.fresh_settings(), "picks": {"z": "remove"}}, {"frames": 9}
+            tryout.begin(self.m, 0, self.lib)
+            self.m.folder.write("marks.json", {"z": {"kind": "scene", "what": "blood", "a": 0, "b": 2000}})
+            self.tried(picks={"q": way}).write("marks.json", {"q": {"kind": "scene", "what": "blood", "a": 24, "b": 72}})
+            tryout.bring(self.m, self.lib)
+            self.assertEqual(self.m.settings["picks"], {**({"z": "remove"} if long else {}), "ten-q": way})
+            tryout.drop("ab", self.lib)
+
+    def film(self):
+        """A real film of the library that was scanned before, with a try that was changed since."""
+        (self.lib / "a.mkv").write_bytes(b"film")
+        with mock.patch.object(app.media, "probe", lambda p: {**self.info, "path": str(p), "color": {}, "audio": []}):
+            m = app.Movie.open(self.lib / "a.mkv")
+        app.MOVIES[m.id] = m
+        self.addCleanup(app.MOVIES.clear)
+        m.edit = lambda: None
+        m.data, m.quick = {"frames": 9, "words": [], "found_words": [], "strobes": [], "language": "en", "cues": []}, []
+        m.folder.write("scan.json", m.data)
+        tryout.begin(m, 0, self.lib)
+        t = scan.Folder(self.lib / tryout.id_of(m.id))
+        t.write("scan.json", {})
+        return m, t
+
+    def test_a_new_scan_is_not_written_over(self):
+        """Own words were added in the try while the whole film was being gone through again."""
+        with mock.patch.object(app, "LIB", self.lib):
+            m, t = self.film()
+            heard = [[1.0, 1.4, "clown", 1]]
+
+            def again(folder, info, *a):
+                folder.write("scan.json", {"frames": 9, "words": heard, "found_words": [], "strobes": [], "language": "en", "cues": [], "new": True})
+                folder.write("quick.json", [])
+                t.write("settings.json", {**t.read("settings.json"), "own_words": ["clown"]})
+            with mock.patch.object(scan, "scan", again):
+                app.go_through(m, 1, None, None)
+            d = m.folder.read("scan.json")
+            self.assertTrue(d["new"])
+            self.assertEqual((m.settings["own_words"], [w["text"] for w in d["found_words"]]), (["clown"], ["clown"]))
+            self.assertFalse(t.dir.exists())
+
+    def test_opening_the_film_catches_up(self):
+        with mock.patch.object(app, "LIB", self.lib), mock.patch.object(app, "JOBS", types.SimpleNamespace(now=None, busy=lambda: True)) as jobs:
+            m, t = self.film()
+            t.write("settings.json", {**t.read("settings.json"), "fears": ["spiders"]})
+            jobs.now = {"movie": m.id}
+            app.catch_up(m)
+            self.assertEqual(m.settings["fears"], [])
+            jobs.now = {"movie": "another"}   # work on another film is no reason to wait
+            app.catch_up(m)
+            self.assertEqual(m.settings["fears"], ["spiders"])
 
 
 if __name__ == "__main__":

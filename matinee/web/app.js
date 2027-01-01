@@ -283,7 +283,7 @@ const preview = (what, note) => guard(async e => {
   catch (e) { film = await api("movie?id=" + film.id); limits(); results(); throw e; }
   finally { b.disabled = false; b.textContent = t; }
 });
-async function playing(what, note) { const r = await api("clip", { id: film.id, ...what }); if (!clipMode) back = vid().currentTime; drop(); clipMode = note; const v = vid(); hush(v, false); v.dark = false; v.style.opacity = 1; v.src = r.url + "?k=" + encodeURIComponent(key); v.play().catch(() => {}); how(); toFilm(); }
+async function playing(what, note) { const c = what.cut && film.plan.cuts.find(c => c.id === what.cut); if (!await flashClear(c ? c.a / film.fps : what.a, c ? c.b / film.fps : what.b)) return; const r = await api("clip", { id: film.id, ...what }); if (!clipMode) back = vid().currentTime; drop(); clipMode = note; const v = vid(); hush(v, false); v.dark = false; v.style.opacity = 1; v.src = r.url + "?k=" + encodeURIComponent(key); v.play().catch(() => {}); how(); toFilm(); }
 function leaveClip() { clipMode = null; const v = vid(); v.src = media("proxy.mp4"); v.currentTime = back; how(); }
 
 // --- dialogs ---

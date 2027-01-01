@@ -13,7 +13,7 @@ Makes a family version of a film you own. Matinee watches and listens to the who
 - **Ten minutes first**: try your limits on a short stretch before the whole film.
 - **For parents**: a one-page summary to print, subtitles without the removed words, and a skip list for Kodi.
 - **Rough guides**: says when so much would go that the film is probably not for that age, and lists the biggest gaps. Both can be wrong, and saying nothing is no approval.
-- **Private**: it all runs on your computer. A more careful second look can use a free model on your computer, your Claude Code sign-in, or an Anthropic, OpenAI, Gemini or compatible key. Only an online second look sends anything about your films: small still pictures and lines of dialogue. Apart from that, Matinee goes online only to ask for the number of the newest version.
+- **Private**: it all runs on your computer. A more careful second look can use a free model on your computer, your Claude Code sign-in, or an Anthropic, OpenAI, Gemini or compatible key. Only an online second look sends anything about your films: small still pictures and lines of dialogue. Apart from that, Matinee goes online only to ask for the number of the newest version, and to fetch the optional on-device second look if you choose it.
 
 ## Install
 

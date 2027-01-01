@@ -27,6 +27,12 @@ function flashAsk(v) {
   v.pause();
   ask(T.flash.title, T.flash.when(times(left)) + "\n\n" + T.flash.care, T.flash.watch, "Don’t play").then(yes => { if (yes) { flashTold = key; v.play().catch(() => {}); } });
 }
+// The same before a preview of a few seconds: true if it may play
+async function flashClear(a, b) {
+  const near = film && film.found ? strobes().filter(x => !calmed(x) && x.start < b + 4.5 && x.end > a - 4.5) : [];
+  if (!near.length || flashTold === film.id + "edited") return true;
+  return ask(T.flash.scene, T.flash.risk + "\n\n" + T.flash.care, T.flash.play, "Don’t play");
+}
 // While watching here the moment is only darkened, which keeps it below the limit too; the finished film is done with more care
 const shade = t => film.plan.evened.some(c => t > c.a / film.fps - .5 && t < c.b / film.fps + .5) ? "brightness(.35) saturate(.2) " : "";
 
