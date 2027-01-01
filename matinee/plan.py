@@ -8,7 +8,7 @@ import hashlib
 
 import numpy as np
 
-from . import catalog, joins, judge, look, media
+from . import catalog, flash, joins, judge, look, media
 
 REACH = 6.0      # how far (s) a cut may stretch to reach a camera cut
 OWN_REACH = 1.0  # the same for a cut the user timed by hand
@@ -63,7 +63,12 @@ def findings(folder, info, data, quick, first=False):
                 if strength:
                     for a, b in frames_of(stills or [], lo, hi):
                         out.append({"kind": "scene", "what": c, "strength": strength, "a": a, "b": b, "note": note, "by": "quick look", "sure": round(s, 2)})
+    strobes = data.get("strobes", [])
+    for a, b, s, rate, red in strobes:
+        out.append({"kind": "scene", "what": "flashing", "strength": s, "a": a, "b": b, "note": flash.SAY[s].format(f"{rate:g}") + (", with strong red" if red else ""), "by": "measured", "sure": 0.9})
     for a, b in data["flashes"]:
+        if any(x[0] <= b and x[1] >= a and x[2] >= 2 for x in strobes):
+            continue
         out.append({"kind": "scene", "what": "flashing", "strength": 3, "a": a, "b": b, "note": "Rapid light and dark", "by": "measured", "sure": 0.9})
     for a, b, rise in data["bangs"]:
         out.append({"kind": "sound", "what": "loud", "strength": 3 if rise > 32 else 2 if rise > 26 else 1, "a": int(a * f), "b": int(b * f), "note": f"{rise:.0f} dB louder than just before", "by": "measured", "sure": 0.9})
@@ -301,7 +306,10 @@ def make(folder, info, data, found, settings):
     gone = [x for x in found if wanted(x, settings)]
     way = settings.get("word_way", "lift")
     spans = []
+    calm = [{"a": x["a"], "b": x["b"], "ids": [x["id"]]} for x in gone if x["what"] == "flashing" and settings.get("flash_way") == "soften"]
     for x in gone:
+        if x["what"] == "flashing" and calm:
+            continue
         if x["kind"] == "scene":
             spans.append([x["a"], x["b"], [x["id"]]])
         elif x["kind"] == "word" and way == "cut":
@@ -369,7 +377,7 @@ def make(folder, info, data, found, settings):
             joined.append(dict(x))
     softs = [{"a": x["a"] / f, "b": x["b"] / f, "ids": [x["id"]]} for x in gone if x["kind"] == "sound" and not inside(x["a"] / f, x["b"] / f)]
     removed = sum(c["b"] - c["a"] for c in cuts)
-    return {"cuts": cuts, "lifts": joined, "softs": softs, "keep": round((n - removed) / f, 2), "total": round(n / f, 2), "gone": [x["id"] for x in gone]}
+    return {"cuts": cuts, "lifts": joined, "softs": softs, "calm": [c for c in calm if not inside(c["a"] / f, c["b"] / f)], "keep": round((n - removed) / f, 2), "total": round(n / f, 2), "gone": [x["id"] for x in gone]}
 
 
 def kept(plan, n):

@@ -92,11 +92,12 @@ function snap() {   // never stands on a removed picture, playing or not
 }
 function light() {
   const v = vid(); if (!v || v.seeking || filtering() && within(v.currentTime)) return;
-  v.dark = false; shine(v, v.currentTime);
+  v.dark = false; shade(v, v.currentTime); shine(v, v.currentTime);
 }
 const shine = (v, t) => { v.style.opacity = v.dark ? 0 : filtering() ? glow(t) : 1; };
 function started() {
-  const v = vid(); wake(); lead(v); if (spare()) lead(spare());
+  const v = vid(); flashAsk(v); if (v.paused) return;
+  wake(); lead(v); if (spare()) lead(spare());
   if (tone && tone.state !== "running") tone.resume().catch(() => {});
   if (filtering()) {
     const c = film.plan.cuts.at(-1);
@@ -139,6 +140,7 @@ function tick() {
   const v = vid(), s = spare();
   if (!v) return;
   if (v.paused && !cross) { clearInterval(beat); beat = null; return; }
+  shade(v, v.currentTime); if (s) shade(s, s.currentTime);
   if (!filtering()) { drop(); hush(v, false); v.style.opacity = 1; return; }
   lead(v); if (v.seeking) return;
   const t = v.currentTime, f = film.fps, rate = v.playbackRate, c = film.plan.cuts.find(c => t < (c.b - .02) / f);

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import joins as finer, media, models, plan as planner, scan, voice
+from . import flash, joins as finer, media, models, plan as planner, scan, voice
 from .media import RATE
 
 
@@ -340,9 +340,12 @@ def _hdr10(info):
     return ":".join(["hdr-opt=1", "repeat-headers=1", *name, *p])
 
 
+def deep(info):
+    return "10" in info["pix"] or "12" in info["pix"] or info["hdr"]
+
+
 def video_args(info, quality, height, have):
-    deep = "10" in info["pix"] or "12" in info["pix"] or info["hdr"]
-    codec = "hevc" if deep or height > 1100 else "h264"
+    codec = "hevc" if deep(info) or height > 1100 else "h264"
     crf = {"best": 16, "good": 19, "small": 23}[quality] if codec == "h264" else {"best": 17, "good": 20, "small": 24}[quality]
     fast = have.get(codec + "_fast") if quality != "best" else None
     if fast:
@@ -350,10 +353,10 @@ def video_args(info, quality, height, have):
     else:
         a = ["-preset", {"best": "slow", "good": "medium", "small": "medium"}[quality], "-crf", str(crf)]
         a += ["-x265-params", "log-level=error" + (":" + _hdr10(info) if info["color"]["color_transfer"] == "smpte2084" else "")] if codec == "hevc" else []
-    return ["-c:v", fast or ("libx265" if codec == "hevc" else "libx264"), *a, *media.colour(info), *(["-tag:v", "hvc1"] if codec == "hevc" else [])], "yuv420p10le" if deep else "yuv420p"
+    return ["-c:v", fast or ("libx265" if codec == "hevc" else "libx264"), *a, *media.colour(info), *(["-tag:v", "hvc1"] if codec == "hevc" else [])], "yuv420p10le" if deep(info) else "yuv420p"
 
 
-def frames(info, w, h, pix, first=0, last=None):
+def frames(info, w, h, pix, first=0, last=None, flags="lanczos"):
     """Raw frames on the same grid the scan used."""
     f = media.fps(info)
     # Seek a little early, then count from the grid, so frame 1234 is always the same picture
@@ -361,7 +364,7 @@ def frames(info, w, h, pix, first=0, last=None):
     if first > 200:
         k = first - 100
         seek, skip = ["-ss", f"{float(k / f):.6f}"], 100
-    vf = f"{media.grid(info)}" + (f",trim=start_frame={skip},setpts=PTS-STARTPTS" if skip else "") + f",scale={w}:{h}:flags=lanczos{':out_range=tv:out_color_matrix=bt709' if media.rgb(info) else ''},format={pix}"
+    vf = f"{media.grid(info)}" + (f",trim=start_frame={skip},setpts=PTS-STARTPTS" if skip else "") + f",scale={w}:{h}:flags={flags}{':out_range=tv:out_color_matrix=bt709' if media.rgb(info) else ''},format={pix}"
     p = media.popen([media.tool("ffmpeg"), "-nostdin", "-v", "error", *seek, "-i", info["path"], "-map", f"0:{info['vindex']}", "-vf", vf, *(["-frames:v", last - first] if last else []), "-f", "rawvideo", "-"], stdout=-1, stderr=subprocess.DEVNULL, bufsize=0, pipesize=1 << 20)
     size = w * h * 3 // 2 * (2 if "10" in pix else 1)
     return p, size
@@ -369,6 +372,7 @@ def frames(info, w, h, pix, first=0, last=None):
 
 def picture_out(info, plan, n, w, h, pix, sink, tick, stop, first=0, last=None):
     """Sends the kept frames to `sink`, blending the few joins that need it. Counts, never guesses."""
+    calm = flash.Calm(info, [(x["a"], x["b"]) for x in plan.get("calm", [])], w, h, pix, last or n)
     parts, total = layout_of(plan, n)
     p, size = frames(info, w, h, pix, first, last)
     kind, sent, held, src, lost = np.dtype("<u2") if "10" in pix else np.uint8, 0, [], 0, 0   # the plan counts from `first`
@@ -399,7 +403,7 @@ def picture_out(info, plan, n, w, h, pix, sink, tick, stop, first=0, last=None):
                 return None
             have += k
         src += 1
-        return got
+        return calm(first + src - 1, got)
 
     def dim(fr, m):
         """Darkens one picture towards black (m = 0 is black)."""
@@ -629,6 +633,13 @@ def _export(folder, info, data, plan, settings, dest, progress=lambda stage, f: 
                 raise RuntimeError("The film couldn't be saved. " + (folder / "encode.log").read_text("utf8", "replace")[-300:])
         progress("check", 0.2)
         report = {"words": report, **verify(part, sent, total, f, info["aindex"] is not None)}
+        at, calm = planner.mapper(plan, f), []
+        for x in plan.get("calm", []):
+            a, b = (next((t for t in map(at, np.arange(p, q, d / f)) if t is not None), None) for p, q, d in ((x["a"] / f, x["b"] / f, 1), (x["b"] / f, x["a"] / f, -1)))
+            if a is not None and b > a:
+                calm.append([round(a, 2), round(b, 2)])
+        if calm:   # the finished film itself is measured, not what was meant
+            report["calm"] = [{"at": a, "still": bad} for (a, _), bad in zip(calm, flash.again(part, calm, f))]
         dest = free_name(dest)   # something may have taken the name meanwhile
         part.replace(dest)
         progress("check", 1)
@@ -673,7 +684,7 @@ def preview(folder, info, data, plan, settings, at, dest, edited=True, side=4.0)
     pr = media.probe(small["path"])
     small.update(audio=[{**s, "index": s["index"]} for s in pr["audio"]], aindex=pr["aindex"], sar="1:1", color=pr["color"], pix=pr["pix"])
     use = plan if edited else {"cuts": [], "lifts": [], "softs": []}
-    near = {"cuts": [{**c, "a": max(0, c["a"] - first), "b": min(last, c["b"]) - first} for c in use["cuts"] if c["b"] > first and c["a"] < last], "lifts": use["lifts"], "softs": use["softs"]}
+    near = {"cuts": [{**c, "a": max(0, c["a"] - first), "b": min(last, c["b"]) - first} for c in use["cuts"] if c["b"] > first and c["a"] < last], "lifts": use["lifts"], "softs": use["softs"], "calm": use.get("calm", [])}
     m, w, h = last - first, pr["width"], pr["height"]
     wav = folder / f"{Path(dest).stem}.wav"
     try:
@@ -706,5 +717,5 @@ def preview(folder, info, data, plan, settings, at, dest, edited=True, side=4.0)
 
 def edl(plan, f, way="mpv"):
     """The same edit as a list for Kodi, so the original can be watched filtered without making any copy."""
-    rows = [(c["a"] / f, c["b"] / f, 0) for c in plan["cuts"]] + [(x["a"] - 0.03, x["b"] + 0.05, 1) for x in plan["lifts"]]
+    rows = [(c["a"] / f, c["b"] / f, 0) for c in plan["cuts"] + plan.get("calm", [])] + [(x["a"] - 0.03, x["b"] + 0.05, 1) for x in plan["lifts"]]
     return "".join(f"{a:.3f}\t{b:.3f}\t{k}\n" for a, b, k in sorted(rows))

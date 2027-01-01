@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import catalog, media, models
+from . import catalog, flash, media, models
 from .look import MODEL
 
 TINY = (27, 48)
@@ -515,6 +515,7 @@ def _scan(folder, info, custom, progress, stop, done, crew, cutters, over):
         if (folder / "voice.raw").stat().st_size:
             voice, mono = (np.memmap(folder / x, np.float32, "r") for x in ("voice.raw", "mono.raw"))
     noises, stills, keep, luma, sent = [], [], [], [], 0
+    meter = flash.Meter(f, flash.transfer(info))
     every, guess = max(1, round(f / 2)), max(1, info["duration"] * f)
     tiny_size = TINY[0] * TINY[1] * 3
 
@@ -526,6 +527,7 @@ def _scan(folder, info, custom, progress, stop, done, crew, cutters, over):
         nonlocal sent
         k = np.empty((0, *KEEP, 3), np.uint8)
         if len(x):
+            meter.more(x)
             x = x.astype(np.float32)
             k = x.reshape(len(x), KEEP[0], 3, KEEP[1], 3, 3).mean(axis=(2, 4)).round().astype(np.uint8)
             keep.append(k)
@@ -584,7 +586,7 @@ def _scan(folder, info, custom, progress, stop, done, crew, cutters, over):
     del voice, mono
     np.savez(folder / "scores.npz", vecs=vecs.astype(np.float16), sounds=ev.astype(np.float16), env=env.astype(np.float16))
     data = {"look": MODEL, "frames": n, "every": every, "stills": sent, "shots": shots, "words": words, "cues": cues, "language": language, "found_words": found,
-            "flashes": flashes(luma, f), "bangs": bangs(env) if len(env) > 300 else [], "sound": round(long, 2)}
+            "flashes": flashes(luma, f), "strobes": meter.found(), "bangs": bangs(env) if len(env) > 300 else [], "sound": round(long, 2)}
     if max(n / f, long) < info["duration"] - max(3, info["duration"] / 100):   # a download or copy that broke off, usually
         data["short"] = [round(max(n / f, long)), round(info["duration"])]
     if not info["duration"]:   # some recordings don't say how long they are

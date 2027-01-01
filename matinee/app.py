@@ -22,7 +22,9 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, catalog, judge, look, media, models, plan, render, scan, story, window
+import numpy as np
+
+from . import VERSION, catalog, flash, judge, look, media, models, plan, render, scan, story, window
 
 WEB = Path(__file__).parent / "web"
 LIB = media.ROOT / "library"
@@ -80,7 +82,7 @@ def load_key(kind):
 
 def fresh_settings():
     p = catalog.PRESETS["little"]
-    return {"preset": "little", "scenes": dict(p["scenes"]), "words": dict(p["words"]), "own_words": [], "own_scenes": [], "picks": {}, "mine": [], "word_way": "lift", "quality": "good"}
+    return {"preset": "little", "scenes": dict(p["scenes"]), "words": dict(p["words"]), "own_words": [], "own_scenes": [], "picks": {}, "mine": [], "word_way": "lift", "flash_way": "cut", "quality": "good"}
 
 
 def merged(old, b):
@@ -103,6 +105,7 @@ def check_settings(s):
     d["picks"] = {str(k): v for k, v in s.get("picks", {}).items() if v in ("keep", "remove")}
     d["mine"] = [{"id": str(m["id"])[:20], "way": "mute" if m.get("way") == "mute" else "cut", "a": float(m["a"]), "b": float(m["b"])} for m in s.get("mine", []) if float(m["b"]) > float(m["a"]) >= 0]
     d["word_way"] = "cut" if s.get("word_way") == "cut" else "lift"
+    d["flash_way"] = "soften" if s.get("flash_way") == "soften" else "cut"
     d["quality"] = s.get("quality") if s.get("quality") in ("best", "good", "small") else "good"
     return d
 
@@ -127,6 +130,12 @@ class Movie:
     def _load(self):
         self.data, self.quick = self.folder.read("scan.json"), self.folder.read("quick.json")
         self.found = self.plan = self.story = None
+        if self.data and "strobes" not in self.data:   # a scan from before 1.0.0: measured now, on the small pictures it kept
+            try:
+                self.data["strobes"] = flash.measure(np.load(self.folder / "keep.npy"), float(media.fps(self.info)), flash.transfer(self.info))
+                self.folder.write("scan.json", self.data)
+            except (OSError, ValueError):
+                self.data["strobes"] = []
 
     @staticmethod
     def _id(at, st, late=0):
@@ -583,7 +592,7 @@ def clip(m, b):
         at = (int(float(b["a"]) * f), int(float(b["b"]) * f))
     edited = bool(b.get("edited", True))
     side = 4.0 if edited or at[1] - at[0] < 40 * f else 1.0
-    key = hashlib.sha1(json.dumps([VERSION, m.info["aindex"], at, edited, p["cuts"], p["lifts"], p["softs"]]).encode()).hexdigest()[:12]
+    key = hashlib.sha1(json.dumps([VERSION, m.info["aindex"], at, edited, p["cuts"], p["lifts"], p["softs"], p["calm"]]).encode()).hexdigest()[:12]
     name = f"clip-{key}.mp4"
     with CLIPS:
         if not (m.folder / name).exists():
@@ -786,7 +795,7 @@ class Handler(BaseHTTPRequestHandler):
         u = urllib.parse.urlsplit(self.path)
         q, path = urllib.parse.parse_qs(u.query), urllib.parse.unquote(u.path)
         try:
-            if path in ("/", "/player.js", "/app.js", "/style.css", "/icon.svg"):   # the page itself holds nothing private
+            if path in ("/", "/player.js", "/app.js", "/care.js", "/style.css", "/icon.svg"):   # the page itself holds nothing private
                 return self._file(WEB / ("index.html" if path == "/" else path[1:]))
             if not self._allowed(q):
                 return self._json({"error": "Not allowed"}, 403)
