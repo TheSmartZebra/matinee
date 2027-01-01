@@ -42,13 +42,15 @@ def facts(m):
     """Everything on the page, before it becomes a page."""
     p, f = m.edit(), float(media.fps(m.info))
     gone = set(p["gone"])
+    cut = lambda x: any(c["a"] <= x["a"] and x["b"] <= c["b"] + 0.05 * f for c in p["cuts"])   # within limits, but it lies in something that goes
+    left = [x for x in m.found if x["id"] not in gone and not cut(x)]
     asked = len(m.folder.read("review.json", {}))
     ways = {x["id"]: plan.way(x, m.settings) for x in m.found}
     other = {k: sum(w.startswith(k) for w in ways.values()) + sum(x["way"].startswith(k) for x in m.settings["mine"]) for k in ("mute", "blur", "calm", "soften")}
-    low = [x for x in m.found if x["id"] not in gone and x["kind"] != "word" and x.get("strength", 0) == 1]
+    low = [x for x in left if x["kind"] != "word" and x.get("strength", 0) == 1]
     about = m.story or {}
     return {"name": m.info["name"], "limits": catalog.PRESETS.get(m.settings["preset"], {"name": "Your own mix of limits"})["name"], "total": p["total"], "keep": p["keep"], "cuts": len(p["cuts"]),
-            "goes": _group([x for x in m.found if x["id"] in gone], f), "stays": _group([x for x in m.found if x["id"] not in gone and x not in low], f), "hints": len(low),
+            "goes": _group([x for x in m.found if x["id"] in gone], f), "stays": _group([x for x in left if x not in low], f), "hints": len(low),
             "own": sum(x["way"] == "cut" for x in m.settings["mine"]), "other": other, "lines": len(p.get("covers", [])),
             "gaps": [(x["a"], x["gone"], len(x["cuts"])) for x in story.cards(m.data, p, f)],
             # The advice may quote the film; here it doesn't

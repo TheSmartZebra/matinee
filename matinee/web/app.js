@@ -92,8 +92,9 @@ function before() {
       el("button", { onclick: () => helperDialog(about.can_run_local ? "local" : null) }, LOOK.choose))) : el("p", {}, `Then ${name(about.app.provider)} takes a careful second look at the moments that matter. `, el("button", { class: "plain", style: { textDecoration: "underline" }, onclick: () => helperDialog() }, "Change")),
     film.job && film.job.error ? el("p", { style: { color: "var(--cut)" } }, film.job.error) : null,
     film.here ? null : el("p", { style: { color: "var(--cut)" } }, film.changed ? "This file has changed since you opened it. " : `It isn’t at ${film.path} any more. Put it back, or open it from its new place.`, film.changed ? el("button", { onclick: guard(() => openPath(film.path)) }, "Open the new file") : null),
+    film.begun ? el("p", {}, el("b", {}, "This film is partly done. "), "Matinee carries on where it stopped.") : null, film.tried ? el("p", {}, T.ten.tried) : null,
     el("p", { class: "dim small" }, h > .5 ? "A long film can take an hour or more on a laptop. You can use the computer meanwhile." : ""),
-    el("button", { class: "go", disabled: !film.here, onclick: guard(async () => { film = await api("scan", { id: film.id, ...(tracks ? { track: +tracks.value } : {}) }); show(); }) }, film.of ? T.ten.go : "Go through the film"),
+    el("button", { class: "go", disabled: !film.here, onclick: guard(async () => { film = await api("scan", { id: film.id, ...(tracks ? { track: +tracks.value } : {}) }); show(); }) }, film.begun ? "Carry on" : film.of ? T.ten.go : "Go through the film"),
     film.scanned ? el("button", { style: { marginLeft: "9px" }, onclick: show }, "Back") : null, tenMinutes()));
 }
 const name = id => id === "none" ? "Fast look only" : (about.providers.find(p => p.id === id) || {}).name;
@@ -117,12 +118,12 @@ const LOOK = {
 };
 const TITLES = { scan: "Going through the film", review: "Taking a second look", export: "Making your film", download: "Downloading" };
 function waiting(j) {
-  stopPlayer();
-  const left = el("p", { class: "dim num" }), note = el("p", { class: "dim small", style: { minHeight: "20px" } }), stop = el("button", { onclick: guard(async () => { stop.disabled = true; stop.textContent = "Stopping…"; await api("stop", {}); }) }, "Stop");
+  stopPlayer(); const ending = j.kind === "scan" ? "Stopping. What is done so far is kept, so this can take a minute." : "Stopping at the next safe moment…";
+  const left = el("p", { class: "dim num" }), note = el("p", { class: "dim small", style: { minHeight: "20px" } }), stop = el("button", { onclick: guard(async () => { stop.disabled = true; stop.textContent = "Stopping…"; left.textContent = ending; await api("stop", {}); }) }, "Stop");
   const rows = j.stages.map(s => ({ pc: el("span", { class: "dim num", style: { textAlign: "right" } }), bar: el("i") }));
   $("#main").replaceChildren(el("div", { class: "wait" }, el("h1", {}, TITLES[j.kind]), left, j.stages.map((s, i) => el("div", { class: "stage" }, el("span", {}, s.name), rows[i].pc, el("div", { class: "bar" }, rows[i].bar))), note, stop));
   const draw = j => {
-    left.textContent = j.stopping ? "Stopping at the next safe moment…" : j.left == null ? "Working out how long this takes…" : "About " + long(j.left) + " left";
+    left.textContent = j.stopping || stop.disabled ? ending : j.left == null ? "Working out how long this takes…" : "About " + long(j.left) + " left";
     j.stages.forEach((s, i) => { rows[i].pc.textContent = s.part >= 1 ? "Done" : Math.floor(s.part * 100) + "%"; rows[i].bar.style.transform = `scaleX(${s.part})`; });
     note.textContent = j.note; if (j.stopping) { stop.disabled = true; stop.textContent = "Stopping…"; }
   };
@@ -191,11 +192,11 @@ const grade = c => c.grade >= 80 ? ["a", "Well hidden"] : c.grade >= 55 ? ["b", 
 const foreign = () => { const l = film.language; if (!l || l.startsWith("en") || l === "und") return ""; try { return new Intl.DisplayNames([document.documentElement.lang || "en"], { type: "language" }).of(l) || l; } catch { return l; } };
 const BY = { review: "second look", "quick look": "fast look, unconfirmed", heard: "heard", subtitles: "from the subtitles", measured: "measured", you: "your choice" };
 function results() {
-  const p = film.plan, gone = p.total - p.keep, weak = p.cuts.filter(c => c.grade < 55).length, some = p.cuts.filter(c => c.grade < 80).length;
+  const p = film.plan, lifted = p.lifts.filter(l => l.text).length, gone = p.total - p.keep, weak = p.cuts.filter(c => c.grade < 55).length, some = p.cuts.filter(c => c.grade < 80).length;
   $("#sum").replaceChildren(el("div", {}, el("div", { class: "big num" }, clock(p.keep)), el("div", { class: "dim small num" }, `was ${clock(p.total)}`)),
     el("div", {}, el("div", { class: "big num" }, String(p.cuts.length)), el("div", { class: "dim small" }, `${p.cuts.length === 1 ? "cut" : "cuts"}, ${long(gone)} in all`)),
-    el("div", {}, el("div", { class: "big num" }, String(p.lifts.length)), el("div", { class: "dim small" }, p.lifts.length === 1 ? LIFT.one : LIFT.many), foreign() && !film.own_words_known ? el("div", { class: "small", style: { color: "var(--cut)" } }, film.subtitles ? "subtitles only" : "not checked") : null),
-    el("div", { class: "grow" }), film.found.length ? el("button", { title: T.review.hint, onclick: reviewPage }, T.review.open) : null, el("button", { class: "go", disabled: !film.here || !p.keep, onclick: film.of ? guard(wholeFilm) : exportDialog }, film.of ? T.ten.whole : "Make the film"));
+    el("div", {}, el("div", { class: "big num" }, String(lifted)), el("div", { class: "dim small" }, lifted === 1 ? LIFT.one : LIFT.many), foreign() && !film.own_words_known ? el("div", { class: "small", style: { color: "var(--cut)" } }, film.subtitles ? "subtitles only" : "not checked") : null),
+    el("div", { class: "do" }, film.found.length ? el("button", { title: T.review.hint, onclick: reviewPage }, T.review.open) : null, el("button", { class: "go", disabled: !film.here || !p.keep, onclick: film.of ? guard(wholeFilm) : exportDialog }, film.of ? T.ten.whole : "Make the film")));
   tell(T.text.now(clock(p.keep), pl(p.cuts.length, ...T.text.cut)));
   const unseen = LOOK.needed(); if (film.old || foreign() && !film.own_words_known) unfolded.add("more");   // it speaks of "Scan again"
   $("#side").replaceChildren(...el("div", {}, film.of ? el("div", { class: "advice" }, el("b", {}, T.ten.only), el("p", { class: "small" }, T.ten.comes)) : null, el("h2", { style: { marginBottom: "6px" } }, film.changed ? "This file has changed" : !film.here ? "The film has moved" : film.short ? "The film seems incomplete" : unseen ? LOOK.headline : weak ? "A few joins to look at" : film.reviewed && film.reviewed < film.beats ? LOOK.part : "Ready when you are"),
@@ -232,8 +233,7 @@ function lists() { rebuild($("#tabs"), tabs); rebuild($("#list"), rows); }
 const sorted = () => [["going", "Going", moments(film.found.filter(x => x.on)), mineIn("going").length], ...softened(), ["staying", "Staying", moments(film.found.filter(x => x.way === "keep")), 0], ["joins", "Joins", film.plan.cuts, 0]];
 function tabs() {
   const mine = Object.keys(film.settings.picks).length;
-  $("#tabs").replaceChildren(...sorted().map(([k, t, l, more]) => el("button", { "aria-pressed": String(tab === k), onclick: () => { tab = k; limit = 150; lists(); } }, `${t} (${l.length + more})`)), el("div", { class: "grow" }),
-    mine ? el("button", { title: "Forget every Keep and Remove you chose by hand", onclick: guard(() => change({ picks: Object.fromEntries(Object.keys(film.settings.picks).map(k => [k, null])) })) }, "Clear my choices") : "", el("button", { onclick: mineDialog }, "Add your own cut"));
+  $("#tabs").replaceChildren(...sorted().map(([k, t, l, more]) => el("button", { "aria-pressed": String(tab === k), onclick: () => { tab = k; limit = 150; lists(); } }, `${t} (${l.length + more})`)), el("div", { class: "do" }, mine ? el("button", { title: "Forget every Keep and Remove you chose by hand", onclick: guard(() => change({ picks: Object.fromEntries(Object.keys(film.settings.picks).map(k => [k, null])) })) }, "Clear my choices") : "", el("button", { onclick: mineDialog }, "Add your own cut")));
 }
 const thumb = (at, to, label) => el("button", { class: "thumb", "aria-label": label, onclick: () => seek(to) }, el("img", { src: still(at), alt: "", loading: "lazy" }));
 function rows() {

@@ -455,9 +455,17 @@ class Kept:
             os.replace(self.folder / "half.part", self.folder / "half.npz")
             self.last = time.time()
 
+    def __bool__(self):
+        return bool(self.cuts or self.sounds or self.vecs or len(self.words) > 1)   # the language alone is no work
+
     def drop(self):
         for x in ("half.json", "half.npz", "half.part"):
             (self.folder / x).unlink(missing_ok=True)
+
+
+def begun(folder, info):
+    """Did a stopped scan leave work the next one goes on with?"""
+    return (folder / "new/half.json").exists() and bool(Kept(Folder(folder / "new"), info))
 
 
 def room_for(info):

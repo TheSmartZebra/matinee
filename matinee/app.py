@@ -281,7 +281,8 @@ class Movie:
         p = self.edit()
         at = self.file(self.info.get("of") or self.id, self.info["path"])
         d = {"id": self.id, "of": self.info.get("of"), "can_try": self.info["duration"] >= tryout.WORTH and "of" not in self.info, "name": self.info["name"], "path": self.info["path"], "here": at == "here", "changed": at == "changed", "duration": self.info["duration"], "left_behind": self.left_behind(), "width": self.info["width"], "height": self.info["height"],
-             "fps": float(media.fps(self.info)), "hdr": self.info["hdr"], "settings": self.settings, "scanned": bool(self.data), "track": self.info["aindex"], "tracks": track_names(self.info["audio"]), "job": JOBS.view(self.id), "result": self.folder.read("result.json")}
+             "fps": float(media.fps(self.info)), "hdr": self.info["hdr"], "settings": self.settings, "scanned": bool(self.data), "track": self.info["aindex"], "tracks": track_names(self.info["audio"]), "job": JOBS.view(self.id), "result": self.folder.read("result.json"),
+             "begun": scan.begun(self.folder, self.info), "tried": "of" not in self.info and (LIB / tryout.id_of(self.id) / "scan.json").exists()}
         if self.data:
             f, on = float(media.fps(self.info)), set(p["gone"])
             rev = self.folder.read("review.json", {})

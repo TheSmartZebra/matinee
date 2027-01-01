@@ -46,7 +46,7 @@ def work(o):
     m.edit()
     s = {**m.settings, "preset": o.age, "scenes": p["scenes"], "words": p["words"]}   # for this run only: the choices made in the window stay
     e = plan.make(m.folder, m.info, m.data, m.found, s)
-    r = {"film": m.info["name"], "minutes_before": round(e["total"] / 60, 1), "minutes_after": round(e["keep"] / 60, 1), "cuts": len(e["cuts"]), "words": len(e["lifts"])}
+    r = {"film": m.info["name"], "minutes_before": round(e["total"] / 60, 1), "minutes_after": round(e["keep"] / 60, 1), "cuts": len(e["cuts"]), "words": sum(bool(x["text"]) for x in e["lifts"])}
     if not o.list:
         src = Path(m.info["path"])
         r["result"] = render.export(m.folder, m.info, m.data, e, s, Path(o.out) if o.out else src.with_name(src.stem + " (Matinee)" + media.ENDING), tick)

@@ -63,7 +63,7 @@ const T = {
   ten: {
     title: "Try ten minutes first", what: "See on a short stretch whether your limits fit. What Matinee sees there is used again for the whole film, and your choices come along.",
     again: "See on a short stretch how your limits work out. The result you have stays.", from: "From (hours:minutes:seconds)", start: "Try ten minutes", go: "Go through these ten minutes",
-    only: "A try of ten minutes", comes: "Change what you like. Your limits and choices are used for the whole film.", whole: "Go on to the whole film",
+    only: "A try of ten minutes", comes: "Change what you like. Your limits and choices are used for the whole film.", whole: "Go on to the whole film", tried: "You have tried ten minutes of this film. What you chose there comes along.",
   },
   home: {   // the page on a paired phone or TV
     pair: "Pair this device", how: "On the computer, open Matinee, choose Settings, then “Phone and TV at home”, and add a device. Type the six digits it shows.",

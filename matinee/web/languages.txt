@@ -724,7 +724,7 @@ fr {0} retirés dans ce film
 = nothing found in this film
 es nada encontrado en esta película
 fr rien trouvé dans ce film
-= What you tick is taken out on top of the limits below. “Rough help” misses a good part of these scenes and brings up some harmless ones, so look through the Scenes list. Matinee can’t reliably tell ghosts, monsters, drowning, thunderstorms or the sight of a hurt animal, so they aren’t offered here.
+= What you tick is taken out on top of the limits below. “Rough help” misses a good part of these scenes and brings up some harmless ones, so look through the lists. Matinee can’t reliably tell ghosts, monsters, drowning, thunderstorms or the sight of a hurt animal, so they aren’t offered here.
 es Lo que marques se quita además de los límites de abajo. La “ayuda aproximada” pasa por alto buena parte de estas escenas y señala algunas inofensivas, así que repasa la lista. Matinee no distingue con fiabilidad fantasmas, monstruos, ahogamientos, tormentas ni animales heridos, por eso no aparecen aquí.
 fr Ce que vous cochez est retiré en plus des limites ci-dessous. L’« aide approximative » manque une bonne partie de ces scènes et en signale d’inoffensives, alors parcourez la liste. Matinee ne reconnaît pas de façon fiable les fantômes, les monstres, les noyades, les orages ou un animal blessé, ils ne sont donc pas proposés ici.
 
@@ -941,7 +941,7 @@ fr Matinee cherche les gros mots en {0} dans ce qui est dit.
 = Matinee looks for {0} swear words in what is said and in its subtitles.
 es Matinee busca palabrotas en {0} en lo que se dice y en sus subtítulos.
 fr Matinee cherche les gros mots en {0} dans ce qui est dit et dans ses sous-titres.
-= No native speaker has checked its list yet, so look through the Words list and add what is missing as your own words.
+= No native speaker has checked its list yet, so look through the lists and add what is missing as your own words.
 es Ningún hablante nativo ha revisado aún su lista, así que repasa las palabras encontradas y añade como propias las que falten.
 fr Aucun locuteur natif n’a encore vérifié sa liste : parcourez les mots trouvés et ajoutez ce qui manque comme vos propres mots.
 = What is said in another language can be missed.
@@ -2356,3 +2356,23 @@ fr Lire quand même
 = Words known only from the subtitles are silenced at an estimated moment, so part of one may still be heard.
 es Las palabras que solo se conocen por los subtítulos se silencian en un momento estimado, así que aún puede oírse una parte.
 fr Les mots connus seulement par les sous-titres sont coupés à un moment estimé ; une partie peut donc encore s’entendre.
+
+# --- carrying on, and waiting ---
+= Stopping. What is done so far is kept, so this can take a minute.
+es Deteniendo. Lo hecho hasta ahora se guarda, así que puede tardar un minuto.
+fr Arrêt en cours. Ce qui est déjà fait est gardé, cela peut donc prendre une minute.
+= This film is partly done.
+es Esta película está hecha en parte.
+fr Ce film est fait en partie.
+= Matinee carries on where it stopped.
+es Matinee sigue donde se quedó.
+fr Matinee reprend là où il s’est arrêté.
+= Carry on
+es Continuar
+fr Continuer
+= Looking…
+es Buscando…
+fr Recherche…
+= You have tried ten minutes of this film. What you chose there comes along.
+es Ya has probado diez minutos de esta película. Lo que elegiste allí se conserva.
+fr Vous avez essayé dix minutes de ce film. Vos choix y sont repris.

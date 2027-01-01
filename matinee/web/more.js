@@ -10,6 +10,8 @@ function summaryDialog() {
   const page = el("iframe", { src: `/api/summary?id=${film.id}&k=${encodeURIComponent(key)}`, title: T.summary.title, class: "paper" });
   dialog(el("h1", {}, T.summary.title), page, el("p", { class: "dim small" }, T.summary.hint), el("div", { class: "end" }, el("button", { onclick: close }, T.more.close), el("button", { onclick: guard(() => saveBeside("summary", T.summary)) }, T.summary.save),
     el("button", { class: "go", onclick: () => { page.contentWindow.focus(); page.contentWindow.print(); } }, T.summary.print)));
+  $("#dlg .end button").focus();   // not the page inside, which keeps the keys to itself
+  page.onload = () => page.contentWindow.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
 }
 
 // --- what Matinee noticed ---

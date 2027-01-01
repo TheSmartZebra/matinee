@@ -78,6 +78,7 @@ class Scans(unittest.TestCase):
         whole, a = self.go("whole")
         self.stop_late("half")
         self.fake.seen = self.fake.heard = 0
+        self.assertEqual([scan.begun(self.t / x, self.info) for x in ("whole", "half", "none")], [False, True, False])
         half, b = self.go("half")
         self.assertEqual((a, self.fake.heard), (b, 0))
         self.assertLess(self.fake.seen, a["stills"] * 0.8)

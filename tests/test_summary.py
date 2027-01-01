@@ -23,6 +23,11 @@ class Page(unittest.TestCase):
             d = summary.facts(m)
             self.assertEqual([(r[0], len(r[2])) for r in d["goes"]], [("Fighting", 1), ("Mild swearing", 1)])
             self.assertEqual([(r[0], r[4]) for r in d["stays"]], [("Grief and sadness", 1), ("Insults and unkind words", 0)])
+            # What is allowed but lies wholly in a cut doesn't stay; what sticks out of it does
+            c = m.plan["cuts"][0]["a"] / f, m.plan["cuts"][0]["b"] / f
+            m.found += [at("g", "scene", "kissing", "Kissing", c[0], c[1], strength=2), at("h", "word", "insult", "Insults and unkind words", 5, 5.4, text="stupid", line="you stupid thing"), at("i", "scene", "crying", "Crying", 9, c[1] + 2, strength=2)]
+            m.plan = plan.make(m.folder, m.info, m.data, m.found, m.settings)
+            self.assertEqual([(r[0], len(r[2])) for r in summary.facts(m)["stays"]], [("Grief and sadness", 1), ("Crying", 1), ("Insults and unkind words", 1)])
             p = summary.page(d)
             for no in ("dammit", "stupid", "A model wrote", "<b>film</b>"):
                 self.assertNotIn(no, p)

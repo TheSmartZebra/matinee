@@ -43,13 +43,13 @@ function flashDone(r) {
 
 // "My child is scared of…": each tick adds to the limits below, and changes none of them
 function scaredOf(s, set, open) {
-  const F = about.catalog.fears, on = [...s.fears || []], turn = (id, yes) => { on.splice(0, on.length, ...on.filter(y => y !== id), ...(yes ? [id] : [])); set({ fears: [...on] }); };   // kept here, so that quick ticks don't undo each other
+  const F = about.catalog.fears, on = [...s.fears || []], turn = (id, yes) => { on.splice(0, on.length, ...on.filter(y => y !== id), ...(yes ? [id] : [])); return set({ fears: [...on] }); };   // kept here, so that quick ticks don't undo each other
   const here = id => film.found ? film.found.filter(x => x.on && (x.what === "fear:" + id || F[id].kinds.includes(x.what))).length : 0;
   return el("section", {}, el("details", { "data-g": "fears", open: open.has("fears") }, el("summary", {}, "My child is scared of…", el("span", { class: "dim small" }, on.length ? `${on.length} chosen` : "nothing chosen")),
-    Object.entries(F).map(([id, x]) => el("label", { class: "tick" }, el("input", { type: "checkbox", checked: on.includes(id), onchange: e => turn(id, e.target.checked) }),
-      el("span", {}, x.name, el("div", { class: "dim small" }, x.hint, x.rough ? [". ", "Rough help"] : "", on.includes(id) ? [" · ", here(id) ? here(id) + (id === "loud" ? " softened" : " taken out") + " in this film" : "nothing found in this film"] : "")))),
-    el("p", { class: "dim small" }, "What you tick is taken out on top of the limits below. “Rough help” misses a good part of these scenes and brings up some harmless ones, so look through the Scenes list. Matinee can’t reliably tell ghosts, monsters, drowning, thunderstorms or the sight of a hurt animal, so they aren’t offered here.")));
+    Object.entries(F).map(([id, x]) => el("label", { class: "tick" }, el("input", { type: "checkbox", checked: on.includes(id), onchange: e => { const wait = el("span", { class: "dim small", role: "status" }, " ", "Looking…"); e.target.closest("label").querySelector("b").after(wait); turn(id, e.target.checked).finally(() => wait.remove()); } }),
+      el("span", {}, el("b", { class: "as" }, x.name), el("div", { class: "dim small" }, x.hint, x.rough ? [". ", "Rough help"] : "", on.includes(id) ? [" · ", here(id) ? here(id) + (id === "loud" ? " softened" : " taken out") + " in this film" : "nothing found in this film"] : "")))),
+    el("p", { class: "dim small" }, "What you tick is taken out on top of the limits below. “Rough help” misses a good part of these scenes and brings up some harmless ones, so look through the lists. Matinee can’t reliably tell ghosts, monsters, drowning, thunderstorms or the sight of a hurt animal, so they aren’t offered here.")));
 }
 
 // A Spanish or French film
-const ownWords = () => el("p", {}, el("b", {}, `This film is in ${foreign()}. `), `Matinee looks for ${foreign()} swear words in what is said${film.own_subtitles ? " and in its subtitles" : ""}. No native speaker has checked its list yet, so look through the Words list and add what is missing as your own words. What is said in another language can be missed.`);
+const ownWords = () => el("p", {}, el("b", {}, `This film is in ${foreign()}. `), `Matinee looks for ${foreign()} swear words in what is said${film.own_subtitles ? " and in its subtitles" : ""}. No native speaker has checked its list yet, so look through the lists and add what is missing as your own words. What is said in another language can be missed.`);
