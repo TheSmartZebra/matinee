@@ -67,10 +67,10 @@ function temper(v) {
   // While it jumps, the old picture may still be there when the new place is already known
   if (v.seeking || performance.now() < (v.clear || 0) + 40) {
     b = Math.max(b, v.veil || 0); dim ||= v.dim || "";
-    if (on) for (const x of film.plan.veils) if (x.way !== "calm") b = Math.max(b, hidden(x, v.shown || 0, 1)[0]);   // the list may have changed since
-    if (on) dim ||= shade(v.shown || 0);
+    if (on) for (const x of film.plan.veils) if (x.way !== "calm") for (const p of were(v)) b = Math.max(b, hidden(x, p, 1)[0]);   // the list may have changed since
+    if (on) for (const p of were(v)) dim ||= shade(p);
   }
-  if (!stale(v)) v.shown = t;
+  if (!stale(v)) { v.shown = t; v.via = []; }
   v.veil = b; v.dim = dim;
   const look = dim + (m ? `brightness(${(1 - (1 - DARK) * m).toFixed(3)}) saturate(${(1 - (1 - PALE) * m).toFixed(3)}) ` : "") + (b ? `blur(${(Math.max(.004, BLUR * .1 ** (1 - b)) * v.clientHeight).toFixed(1)}px)` : "");
   if (v.look !== look) v.style.filter = v.look = look;
