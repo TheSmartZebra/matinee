@@ -7,7 +7,7 @@ const spare = () => deck[1 - live];
 const filtering = () => !!(film && film.plan && !clipMode && watch === "edited");
 const alone = () => deck.length < 2 || document.pictureInPictureElement || deck.includes(document.fullscreenElement || document.webkitFullscreenElement);   // only one player can be seen then
 const UNSEEN = .01;   // behind the other player
-const TWO = !!window.chrome;   // tried in Chromium's family; WebKitGTK lets the second player show old pictures for a moment
+const TWO = !!window.chrome || /^Mac/.test(navigator.platform);   // tried in Chromium's family and in the Mac's window; WebKitGTK lets the second player show old pictures for a moment
 const EARLY = .09;   // the second player starts this many seconds before the join, because starting takes a moment
 
 function screen_() {

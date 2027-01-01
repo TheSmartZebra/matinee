@@ -26,7 +26,7 @@ For parents
 - A one-page summary to print, subtitles without the removed words, and a skip list for Kodi.
 
 Watching
-- "Watch edited" is smoother. In our tests on Linux with a Chromium-type browser the joins were nearly seamless. On a Mac there was a pause of about a second at each join. On Windows we haven't measured it. It plays Matinee's small working copy of the picture, saves nothing, and stops when the window is hidden.
+- "Watch edited" is smoother. In our tests the joins were nearly seamless on Linux with a Chromium-type browser and on macOS 26 (a virtual Mac with an Intel chip). On Linux without such a browser there is a short pause at each join. On Windows we haven't measured it. It plays Matinee's small working copy of the picture, saves nothing, and stops when the window is hidden.
 - A TV, tablet or phone at home can play the edited film in its browser. This is off until you switch it on.
 - While watching, words known only from the subtitles are silenced at an estimated moment.
 - The film's own dissolves and fades are no longer cut in half, except where something marked lies in them: then they go too. Loud music rings out instead of stopping dead.
