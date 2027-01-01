@@ -7,12 +7,13 @@ import secrets
 import shutil
 import subprocess
 import threading
+import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 
-from . import media, models, plan as planner, scan, voice
+from . import joins as finer, media, models, plan as planner, scan, voice
 from .media import RATE
 
 
@@ -243,7 +244,8 @@ def sound_out(audio, plan, n, f, block=RATE * 10):
     parts, total = layout_of(plan, n)
     cut = {c["b"]: c for c in plan["cuts"]}
     off = [int(round((a - s) / f * RATE)) for a, _, s in parts]      # source sample = new sample + off
-    joins, prev = [], 0
+    joins, prev, rings = [], 0, []
+    hang = []   # music still ringing from the last joins: (where it starts in the new film, samples)
     for k in range(1, len(parts)):
         c, a, s = cut[parts[k][0]], parts[k][0], parts[k][2]
         mid = (s + (parts[k - 1][2] + parts[k - 1][1] - parts[k - 1][0])) / 2 / f + c["shift"]
@@ -251,6 +253,7 @@ def sound_out(audio, plan, n, f, block=RATE * 10):
         half = min(c["fade"] / 2, max(0.005, mid - prev / RATE - 0.01), max(0.005, nxt - mid - 0.01))
         i, j = max(prev, int((mid - half) * RATE)), int((mid + half) * RATE)
         joins.append((i, max(j, i + 2)))
+        rings.append(c.get("ring", 0))
         prev = joins[-1][1]
     end = int(round(total / f * RATE))
 
@@ -262,21 +265,40 @@ def sound_out(audio, plan, n, f, block=RATE * 10):
         x[p:p + len(got)] = got
         return x
 
+    def plus(x, at):
+        """Adds what still rings."""
+        hang[:] = [h for h in hang if h[0] + len(h[1]) > at]
+        for h0, h in hang:
+            p, q = max(at, h0), min(at + len(x), h0 + len(h))
+            if p < q:
+                x = x.copy()
+                x[p - at:q - at] += h[p - h0:q - h0]
+        return x
+
     at = 0
     for k, o in enumerate(off):
         stop = joins[k][0] if k < len(joins) else end
         while at < stop:
             e = min(stop, at + block)
-            yield src(o, at, e)
+            yield plus(src(o, at, e), at)
             at = e
         if k < len(joins):
             i, j = joins[k]
+            if rings[k]:   # before anything from after the cut: the sound is read forwards, and only a little is kept
+                t0 = max(0, joins[k - 1][1] if k else 0, i - int(1.2 * RATE))
+                last, dry = src(o, t0, j), np.sqrt((src(o, max(t0, i - RATE // 2), max(i, t0 + 1)) ** 2).mean()) + 1e-9
             A, B = src(o, i, j), src(off[k + 1], i, j)
             t = np.linspace(0, 1, j - i, dtype=np.float32)[:, None]
             # Two copies of the same sound add up differently from two strangers; this keeps the level even for both
             r = float((A * B).sum() / (np.sqrt((A * A).sum() * (B * B).sum()) + 1e-9))
             g, h = np.cos(t * np.pi / 2), np.sin(t * np.pi / 2)
-            yield (A * g + B * h) / np.sqrt(1 + 2 * max(0, r) * g * h)
+            if rings[k]:
+                last[i - t0:] *= g            # only what is heard anyway may ring
+                wet = finer.ring(last, rings[k], RATE)[i - t0:]
+                wet *= 0.6 * dry / (np.sqrt((wet[:RATE // 4] ** 2).mean()) + 1e-9)
+                wet *= np.minimum(1, np.arange(len(wet)) / max(1, min(j - i, RATE // 8)))[:, None].astype(np.float32)
+                hang.append((i, wet))
+            yield plus((A * g + B * h) / np.sqrt(1 + 2 * max(0, r) * g * h), i)
             at = j
 
 
@@ -379,7 +401,14 @@ def picture_out(info, plan, n, w, h, pix, sink, tick, stop, first=0, last=None):
         src += 1
         return got
 
-    prev = None
+    def dim(fr, m):
+        """Darkens one picture towards black (m = 0 is black)."""
+        x, y, lo, mid = np.frombuffer(fr, kind).astype(np.float32), w * h, *((64, 512) if "10" in pix else (16, 128))
+        x[:y] = lo + (x[:y] - lo) * m
+        x[y:] = mid + (x[y:] - mid) * m
+        return (x + 0.5).astype(kind).tobytes()
+
+    prev, edge = None, {c["b"]: c for c in plan["cuts"]}
     try:
         for k, (a, b, at) in enumerate(parts):
             over = parts[k + 1][2] if k + 1 < len(parts) else None
@@ -388,6 +417,8 @@ def picture_out(info, plan, n, w, h, pix, sink, tick, stop, first=0, last=None):
                     break
             tail = (at + b - a - over) if over is not None else 0   # frames shared with the next part
             head, keep = held, []
+            fade_in = edge.get(a, {}).get("dim_in", 0) if k else 0
+            fade_out = edge.get(parts[k + 1][0], {}).get("dim_out", 0) if over is not None else 0
             for i in range(b - a):
                 fr = take()
                 if fr is None:      # a file that ends a frame early repeats its last picture, but only that
@@ -399,6 +430,10 @@ def picture_out(info, plan, n, w, h, pix, sink, tick, stop, first=0, last=None):
                     m = (i + 1) / (len(head) + 1)
                     x = np.frombuffer(head[i], kind).astype(np.float32) * (1 - m) + np.frombuffer(fr, kind).astype(np.float32) * m
                     fr = (x + 0.5).astype(kind).tobytes()
+                if i < fade_in:
+                    fr = dim(fr, (i + 1) / (fade_in + 1))
+                elif b - a - i <= fade_out:
+                    fr = dim(fr, (b - a - i - 1) / fade_out)
                 if i >= b - a - tail:
                     keep.append(fr)
                 else:
@@ -492,6 +527,20 @@ def export(*a, **k):
         return _export(*a, **k)
 
 
+def sweep(folder):
+    """Takes away the unfinished file of an export that was killed, or that the power went out on. One still being written stays."""
+    note = folder / "unfinished.txt"
+    try:
+        p = Path(note.read_text("utf8"))
+        if re.fullmatch(r"\.matinee-[0-9a-f]{12}\.(mkv|mp4)", p.name) and p.exists():
+            if time.time() - p.stat().st_mtime < 120:
+                return
+            p.unlink()
+        note.unlink()
+    except (OSError, ValueError):
+        pass
+
+
 def _export(folder, info, data, plan, settings, dest, progress=lambda stage, f: None, stop=lambda: False, have=None):
     f, n = float(media.fps(info)), data["frames"]
     if info["dolby5"]:
@@ -502,12 +551,14 @@ def _export(folder, info, data, plan, settings, dest, progress=lambda stage, f: 
     # The finished size is never known exactly; stop early rather than fill the disk
     need = info["size"] * 1.3 + 1e8
     if shutil.disk_usage(folder.dir).free < info["duration"] * 1e5 + 1e8 or shutil.disk_usage(dest.parent).free < need:
-        raise RuntimeError(f"There isn't enough free space. This film needs about {need / 1e9:.0f} GB while it is being made.")
+        raise RuntimeError(f"There isn't enough free space. This film needs about {f'{need / 1e9:.0f} GB' if need >= 2e9 else f'{need / 1e6:.0f} MB'} while it is being made.")
     work = [folder / x for x in ("edit.mka", "edit.srt", "edit.ffmeta")]
     # A name nobody else has, made by us alone: what is written to and cleaned up can never be someone's film
     part = dest.with_name(f".matinee-{secrets.token_hex(6)}{dest.suffix}")
     report, enc, log = [], None, None
+    sweep(folder)
     open(part, "xb").close()
+    (folder / "unfinished.txt").write_text(str(part), "utf8")
     try:
         if info["aindex"] is not None:
             progress("sound", 0)
@@ -588,7 +639,7 @@ def _export(folder, info, data, plan, settings, dest, progress=lambda stage, f: 
             enc.wait()
         if log:
             log.close()
-        for x in [*work, part]:
+        for x in [*work, part, folder / "unfinished.txt"]:
             try:
                 Path(x).unlink(missing_ok=True)
             except OSError:

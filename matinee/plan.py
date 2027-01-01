@@ -8,12 +8,13 @@ import hashlib
 
 import numpy as np
 
-from . import catalog, judge, look, media
+from . import catalog, joins, judge, look, media
 
 REACH = 6.0      # how far (s) a cut may stretch to reach a camera cut
 OWN_REACH = 1.0  # the same for a cut the user timed by hand
 SCRAP = 1.6      # a leftover shorter than this between two cuts goes too
 GRAVE = {"blood", "killing", "fighting", "weapons", "monsters", "torture", "sex", "nudity"}   # where the fast look is sure of these, a second look that saw nothing only makes them mild
+MUSIC = 137      # its place in the list of sounds the sound model knows
 CLEARED = "The second look saw nothing here"
 
 
@@ -73,6 +74,8 @@ def findings(folder, info, data, quick, first=False):
         m = merged[-1] if merged else None
         if m and m["what"] == x["what"] and m["strength"] == x["strength"] and (first or (m["by"] == x["by"] and (m["note"] == CLEARED) == (x["note"] == CLEARED))) and x["a"] <= m["b"] + f:
             m["b"], m["sure"] = max(m["b"], x["b"]), max(m["sure"], x["sure"])
+            if x["note"] and x["note"] not in m["note"] and len(m["note"]) < 160:   # each part keeps its own reason
+                m["note"] = (m["note"].rstrip(".") + "; " if m["note"] else "") + x["note"]
         else:
             merged.append(dict(x))
     own = [w for w in data["found_words"] if w["what"] == "custom"]
@@ -154,6 +157,8 @@ class Seams:
         self.words = np.array([[w[0], w[1]] for w in data["words"]] + [[w["start"], w["end"]] for w in data["found_words"] if w.get("by") == "subtitles"]).reshape(-1, 2)
         z = np.load(folder / "scores.npz")
         self.env = z["env"].astype(np.float32)
+        ev = z["sounds"] if "sounds" in z.files else np.zeros((0, 0))
+        self.tune = ev[:, MUSIC].astype(np.float32) if ev.ndim == 2 and ev.shape[1] > MUSIC else np.zeros(0)
 
     def loud(self, t, w=0.15):
         i = int(t * 100)
@@ -190,6 +195,57 @@ class Seams:
         clean = (a in self.bounds) + (b in self.bounds)
         jump = 0.0 if self.still(a - 1, b) else max(0.0, (self.alike(a - 1, b) - 0.75) / 0.25)
         return (2 - clean) * 2.0 + jump * 3.0, clean == 2, jump
+
+    def music(self, t):
+        """How sure it is that music plays in the seconds before t: 5-second pieces, one every 2.5 seconds."""
+        v = [x for i, x in enumerate(self.tune) if i * 2.5 < t - 1.5 and i * 2.5 + 5 > t - 2]
+        return float(max(v)) if v else 0.0
+
+    def own_edges(self, a, b):
+        """The film's own dissolve or fade is never cut in half. Returns (a, b, picture blend, fade out, fade in), in frames."""
+        f, K, shots = self.f, self.keep, self.bounds
+        out = blend = dim_out = dim_in = 0
+
+        def soft(x):
+            i = int(np.searchsorted(shots, x))
+            if not 0 < x < self.n or shots[i] != x:
+                return None, 0
+            return joins.soft(K, x, f, int(shots[i - 1]), int(shots[i + 1]) if i + 1 < len(shots) else self.n), int(shots[i - 1])
+
+        (s, left), (t, _) = soft(a), soft(b)
+        if s and joins.black(K, s[1]):
+            a, out = min(b - 1, s[1] + 3), 1          # let it finish its fade to black
+            while not joins.black(K, a) and a > s[1]:
+                a -= 1
+        elif s:
+            a, blend = min(a, max(left + int(f / 2), s[0] - 2)), s[1] - s[0]
+        if t and joins.black(K, t[0] - 1):
+            b = max(a + 1, t[0] - 3)
+            while not joins.black(K, b) and b < t[0]:
+                b += 1
+            dim_out, blend = (0 if out else int(f / 2)), 0
+        elif t:
+            b, blend = t[1] + 2, 0 if out else max(blend, t[1] - t[0])
+        if out:
+            blend, dim_in = 0, 0 if joins.black(K, b) else int(f / 3)
+        return a, b, int(min(blend, f)), dim_out, dim_in
+
+    def finer(self, a, b, lo, hi, must):
+        """own_edges(), but only where nothing is lost by it. The cut stays between `lo` and `hi`, holds all of `must`
+        (what was timed exactly), and talking is neither chopped nor let back in."""
+        plain = a, b, 0, 0, 0
+        x, y, *how = self.own_edges(a, b)
+        if not any(how) or x < lo or y > hi or y <= x or must and (x > must[0] or y < must[1]):
+            return plain
+        f, half = self.f, how[0] // 2
+        if self.talking(min(a, x) / f, max(a, x) / f) + self.talking(min(b, y) / f, max(b, y) / f) > 0.08:
+            return plain
+        if how[0] and self.talking((x - how[0]) / f, x / f) + self.talking(y / f, (y + how[0]) / f) > 0.08:
+            return plain
+        # Nor may a scream from the removed part come back with the last of a fade
+        if x > a and self.peak(a / f, x / f) > self.peak(a / f - 1, a / f - 0.05) + 3 or y < b and self.peak(y / f, b / f) > self.peak(b / f + 0.05, b / f + 1) + 3:
+            return plain
+        return (x, y, *how) if self.sound(x - half, y + half)[2] < self.sound(a, b)[2] + 8 else plain
 
     def sound(self, a, b):
         """The best moment and fade for the sound join: (offset from the picture cut, fade length, cost)."""
@@ -274,19 +330,32 @@ def make(folder, info, data, found, settings):
             spans = again
             break
         spans = again
-    cuts = []
-    for a, b, ids in spans:
+    exact = {x["id"]: (x["a"], x["b"]) for x in gone if x["kind"] == "word" or x["what"] == "flashing"}
+    exact.update({m["id"]: (int(m["a"] * f), min(n, int(np.ceil(m["b"] * f)))) for m in settings.get("mine", []) if m["way"] == "cut"})
+    cuts, scrap = [], int(np.ceil(SCRAP * f))
+    for k, (a, b, ids) in enumerate(spans):
         if not by_hand(ids):
             a = 0 if a < SCRAP * f else a
             b = n if n - b < SCRAP * f else b
         cost, clean, jump = seams.join(a, b)
-        d, fade, sc = seams.sound(a, b)
+        own = soft_out = soft_in = 0
+        if a > 0 and b < n:
+            must = [exact[i] for i in ids if i in exact]
+            a, b, own, soft_out, soft_in = seams.finer(a, b, (cuts[-1]["b"] if cuts else 0) + scrap, (spans[k + 1][0] if k + 1 < len(spans) else n) - scrap,
+                                                       must and (min(x[0] for x in must), max(x[1] for x in must)))
+        d, fade, sc = seams.sound(a - own // 2, b + own // 2)
         # A cut inside one continuous view would jump; a very short blend hides it
         blend = 0 if clean and jump < 0.6 or a == 0 or b == n or seams.still(a - 1, b) else max(4, round(f * (0.25 if jump > 0.3 else 0.17)))
         blend = 0 if blend and (seams.talking(a / f - blend / f, a / f) + seams.talking(b / f, (b + blend) / f)) > 0.08 else blend
+        blend = 0 if soft_out or soft_in else own or blend
+        # Loud music that would stop dead rings out instead, shorter where someone speaks next
+        ring, ta, tb = 0.0, a / f + d, b / f + d
+        if a > 0 and b < n and seams.loud(ta - 0.4, 0.4) - seams.loud(tb + 0.5, 0.4) > 6 and seams.music(ta) > 0.3 and seams.talking(ta - 1.0, ta) < 0.05:
+            ring = 1.2 if seams.talking(tb, tb + 1.2) > 0.1 else 2.4
         ends = a == 0 or b == n
         grade = 100 if ends else int(max(5, min(100, 100 - (0 if clean else 18) - jump * (22 if blend else 45) - min(35, sc * 4))))
-        cuts.append({"id": _id("cut", a, b), "a": int(a), "b": int(b), "ids": sorted(set(ids)), "shift": d, "fade": fade, "blend": int(blend), "clean": bool(clean), "grade": grade})
+        cuts.append({"id": _id("cut", a, b), "a": int(a), "b": int(b), "ids": sorted(set(ids)), "shift": d, "fade": fade, "blend": int(blend), "clean": bool(clean), "grade": grade,
+                     "dim_out": soft_out, "dim_in": soft_in, "ring": ring})
     inside = lambda t0, t1: any(c["a"] / f <= t0 and t1 <= c["b"] / f + 0.05 for c in cuts)
     lifts = [{"a": x["start"], "b": x["end"], "ids": [x["id"]], "text": x["text"], "what": [x["what"]], "sure": x["sure"]} for x in gone if x["kind"] == "word" and way != "cut" and not inside(x["start"], x["end"])]
     lifts += [{"a": m["a"], "b": m["b"], "ids": [m["id"]], "text": "", "what": [], "sure": 1} for m in settings.get("mine", []) if m["way"] == "mute" and m["a"] * f < n]
