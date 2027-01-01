@@ -43,7 +43,7 @@ const T = {
     on: "Tell me when there is a newer version", here: v => `This is version ${v}.`, there: v => `There is a newer Matinee: version ${v}.`, site: "Open the website", off: "Don’t tell me any more",
   },
   ten: {
-    title: "Try ten minutes first", what: "See on a short stretch whether your limits fit. What Matinee sees and hears there is used again for the whole film, and your choices come along.",
+    title: "Try ten minutes first", what: "See on a short stretch whether your limits fit. What Matinee sees there is used again for the whole film, and your choices come along.",
     again: "See on a short stretch how your limits work out. The result you have stays.", from: "From (hours:minutes:seconds)", start: "Try ten minutes", go: "Go through these ten minutes",
     only: "A try of ten minutes", comes: "Change what you like. Your limits and choices are used for the whole film.", whole: "Go on to the whole film",
   },

@@ -1,7 +1,7 @@
 """Ten minutes of a film first, to see whether the limits fit, before the whole film takes its hour.
 
 The stretch is a small film of its own in the library, so everything works on it as on any other. It lies on the same grid of
-pictures as the whole film. What was seen and heard there is lent to the whole scan, and the choices made there come along.
+pictures as the whole film. What was seen there is lent to the whole scan, the words are listened to again, and the choices made there come along.
 """
 import hashlib
 import math
@@ -90,6 +90,4 @@ def lend(m, info, lib):
             a = int(a)
             if (a or not first) and a + step + models.Cuts.AHEAD + 100 < n:   # near its ends the stretch couldn't see what comes before or after
                 done.cuts.setdefault(str(first + a), x)
-        t = first / float(media.fps(part))
-        done.words.setdefault("part", {"from": t, "to": t + data["sound"], "language": data["language"], "words": [[round(a + t, 3), round(b + t, 3), *w] for a, b, *w in data["words"]]})
     return give
