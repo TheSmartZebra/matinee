@@ -45,6 +45,16 @@ class Folder:
 
 # --- reading the file ---
 
+def _part(info):
+    """For a try of ten minutes: how to read just those, in pictures on the whole film's grid and in sound."""
+    if "first" not in info:
+        return [], "", ""
+    f, a = media.fps(info), info["first"]
+    k, n = max(0, a - 100), round(info["duration"] * f)   # a little early, then counted, as in render.frames()
+    return (["-ss", f"{float(k / f):.6f}", "-t", f"{float((a - k + n) / f) + 2:.3f}"], f",trim=start_frame={a - k}:end_frame={a - k + n},setpts=PTS-STARTPTS",
+            f",atrim=start={float((a - k) / f):.6f}:duration={float(n / f):.6f},asetpts=PTS-STARTPTS")
+
+
 def _pictures(folder, info, tick, stop, seen=lambda x, last: None):
     """One pass over the film: tiny frames for shot finding (each batch goes to `seen`), two stills a second, and a light
     copy to play in the window."""
@@ -53,12 +63,13 @@ def _pictures(folder, info, tick, stop, seen=lambda x, last: None):
     every = max(1, round(float(f) / 2))
     shutil.rmtree(folder / "stills", ignore_errors=True)
     (folder / "stills").mkdir(exist_ok=True)
+    seek, pics, heard = _part(info)
     square = "scale=trunc(iw*sar/2)*2:ih,setsar=1"
-    graph = (f"[0:{info['vindex']}]{media.grid(info)},split[a][b];[a]scale={TINY[1]}:{TINY[0]}:flags=area,format=rgb24[tiny];"
+    graph = (f"[0:{info['vindex']}]{media.grid(info)}{pics},split[a][b];[a]scale={TINY[1]}:{TINY[0]}:flags=area,format=rgb24[tiny];"
              f"[b]{square},scale=-2:'trunc(min(480,ih)/2)*2':flags=fast_bilinear,{media.tonemap(info)}format=yuv420p,split[p][q];[q]select='not(mod(n,{every}))',scale=-2:270[still]")
-    sound = ["-map", f"0:{info['aindex']}", "-af", "aresample=async=1:first_pts=0", "-ac", "2", "-c:a", "aac", "-b:a", "160k"] if info["aindex"] is not None else []
+    sound = ["-map", f"0:{info['aindex']}", "-af", "aresample=async=1:first_pts=0" + heard, "-ac", "2", "-c:a", "aac", "-b:a", "160k"] if info["aindex"] is not None else []
     err = open(folder / "decode.log", "wb")
-    p = media.popen([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-i", info["path"], "-filter_complex", graph,
+    p = media.popen([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", *seek, "-i", info["path"], "-filter_complex", graph,
                      "-map", "[tiny]", "-f", "rawvideo", "-", "-map", "[still]", "-fps_mode", "passthrough", "-q:v", "4", "-start_number", "0", folder / "stills/%06d.jpg",
                      "-map", "[p]", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25", "-g", str(int(float(f) * 2)), *sound, "-movflags", "+faststart", folder / "proxy.mp4"],
                     stdout=-1, stderr=err)
@@ -99,8 +110,9 @@ def _sound(folder, info):
     a = next(s for s in info["audio"] if s["index"] == info["aindex"])
     # Talking sits in the centre channel of surround sound; leaning on it makes words clearer.
     mono = "pan=mono|c0=0.7*FC+0.25*FL+0.25*FR" if a["channels"] >= 5 else "aformat=channel_layouts=mono"
-    even = "aresample=async=1:first_pts=0"
-    media.run([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-i", info["path"],
+    seek, _, heard = _part(info)
+    even = "aresample=async=1:first_pts=0" + heard
+    media.run([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", *seek, "-i", info["path"],
                "-map", f"0:{info['aindex']}", "-af", f"{even},{mono}", "-ar", "16000", "-f", "f32le", folder / "voice.raw",
                "-map", f"0:{info['aindex']}", "-af", f"{even},aformat=channel_layouts=mono", "-ar", "16000", "-f", "f32le", folder / "mono.raw"])
 
@@ -375,7 +387,7 @@ class Kept:
     def __init__(self, folder, info):
         try:
             s = os.stat(info["path"])
-            key = [VERSION, info["path"], s.st_size, s.st_mtime_ns, info["vindex"], info["aindex"], info["fps"]]
+            key = [VERSION, info["path"], s.st_size, s.st_mtime_ns, info["vindex"], info["aindex"], info["fps"], *([info["first"]] if "first" in info else [])]
         except OSError:
             key = None
         d = folder.read("half.json") or {}
@@ -433,7 +445,7 @@ def settle(new, folder):
     new.dir.rmdir()
 
 
-def scan(folder, info, custom=(), progress=lambda stage, f: None, stop=lambda: False):
+def scan(folder, info, custom=(), progress=lambda stage, f: None, stop=lambda: False, lend=None):
     """Fills the folder: info.json, scan.json, quick.json, scores.npz, keep.npy, stills/, proxy.mp4. Everything runs side by
     side: the film is read once, and what is read is looked at and listened to at the same time."""
     new = Folder(folder / "new")
@@ -442,13 +454,15 @@ def scan(folder, info, custom=(), progress=lambda stage, f: None, stop=lambda: F
         raise RuntimeError(f"There isn't enough free space. Looking through this film needs about {need / 1e9:.0f} GB.")
     new.write("info.json", info)
     done, over = Kept(new, info), threading.Event()
+    if lend:
+        lend(done)
     crew, cutters = ThreadPoolExecutor(models.CREW), ThreadPoolExecutor(models.CUTTERS)
     try:
         with media.awake():
             data = _scan(new, info, custom, progress, lambda: stop() or over.is_set(), done, crew, cutters, over)
         if stop():   # the last moment to stop: the old scan is still untouched
             raise Stopped()
-        done.drop()
+        done.save(0) if "first" in info else done.drop()
     except BaseException:
         done.save(0)
         raise
@@ -512,6 +526,9 @@ def _scan(folder, info, custom, progress, stop, done, crew, cutters, over):
     if info["aindex"] is not None:
         _sound(folder, info)
         cues = subtitles(folder, info)
+        if "first" in info:
+            t = info["first"] / f
+            cues = [[max(0, a - t), b - t, x] for a, b, x in cues if b > t and a < t + info["duration"]]
         if (folder / "voice.raw").stat().st_size:
             voice, mono = (np.memmap(folder / x, np.float32, "r") for x in ("voice.raw", "mono.raw"))
     noises, stills, keep, luma, sent = [], [], [], [], 0

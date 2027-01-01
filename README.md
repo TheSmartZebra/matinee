@@ -23,6 +23,7 @@ Both warnings appear because the files aren't signed with a paid certificate. Ev
 
 - No scan is perfect. Look through the lists before showing a film to a child.
 - A cut can't always be hidden: continuous music or a single long shot may give it away. Matinee marks those joins "Worth checking".
+- Once a day, Matinee asks GitHub for the number of the newest version. Nothing about you or your films is in that request, and it can be turned off in Settings. "Phone and TV at home" is off until you switch it on; it isn't encrypted and is meant for your own home network.
 - For films you own, for your own use at home. Don't share, sell or publicly show edited copies; you are responsible for having the right to make one. In the US, the Family Movie Act covers skipping and muting while you watch, as long as no edited copy is saved. A saved copy falls outside it, and other countries differ. "Watch edited" and the Kodi skip list make no copy. This isn't legal advice.
 - Matinee is not affiliated with or endorsed by any film studio or rating body.
 - Films with copy protection can't be opened, and Matinee doesn't remove protection.

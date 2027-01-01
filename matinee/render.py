@@ -483,6 +483,8 @@ def subtitles(cues, plan, f, lifts=(), own=(), total=None):
             x, y = (x, at(c["a"] / f)) if x is not None else (at(c["b"] / f), y)
             if x is None or y is None or y - x < 0.6:
                 continue
+        if any(not l["text"] and min(b, l["b"]) - max(a, l["a"]) > 0.5 * (b - a) for l in lifts):
+            continue   # said where the person wants no voices
         near = [l for l in lifts if l["a"] < b + 0.6 and l["b"] > a - 0.6 and l["text"]]
         text = hush(text, {w for l in near for w in l.get("what", [])}, own) if near else text
         for l in near:
@@ -593,7 +595,7 @@ def _export(folder, info, data, plan, settings, dest, progress=lambda stage, f: 
         parts, total = layout_of(plan, n)
         if not 0 < total <= n or any(not 0 <= c["a"] < c["b"] <= n for c in plan["cuts"]):
             raise RuntimeError("One of the cuts lies outside the film. Remove it and try again.")
-        srt = subtitles(data["cues"], plan, f, plan["lifts"], settings.get("own_words", []), total / f)
+        srt = subtitles(data["cues"], plan, f, plan["lifts"] + plan.get("cut_words", []), settings.get("own_words", []), total / f)
         work[1].write_text(srt, "utf8")
         work[2].write_text(chapters(info, plan, f, total / f), "utf8")
         w, h = info["width"] // 2 * 2, info["height"] // 2 * 2
@@ -664,17 +666,27 @@ def verify(path, sent, total, f, sound):
     return {"frames": got}
 
 
+def light(folder, info):
+    """The film's light copy, in the same terms as the film itself."""
+    small = {**info, "path": str(folder / "proxy.mp4"), "vindex": 0, "interlaced": False, "hdr": False}
+    pr = media.probe(small["path"])
+    small.update(audio=[{**s, "index": s["index"]} for s in pr["audio"]], aindex=pr["aindex"], sar="1:1", color=pr["color"], pix=pr["pix"])
+    return small, pr["width"], pr["height"]
+
+
+def nearby(plan, first, last):
+    """The same edit for the frames first..last alone, counted from `first`. Times in seconds stay those of the film."""
+    return {"cuts": [{**c, "a": max(0, c["a"] - first), "b": min(last, c["b"]) - first} for c in plan["cuts"] if c["b"] > first and c["a"] < last], "lifts": plan["lifts"], "softs": plan["softs"]}
+
+
 def preview(folder, info, data, plan, settings, at, dest, edited=True, side=4.0):
     """A few seconds around one edit, made by the same code as the finished film, from the light copy."""
     f, n = float(media.fps(info)), data["frames"]
     lo, hi = at
     first, last = max(0, int(lo - side * f)), min(n, int(hi + side * f))
-    small = {**info, "path": str(folder / "proxy.mp4"), "vindex": 0, "interlaced": False, "hdr": False}
-    pr = media.probe(small["path"])
-    small.update(audio=[{**s, "index": s["index"]} for s in pr["audio"]], aindex=pr["aindex"], sar="1:1", color=pr["color"], pix=pr["pix"])
+    small, w, h = light(folder, info)
     use = plan if edited else {"cuts": [], "lifts": [], "softs": []}
-    near = {"cuts": [{**c, "a": max(0, c["a"] - first), "b": min(last, c["b"]) - first} for c in use["cuts"] if c["b"] > first and c["a"] < last], "lifts": use["lifts"], "softs": use["softs"]}
-    m, w, h = last - first, pr["width"], pr["height"]
+    near, m = nearby(use, first, last), last - first
     wav = folder / f"{Path(dest).stem}.wav"
     try:
         ins = []

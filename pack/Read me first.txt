@@ -10,4 +10,4 @@ Matinee is free and isn't registered with Apple, which costs money every year.
 You only do this once.
 
 Needs macOS 13 or newer, on an Apple or Intel chip.
-Your films stay on this Mac, unless you pick an online helper in Matinee yourself.
+Your films stay on this Mac. Only if you pick an online helper in Matinee yourself, it gets small stills and lines of dialogue. Once a day Matinee looks on GitHub for a newer version; you can turn that off in Settings.
