@@ -32,7 +32,8 @@
 <li>Look through the lists. <b>Going</b> is what will be taken out, <b>Staying</b> is what was found but kept, and <b>Joins</b> shows how well each cut is hidden. Change anything you like, and use <b>Preview join</b> on the ones marked “Worth checking”.</li>
 <li>Click <b>Make the film</b>. Matinee saves a new file and leaves your original as it is.</li>
 </ol>
-<p>If you don’t want to make a copy, <b>Watch edited</b> skips and silences those parts while the film plays. <b>Save Kodi skip list</b> does much the same in Kodi, a free media player, but it can’t soften loud bangs, and words known only from the subtitles are silenced at a guessed moment.</p>
+<p>If you don’t want to make a copy, <b>Watch edited</b> skips and silences those parts while the film plays, and saves nothing. It shows Matinee’s small working copy of the picture, not the original, doesn’t soften loud bangs, and stops when the window is hidden. In a window of Chromium, Chrome, Brave, Edge or WebView2 the joins are nearly seamless; elsewhere there is a short pause at each. <b>Save Kodi skip list</b> does much the same in Kodi, a free media player, but it can’t soften loud bangs, and words known only from the subtitles are silenced at a guessed moment.</p>
+<p>When much of a film would go, Matinee says so, and it may say that the film is probably not for that age. Under <b>Biggest gaps</b> it lists the longest stretches that go, with a line that is lost. Both are rough guides: Matinee can’t tell what a story is really about, it has missed films that don’t suit an age, and saying nothing is no approval. If you don’t know a film, read about it first.</p>
 <p>No scan is perfect, so look through the lists before you show a film to a child. The flashing lights setting is a help, not a medical test.</p>
 
 <h2 id="privacy">Second look and privacy</h2>
@@ -62,7 +63,7 @@
 <p>Your films, and the ones you made, stay where they are. The working files are only Matinee’s notes, small previews, settings, saved keys and, if you downloaded it, the second-look model.</p>
 
 <h2 id="law">Is this allowed?</h2>
-<p>Matinee is for films you own, at home. In the US, the <a href="https://www.law.cornell.edu/uscode/text/17/110">Family Movie Act</a> covers skipping and muting while you watch, as long as no edited copy is saved. A saved copy falls outside it, and other countries differ. “Watch edited” and the Kodi skip list make no copy. This isn’t legal advice.</p>
+<p>Matinee is for films you own, for your own use at home. Don’t share, sell or publicly show edited copies. You are responsible for having the right to make one. In the US, the <a href="https://www.law.cornell.edu/uscode/text/17/110">Family Movie Act</a> covers skipping and muting while you watch, as long as no edited copy is saved. A saved copy falls outside it, and other countries differ. “Watch edited” and the Kodi skip list make no copy. This isn’t legal advice. Matinee is not affiliated with or endorsed by any film studio or rating body, and it doesn’t unlock protected films.</p>
 
 <h2 id="licence">Licence</h2>
 <p>Matinee is free and open source under the MIT licence. You may use, copy, change and share it, as long as the text below stays with it. The <a href="https://github.com/TheSmartZebra/matinee">source code</a> is on GitHub.</p>
@@ -90,10 +91,12 @@
 <tr><td><a href="https://huggingface.co/unsloth/Qwen3.5-4B-GGUF">Qwen3.5 4B</a> (optional download)</td><td>The on-device second look</td><td>Apache 2.0</td></tr>
 <tr><td><a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a></td><td>Running the second look on your computer</td><td>MIT</td></tr>
 <tr><td><a href="https://ffmpeg.org">FFmpeg</a>, <a href="https://github.com/BtbN/FFmpeg-Builds">Windows and Linux build</a>, <a href="https://ffmpeg.martin-riedl.de">Mac build</a> with x264 and x265</td><td>Reading and writing films. A separate program. Exact source: Windows and Linux <a href="https://github.com/FFmpeg/FFmpeg/tree/945159fc5ba05803b630b64bfe62ace6d50b85ad">FFmpeg 945159fc5b</a> with <a href="https://github.com/BtbN/FFmpeg-Builds/tree/c749f2e6531ef8ff4b83c5babe7af739d5243aa6">these build scripts</a>; Mac <a href="https://ffmpeg.org/releases/ffmpeg-8.1.2.tar.xz">FFmpeg 8.1.2</a> with <a href="https://git.martin-riedl.de/ffmpeg/build-script">these</a></td><td>GPL 3</td></tr>
-<tr><td>Python, NumPy, Pillow, CTranslate2, ONNX Runtime, tokenizers</td><td>Running it all</td><td>Their own open licences, in <code>licenses</code> and <code>lib/*.dist-info</code></td></tr>
+<tr><td>Python, NumPy, Pillow, CTranslate2, ONNX Runtime, tokenizers, tqdm, certifi (MPL 2.0)</td><td>Running it all</td><td>Their own open licences, in <code>licenses</code> and <code>lib/*.dist-info</code></td></tr>
 <tr><td><a href="https://github.com/ronaldoussoren/pyobjc">PyObjC</a></td><td>The Mac window</td><td>MIT</td></tr>
 <tr><td><a href="https://developer.microsoft.com/microsoft-edge/webview2/">WebView2 loader</a></td><td>The Windows window</td><td>BSD 3-Clause</td></tr>
 <tr><td><a href="https://github.com/microsoft/DirectML">DirectML</a></td><td>Using the graphics card on Windows</td><td>Microsoft’s own terms, free to redistribute</td></tr>
+<tr><td>OpenSSL, Vulkan loader, LLVM OpenMP, GCC’s libgomp</td><td>Small libraries the above need, where a system may lack them</td><td>Apache 2.0, Apache 2.0, Apache 2.0 with LLVM exception, GPL 3 with the GCC runtime exception</td></tr>
+<tr><td>NSIS</td><td>The Windows installer</td><td>zlib licence</td></tr>
 <tr><td>Microsoft Visual C++ runtime</td><td>Needed by the above on Windows</td><td>Microsoft redistributable terms</td></tr>
 </tbody>
 </table>
