@@ -102,7 +102,7 @@ def notes(found, picks):
     return {x["id"]: {k: x[k] for k in MARK if k in x} for x in found if x["id"] in picks}
 
 
-STRICT = ("remove", "calm", "keep")   # what a person can choose for a finding, the strictest first
+STRICT = ("remove", "blur-off", "blur-low", "blur", "calm", "keep")   # what a person can choose for a finding, the strictest first
 
 
 def carry(found, picks, marks, f):
@@ -152,9 +152,9 @@ def wanted(x, settings):
 
 
 def way(x, settings):
-    """What happens to a finding: "cut", "calm" (it stays, easier to bear) or "keep"."""
+    """What happens to a finding: "cut", "blur" (also "blur-low" and "blur-off": what its sound does), "calm" or "keep"."""
     pick = settings.get("picks", {}).get(x["id"])
-    return "calm" if pick == "calm" and x["kind"] == "scene" else "cut" if wanted(x, settings) else "keep"
+    return pick if x["kind"] == "scene" and pick in STRICT[1:-1] else "cut" if wanted(x, settings) else "keep"
 
 
 # --- choosing where to cut ---
@@ -380,6 +380,8 @@ def make(folder, info, data, found, settings):
     softs = [{"a": x["a"] / f, "b": x["b"] / f, "ids": [x["id"]]} for x in gone if x["kind"] == "sound" and not inside(x["a"] / f, x["b"] / f)]
     hand = lambda w: [(int(m["a"] * f), int(np.ceil(m["b"] * f)), [m["id"]]) for m in settings.get("mine", []) if m["way"] == w and m["a"] * f < n]
     veils = veil.calm(seams, [(x["a"], x["b"], [x["id"]]) for x in found if way(x, settings) == "calm"] + hand("calm"), softs)
+    hide = [(x["a"], x["b"], [x["id"]], way(x, settings)[5:]) for x in found if way(x, settings).startswith("blur")]
+    veils += veil.blur(seams, hide + [(*x, w[5:]) for w in ("blur", "blur-low", "blur-off") for x in hand(w)], folder, data, settings.get("boxes", []))
     removed = sum(c["b"] - c["a"] for c in cuts)
     return {"cuts": cuts, "lifts": joined, "softs": softs, "veils": veils, "keep": round((n - removed) / f, 2), "total": round(n / f, 2), "gone": [x["id"] for x in gone]}
 

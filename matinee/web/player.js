@@ -17,7 +17,7 @@ function screen_() {
     v.addEventListener("timeupdate", () => v === vid() && follow());
     v.addEventListener("loadedmetadata", () => v === vid() && snap());
     v.addEventListener("seeking", () => { temper(v); if (v !== vid()) return; drop(); if (filtering()) { hush(v, true); snap(); } });
-    v.addEventListener("seeked", () => { if (v === vid()) { hold(v); tick(); setTimeout(light, window.chrome ? 0 : 120); if (v.paused) rest(v); } });   // WebKit still shows the old picture for a moment
+    v.addEventListener("seeked", () => { if (v === vid()) { hold(v); tick(); setTimeout(light, window.chrome ? 0 : 160); if (v.paused) rest(v); } });   // WebKit still shows the old picture for a moment
     v.addEventListener("play", () => v === vid() && started());
     v.addEventListener("pause", () => {
       if (v !== vid() || cross && cross.frozen) return;
@@ -73,7 +73,7 @@ function melt(v, on, long) {   // the same over the length of a blend
 const late = v => v.gain ? 0 : .1;
 const hold = v => { v.hold = performance.now() + 1000 * late(v); };
 const rest = v => { if (!v.gain) setTimeout(() => { if (v === vid() && v.paused && !v.seeking && !cross) { v.hold = 0; hush(v, false); } }, 300); };   // the button must not show a mute the person didn't choose
-const silent = (t, v) => film.plan.lifts.some(l => t > l.a - .1 - late(v) * v.playbackRate && t < l.b + .06);
+const silent = (t, v) => film.plan.veils.some(x => x.sound === "off" && t > x.a / film.fps - .1 - late(v) * v.playbackRate && t < x.b / film.fps + .06) || film.plan.lifts.some(l => t > l.a - .1 - late(v) * v.playbackRate && t < l.b + .06);
 
 // A hidden window is given too little time to skip and silence at the right moment
 document.addEventListener("visibilitychange", () => { if (document.hidden && vid() && filtering()) vid().pause(); });
@@ -91,7 +91,7 @@ function snap() {   // never stands on a removed picture, playing or not
   else { v.pause(); hush(v, true); }
 }
 function light() {
-  const v = vid(); if (!v || v.seeking || filtering() && within(v.currentTime)) return;
+  const v = vid(); if (v) temper(v); if (!v || v.seeking || filtering() && within(v.currentTime)) return;
   v.dark = false; shine(v, v.currentTime);
 }
 const shine = (v, t) => { v.style.opacity = v.dark ? 0 : filtering() ? glow(t) : 1; };

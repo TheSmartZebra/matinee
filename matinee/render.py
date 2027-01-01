@@ -713,5 +713,7 @@ def preview(folder, info, data, plan, settings, at, dest, edited=True, side=4.0)
 
 def edl(plan, f, way="mpv"):
     """The same edit as a list for Kodi, so the original can be watched filtered without making any copy."""
-    rows = [(c["a"] / f, c["b"] / f, 0) for c in plan["cuts"]] + [(x["a"] - 0.03, x["b"] + 0.05, 1) for x in plan["lifts"]]
+    # A player that can't blur has to skip what was to be blurred
+    gone = veil.spans([(c["a"], c["b"], []) for c in [*plan["cuts"], *(v for v in plan["veils"] if v["way"] == "blur")]], 0)
+    rows = [(a / f, b / f, 0) for a, b, _ in gone] + [(x["a"] - 0.03, x["b"] + 0.05, 1) for x in plan["lifts"]]
     return "".join(f"{a:.3f}\t{b:.3f}\t{k}\n" for a, b, k in sorted(rows))

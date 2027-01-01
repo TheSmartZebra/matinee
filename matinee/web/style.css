@@ -74,6 +74,10 @@ details[open] summary::before{transform:rotate(90deg)}
 .screen{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:16/9}
 .screen:fullscreen{border-radius:0}
 video{position:absolute;inset:0;width:100%;height:100%;display:block}
+.opts{margin-top:6px;flex-wrap:wrap}.opts select,.opts button{width:auto;padding:4px 9px;font-size:13px}
+.cover{position:absolute;z-index:3;pointer-events:none}
+.draw+.row input{width:100%}
+.draw{position:relative;touch-action:none;cursor:crosshair;background:#000;border-radius:6px;overflow:hidden;user-select:none}.draw img{display:block;width:100%}.draw .frame{position:absolute;border:2px solid #fff;outline:2px solid var(--cut);background:#fff3;pointer-events:none}
 #altered{position:absolute;left:0;right:0;top:0;z-index:4;padding:12px 56px 12px 16px;color:#fff;background:#000b;font-size:15px;visibility:hidden;opacity:0;transition:opacity .4s,visibility .4s;pointer-events:none}
 #altered.on{visibility:visible;opacity:1}
 #full{position:absolute;right:8px;top:8px;z-index:5;padding:2px 9px;color:#fff;background:#0009;border-color:#fff6;opacity:0}

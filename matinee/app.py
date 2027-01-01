@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, catalog, judge, look, media, models, plan, render, scan, story, window
+from . import VERSION, catalog, judge, look, media, models, plan, render, scan, story, track, window
 
 WEB = Path(__file__).parent / "web"
 LIB = media.ROOT / "library"
@@ -80,7 +80,7 @@ def load_key(kind):
 
 def fresh_settings():
     p = catalog.PRESETS["little"]
-    return {"preset": "little", "scenes": dict(p["scenes"]), "words": dict(p["words"]), "own_words": [], "own_scenes": [], "picks": {}, "mine": [], "word_way": "lift", "quality": "good"}
+    return {"preset": "little", "scenes": dict(p["scenes"]), "words": dict(p["words"]), "own_words": [], "own_scenes": [], "picks": {}, "mine": [], "boxes": [], "word_way": "lift", "quality": "good"}
 
 
 def merged(old, b):
@@ -89,6 +89,13 @@ def merged(old, b):
     s["picks"] = {k: v for k, v in {**s["picks"], **b.get("picks", {})}.items() if v}
     s["mine"] = [m for m in s["mine"] if m["id"] not in b.get("mine_drop", [])] + b.get("mine_add", [])
     return s
+
+
+def check_box(b):
+    """The part of the picture to blur in one shot: the frame it was marked on, and left, top, width and height as shares."""
+    x, y, w, h = (round(min(1.0, max(0.0, float(v))), 4) for v in b["box"])
+    w, h = round(min(w, 1 - x), 4), round(min(h, 1 - y), 4)
+    return {"at": max(0, int(b["at"])), "box": [x, y, w, h]} if w > 0.01 and h > 0.01 else None
 
 
 def check_settings(s):
@@ -101,7 +108,8 @@ def check_settings(s):
     for k in ("own_words", "own_scenes"):
         d[k] = list(dict.fromkeys(re.sub(r"\s+", " ", str(x)).strip().lower()[:60] for x in s.get(k, []) if str(x).strip()))[:60]
     d["picks"] = {str(k): v for k, v in s.get("picks", {}).items() if v in plan.STRICT}
-    d["mine"] = [{"id": str(m["id"])[:20], "way": m["way"] if m.get("way") in ("mute", "calm") else "cut", "a": float(m["a"]), "b": float(m["b"])} for m in s.get("mine", []) if float(m["b"]) > float(m["a"]) >= 0]
+    d["mine"] = [{"id": str(m["id"])[:20], "way": m["way"] if m.get("way") in ("mute", *plan.STRICT[1:-1]) else "cut", "a": float(m["a"]), "b": float(m["b"])} for m in s.get("mine", []) if float(m["b"]) > float(m["a"]) >= 0]
+    d["boxes"] = [b for b in map(check_box, s.get("boxes", [])) if b][:500]
     d["word_way"] = "cut" if s.get("word_way") == "cut" else "lift"
     d["quality"] = s.get("quality") if s.get("quality") in ("best", "good", "small") else "good"
     return d
@@ -120,7 +128,7 @@ class Movie:
     def __init__(self, id):
         self.id, self.folder, self.lock = id, scan.Folder(LIB / id), threading.RLock()
         self.info = self.folder.read("info.json")
-        self.settings = self.folder.read("settings.json") or fresh_settings()
+        self.settings = {**fresh_settings(), **(self.folder.read("settings.json") or {})}   # older ones know fewer things
         self._load()
         render.sweep(self.folder)
 
@@ -597,6 +605,16 @@ def clip(m, b):
     return {"url": f"/media/{m.id}/{name}"}
 
 
+def mark(m, b):
+    """A box drawn on one picture of a shot. It is followed through that shot; without a box, all of the picture is blurred again."""
+    here = track.shot(m.data, int(b["at"]))
+    box = check_box(b) if b.get("box") else None
+    if box:
+        track.find(m.folder, m.info, m.data, box)
+    with m.lock:
+        m.change({**m.settings, "boxes": [x for x in m.settings["boxes"] if not here[0] <= x["at"] < here[1]] + ([box] if box else [])})
+
+
 def post(path, b):
     if path == "pick":   # the system's own Open or Save window; the page then sends the path like a typed one
         return {"path": window.choose(b.get("save") is True, tidy(b.get("where") or ""))}
@@ -654,6 +672,8 @@ def post(path, b):
     if path == "settings":
         with m.lock:
             m.change(merged(m.settings, b))
+    elif path == "box":
+        mark(m, b)
     elif path == "scan":
         start_scan(m, bool(b.get("only_review")), b.get("track"))
     elif path == "export":
@@ -828,7 +848,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not isinstance(e, (RuntimeError, judge.Refused, KeyError, OSError)):
                         traceback.print_exc()
                     got[:] = {"error": plain(e), "failed": True}, 400
-            if path not in ("pick", "clip"):
+            if path not in ("pick", "clip", "box"):
                 work()
                 return self._json(*got)
             t = threading.Thread(target=work, daemon=True)

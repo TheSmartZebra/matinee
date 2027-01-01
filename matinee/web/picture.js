@@ -1,12 +1,31 @@
 "use strict";
 // Scenes that stay but are made easier to bear: how "Watch edited" shows them, and the choices in the list.
-const DARK = .8, PALE = .55, MOST_SOFT = .355;   // the same numbers as in the finished film
+const DARK = .8, PALE = .55, MOST_SOFT = .355, BLUR = 1 / 10;   // the same numbers as in the finished film
 
 // --- while it plays ---
 function share(v, i) {   // how much of its effect a stretch has at frame i, as in the finished film
   if (i >= v.a && i < v.b) return 1;
   const x = i < v.a ? (i - v.a + v.rise + 1) / (v.rise + 1) : (v.b + v.fall - i) / (v.fall + 1);
   return x > 0 && x < 1 ? .5 - .5 * Math.cos(Math.PI * x) : 0;
+}
+const PARTS = CSS.supports("backdrop-filter", "blur(1px)");
+function hidden(v, t, rate) {   // [how much, which part], a little early and late: a page can't hit one picture
+  const a = Math.floor((t - .05) * film.fps), b = Math.ceil((t + .18 * rate) * film.fps); let m = 0, r = null, all = !v.area;
+  for (let i = a; i <= b; i++) {
+    const s = share(v, i); if (!s) continue; m = Math.max(m, s);
+    const q = v.area && v.area.boxes[i - v.area.from]; if (!q) all = true; else r = r ? [Math.min(r[0], q[0]), Math.min(r[1], q[1]), Math.max(r[2], q[2]), Math.max(r[3], q[3])] : q;
+  }
+  return [m, all ? null : r];
+}
+function cover(v, parts) {   // lies over the player, where the finished film blurs a part
+  const l = v.covers ||= [];
+  while (l.length < parts.length) { const e = el("div", { class: "cover" }); v.parentNode.append(e); l.push(e); }
+  const W = v.clientWidth, H = v.clientHeight, k = Math.min(W / (v.videoWidth || 16), H / (v.videoHeight || 9)), w = k * (v.videoWidth || 16), h = k * (v.videoHeight || 9), soft = .02 * h;
+  l.forEach((e, n) => {
+    const r = parts[n], at = r ? [(W - w) / 2 + r[0] * w - soft, (H - h) / 2 + r[1] * h - soft, (r[2] - r[0]) * w + 2 * soft, (r[3] - r[1]) * h + 2 * soft].map(Math.round) : null, key = at && v.style.opacity > .05 ? at.join() : "";
+    if (e.key === key) return; e.key = key; e.style.display = key ? "block" : "none";
+    if (key) Object.assign(e.style, { left: at[0] + "px", top: at[1] + "px", width: at[2] + "px", height: at[3] + "px", backdropFilter: `blur(${Math.round(BLUR * h)}px)` });
+  });
 }
 function loudness(t) {   // 1: as it is in the film
   let g = 1;
@@ -20,9 +39,19 @@ function loudness(t) {   // 1: as it is in the film
 }
 function temper(v) {
   const on = filtering(), t = v.currentTime;
-  const m = on ? Math.max(0, ...film.plan.veils.map(x => x.way === "calm" ? share(x, t * film.fps) : 0)) : 0;
-  const look = m ? `brightness(${(1 - (1 - DARK) * m).toFixed(3)}) saturate(${(1 - (1 - PALE) * m).toFixed(3)})` : "";
+  const parts = []; let m = 0, b = 0;
+  if (on) for (const x of film.plan.veils) {
+    if (x.way === "calm") m = Math.max(m, share(x, t * film.fps));
+    else { const [h, r] = hidden(x, t, v.playbackRate); if (r && !alone() && PARTS) parts.push(r); else b = Math.max(b, h); }
+  }
+  if (v.seeking && parts.length) b = 1;
+  // While it jumps, the old picture may still be there when the new place is already known
+  if (v.seeking) v.wait = performance.now() + (window.chrome ? 0 : 150);
+  if (v.seeking || performance.now() < v.wait) b = Math.max(b, v.veil || 0);
+  v.veil = b;
+  const look = (m ? `brightness(${(1 - (1 - DARK) * m).toFixed(3)}) saturate(${(1 - (1 - PALE) * m).toFixed(3)}) ` : "") + (b ? `blur(${(Math.max(.004, BLUR * .1 ** (1 - b)) * v.clientHeight).toFixed(1)}px)` : "");
   if (v.look !== look) v.style.filter = v.look = look;
+  cover(v, b === 1 ? [] : parts);
   const g = on ? loudness(t + .02) : 1;
   if (Math.abs(g - (v.level ?? 1)) < .01) return;
   v.level = g; if (v.gain && !v.hushed) v.gain.gain.setTargetAtTime(g, tone.currentTime, .008);
@@ -31,29 +60,78 @@ const WATCHING = () => window.chrome ? "Skips, silences and softens as it plays,
   : "Skips and silences as it plays, in a light copy of the picture. Loud sounds aren’t turned down here. To judge a join, use “Preview join”.";
 
 // --- in the list ---
-const VEILED = "Made calmer";
-const MINE = { cut: "Your own cut", mute: "Your own silence", calm: "Made calmer by you" };
-const CHOSEN = { cut: " Removed by you.", calm: " Made calmer by you.", keep: " Kept by you." };
-const WAYS = [["cut", "Cut", "remove", "Cut it out"], ["calm", "Calmer", "calm", "Keep it, a little darker and paler, with its sudden loud sounds turned down"], ["keep", "Keep", "keep", "Keep it as it is"]];
-const mineIn = k => film.settings.mine.filter(m => k === (m.way === "calm" ? "veiled" : "going"));
+const VEILED = "Blurred or calmer";
+const MINE = { cut: "Your own cut", mute: "Your own silence", calm: "Made calmer by you", blur: "Blurred by you", "blur-low": "Blurred by you, sound lowered", "blur-off": "Blurred by you, without sound" };
+const CHOSEN = { cut: " Removed by you.", blur: " Blurred by you.", "blur-low": " Blurred by you.", "blur-off": " Blurred by you.", calm: " Made calmer by you.", keep: " Kept by you." };
+const WAYS = [["cut", "Cut", "remove", "Cut it out"], ["blur", "Blur", "blur", "Keep it, with the picture hidden behind a heavy blur"], ["calm", "Calmer", "calm", "Keep it, a little darker and paler, with its sudden loud sounds turned down"], ["keep", "Keep", "keep", "Keep it as it is"]];
+const veiled = w => w === "calm" || w.startsWith("blur");
+const mineIn = k => film.settings.mine.filter(m => k === (veiled(m.way) ? "veiled" : "going"));
 function softened() {   // a list of its own, as long as there is something in it
-  const l = moments(film.found.filter(x => x.way === "calm")), more = mineIn("veiled").length;
+  const l = moments(film.found.filter(x => veiled(x.way))), more = mineIn("veiled").length;
   if (l.length + more) return [["veiled", VEILED, l, more]];
   if (tab === "veiled") tab = "going";
   return [];
 }
 function choices(x, what) {
-  const seg = l => el("div", { class: "seg" }, l.map(([k, t, v, title]) => el("button", { class: k === "cut" ? "cut" : "", title, "aria-label": `${t}: ${what}`, "aria-pressed": String(x.way === k), onclick: () => pick(x.ids, v) }, t)));
+  const seg = l => el("div", { class: "seg" }, l.map(([k, t, v, title]) => el("button", { class: k === "cut" ? "cut" : "", title, "aria-label": `${t}: ${what}`, "aria-pressed": String(x.way.split("-")[0] === k), onclick: () => pick(x.ids, v) }, t)));
   if (x.kind === "word") return seg([["cut", "Remove", "remove"], ["keep", "Keep", "keep"]]);
   if (x.kind === "sound") return el("div", { class: "seg" }, [["Softer", "remove", x.on], ["Keep", "keep", !x.on]].map(([t, v, on]) => el("button", { "aria-label": `${t}: ${what}`, "aria-pressed": String(on), onclick: () => pick(x.ids, v) }, t)));
-  return [x.way === "calm" ? el("button", { "aria-label": "Preview " + what, onclick: preview({ a: x.start, b: Math.min(x.end, x.start + 20) }, "As it will be in the finished film") }, "Preview") : null, seg(WAYS)];
+  return [veiled(x.way) ? el("button", { "aria-label": "Preview " + what, onclick: preview({ a: x.start, b: Math.min(x.end, x.start + 20) }, "As it will be in the finished film") }, "Preview") : null, seg(WAYS)];
 }
+const options = (x, what) => x.way.startsWith("blur") ? el("div", { class: "row opts" },
+  el("select", { "aria-label": "Sound of " + what, onchange: e => pick(x.ids, e.target.value) }, SOUNDS.map(([v, t]) => el("option", { value: v, selected: x.way === v }, t))),
+  el("button", { "aria-label": "Choose what to hide in " + what, onclick: () => partDialog(x) }, "Only a part…")) : null;
 // A scene that was to stay can still lie in a cut for another reason. Better said than found out.
 function stillCut(x) {
   if (x.way === "cut" || x.kind !== "scene") return "";
   const c = film.plan.cuts.find(c => Math.min(c.b / film.fps, x.end) - Math.max(c.a / film.fps, x.start) > .5); if (!c) return "";
   const other = c.ids.map(i => film.found.find(y => y.id === i)).filter(y => y && y.kind === "scene" && y.end > x.start && y.start < x.end); if (!other.length) return "";
   return [` ${c.a / film.fps <= x.start + .1 && c.b / film.fps >= x.end - .1 ? "It is" : "Part of it is"} cut all the same, because of: ${[...new Set(other.map(y => y.name))].join(", ")}. `,
-    el("button", { class: "plain link", onclick: () => pick(other.map(y => y.id), WAYS.find(w => w[0] === x.way)[2]) }, "Do the same with those")];
+    el("button", { class: "plain link", onclick: () => pick(other.map(y => y.id), x.way) }, "Do the same with those")];
 }
-const ownWays = () => [el("option", { value: "calm" }, "Make it calmer")];
+const SOUNDS = [["blur", "Sound stays"], ["blur-low", "Sound lowered"], ["blur-off", "No sound"]];
+const ownWays = () => [["blur", "Blur the picture"], ["blur-low", "Blur the picture and lower the sound"], ["blur-off", "Blur the picture and silence the sound"]].map(([v, t]) => el("option", { value: v }, t)).concat(el("option", { value: "calm" }, "Make it calmer"));
+
+// --- only a part of the picture ---
+function partDialog(x) {
+  const f = film.fps, v0 = () => film.plan.veils.find(v => v.way === "blur" && x.ids.some(i => v.ids.includes(i))), v = v0(); if (!v) return;
+  const a = Math.round(x.start * f), b = Math.round(x.end * f), cuts = [a, ...v.shots.filter(s => s > a && s < b), b], shots = cuts.slice(1).map((e, i) => [cuts[i], e]).filter(s => s[1] - s[0] > 1);
+  let n = 0, at = 0, box = null;
+  const pic = el("img", { alt: "", draggable: false }), frame = el("div", { class: "frame" }), draw = el("div", { class: "draw", tabIndex: 0, role: "application", "aria-label": "The picture. Drag to draw a box. With the keyboard: arrow keys move it, with Shift they change its size." }, pic, frame);
+  const head = el("p", { class: "small" }), out = el("p", { class: "small", role: "status" }), time = el("input", { type: "range", step: 1, "aria-label": "Place in this shot" });
+  const go = el("button", { class: "go" }, "Use this box"), none = el("button", {}, "Blur all of the picture"), prev = el("button", {}, "Previous shot"), next = el("button", {}, "Next shot");
+  const mark = () => film.settings.boxes.find(m => m.at >= shots[n][0] && m.at < shots[n][1]);
+  const show = () => { frame.hidden = !box; if (box) ["left", "top", "width", "height"].forEach((k, i) => { frame.style[k] = box[i] * 100 + "%"; }); go.disabled = !box; };
+  const place = k => { at = k; pic.src = media("stills/" + String(k).padStart(6, "0") + ".jpg"); };
+  const tell = () => {
+    const v = v0(), m = mark(), [p, q] = shots[n], l = m && v && v.area ? v.area.boxes.slice(Math.max(0, p - v.area.from), q - v.area.from) : [], ok = l.filter(Boolean).length;
+    none.hidden = !m;
+    out.textContent = !m ? "In this shot all of the picture is blurred." : !ok ? "The box couldn’t be followed safely, so all of the picture is blurred in this shot. A box around something with clear edges may work." : ok >= l.length - 1 ? "The box is followed through all of this shot." : `The box is followed through ${Math.round(ok / l.length * 100)}% of this shot. All of the picture is blurred in the rest.`;
+  };
+  const shot = k => {
+    n = k; const [p, q] = shots[n], m = mark(), lo = Math.ceil(p / film.every), hi = Math.min(film.stills - 1, Math.floor((q - 1) / film.every)); if (hi < lo) { time.disabled = true; } else time.disabled = false;
+    head.textContent = `Shot ${n + 1} of ${shots.length}, at ${clock(p / f)}`; prev.disabled = !n; next.disabled = n === shots.length - 1;
+    time.min = Math.min(lo, hi); time.max = Math.max(lo, hi); box = m ? [...m.box] : null; time.value = m ? Math.round(m.at / film.every) : Math.round((lo + hi) / 2); place(+time.value); show(); tell();
+  };
+  const spot = e => { const r = pic.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height].map(z => Math.min(1, Math.max(0, z))); };
+  let from = null;
+  draw.onpointerdown = e => { from = spot(e); draw.setPointerCapture(e.pointerId); box = null; show(); };
+  draw.onpointermove = e => { if (!from) return; const [x1, y1] = spot(e), [x0, y0] = from; box = [Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)]; if (box[2] < .02 || box[3] < .02) box = null; show(); };
+  draw.onpointerup = draw.onpointercancel = () => { from = null; };
+  draw.onkeydown = e => {
+    const k = { ArrowLeft: [0, -.02], ArrowRight: [0, .02], ArrowUp: [1, -.02], ArrowDown: [1, .02] }[e.key]; if (!k) return; e.preventDefault(); box ||= [.35, .3, .3, .4];
+    const i = k[0] + (e.shiftKey ? 2 : 0); box[i] = Math.min(1, Math.max(e.shiftKey ? .04 : 0, box[i] + k[1])); box[2] = Math.min(box[2], 1 - box[0]); box[3] = Math.min(box[3], 1 - box[1]); show();
+  };
+  time.oninput = () => { place(+time.value); box = null; show(); };
+  prev.onclick = () => shot(n - 1); next.onclick = () => shot(n + 1);
+  const send = what => guard(async e => {
+    const t = e.currentTarget, was = t.textContent, all = [go, none, prev, next]; all.forEach(y => { y.disabled = true; }); t.textContent = "Following it…"; out.textContent = "This takes about as long as the shot.";
+    try { film = await api("box", { id: film.id, at: what ? at * film.every : shots[n][0], ...(what ? { box } : {}) }); results(); snap(); }
+    finally { const mine = box, k = at; t.textContent = was; all.forEach(y => { y.disabled = false; }); shot(n); if (what && !mark()) { box = mine; time.value = k; place(k); show(); } }
+  });
+  go.onclick = send(true); none.onclick = send(false);
+  dialog(el("h1", {}, "Hide only a part"), el("p", { class: "dim small" }, "Draw a box around what should be hidden. Matinee follows it through the shot with a wide margin. Wherever it isn’t sure, it blurs all of the picture. It hides only what is in your box, so check the preview."),
+    shots.length > 1 ? head : null, draw, el("div", { class: "row", style: { marginTop: "8px" } }, time), out,
+    el("div", { class: "row", style: { flexWrap: "wrap" } }, shots.length > 1 ? [prev, next] : null, none), el("div", { class: "end" }, el("button", { onclick: close }, "Close"), go));
+  shot(0);
+}
