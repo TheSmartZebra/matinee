@@ -55,7 +55,7 @@ main{flex:1;min-height:0;overflow:auto}
 .chips button[aria-pressed=true]{background:var(--act);color:var(--act-ink);border-color:var(--act)}
 .side{overflow-wrap:anywhere}
 .advice{border-left:3px solid var(--cut);padding:2px 0 2px 12px;margin:10px 0;overflow-wrap:anywhere}.advice p{margin:6px 0}
-.gaps{margin:10px 0}.gaps button{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;font-size:14px;line-height:1.4}
+.fold{border-top:1px solid var(--line);padding:9px 0}.fold summary{font-size:14px}.row+.fold,p+.fold{margin-top:12px}.fold>.row{margin-top:8px}.fold:last-child{padding-bottom:0}.gaps button{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;font-size:14px;line-height:1.4}
 details summary{cursor:pointer;font-weight:650;list-style:none;display:flex;gap:8px;align-items:baseline}
 details summary::before{content:"›";color:var(--dim);transition:transform .12s}
 details[open] summary::before{transform:rotate(90deg)}

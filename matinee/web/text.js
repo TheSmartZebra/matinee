@@ -32,6 +32,11 @@ const T = {
     film: "The edited film", full: "Full screen", altered: "This film is altered from what its director or copyright holder intended.",
     failed: "The film can’t be shown right now.", cant: "This browser can’t play the film. Try another one, such as Chrome, Firefox or Safari.", lost: "Lost the connection to Matinee. Trying again…",
   },
+  side: { checked: "How this film was checked", more: "More to do with this film" },
+  kodi: {
+    save: "Save Kodi skip list", what: "A skip list Kodi can use with your original, so no copy is made", saved: "Skip list saved", again: "Replace the skip list?",
+    fits: "Kodi uses it by itself when it plays the original film. It skips and silences, but it can’t soften bangs or make scenes calmer. Scenes you chose to blur and flashing lights you chose to soften are skipped, and words known only from the subtitles are silenced at a guessed moment.",
+  },
   captions: {
     show: "Subtitles", save: "Save subtitles", what: "The film’s own subtitles, without the removed words and timed for the edited film",
     saved: "Subtitles saved", fits: "They fit the edited film with the choices you have now. A film Matinee saves already has them inside.",
