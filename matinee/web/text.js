@@ -28,6 +28,11 @@ const T = {
   },
   more: { title: "Settings", open: "Settings", close: "Close", there: f => `There already is a file with this name: ${f}`, replace: "Replace", cancel: "Cancel" },
   summary: { title: "Parent’s summary", hint: "One page to print: what goes, what stays and may still need a talk, and the biggest gaps. No removed word is written out.", print: "Print", save: "Save as a file", saved: "Summary saved", again: "Replace the summary?" },
+  flash: {
+    title: "This film has flashing lights", when: t => `They come at ${t} and can trigger seizures in people with photosensitive epilepsy.`, watch: "Watch anyway",
+    scene: "This scene has flashing lights", risk: "They can trigger seizures in people with photosensitive epilepsy. The preview shows them as they are.", play: "Play anyway",
+    care: "This is a help only. It can miss flashes, and it doesn’t look for striped patterns. It isn’t medical advice and no guarantee that the film is safe. If someone watching has epilepsy or has ever had a seizure, ask their doctor first.",
+  },
   tv: {
     film: "The edited film", full: "Full screen", altered: "This film is altered from what its director or copyright holder intended.",
     failed: "The film can’t be shown right now.", cant: "This browser can’t play the film. Try another one, such as Chrome, Firefox or Safari.", lost: "Lost the connection to Matinee. Trying again…",
@@ -72,6 +77,7 @@ const T = {
     care: "Use it in your home network only, not in a hotel or café: the connection isn’t encrypted, so someone in the same network could look in. Paired devices get nothing else from this computer.",
     wall: "If a device can’t connect, this computer’s firewall may be in the way. Allow Matinee for private networks.",
     on: f => `Switch on for “${f}”`, off: "Switch off", first: "Open a film first. It is switched on for one film.", film: f => `Shows “${f}”.`, other: f => `Show “${f}” instead`,
+    words: "Words known only from the subtitles are silenced at an estimated moment, so part of one may still be heard.",
     phone: "Add a phone for going through scenes", tv: "Add a TV or tablet for watching",
     scan: "Point the phone’s camera at this, or open the address in its browser and type the code.", type: "Open this address in the TV’s or tablet’s browser and type the code.",
     code: "Code", left: s => `It works once, for ${Math.max(1, Math.round(s / 60))} more ${Math.round(s / 60) > 1 ? "minutes" : "minute"}.`, qr: "QR code with the address and the code",

@@ -43,7 +43,7 @@ async function scenes() {
     ahead: x => { fetch(at(x, "ready")).catch(() => {}); },
     choose: async picks => {
       try { const r = await ask("/choose", { picks }), on = new Set(r.on); d.picks = r.picks; for (const x of d.found) { x.on = on.has(x.id); x.way = r.ways[x.id]; } }
-      catch (e) { if (e.code === 401 || e.code === 423) { q.stop(); back(e); } throw e; }
+      catch (e) { if (e.code === 401) { q.stop(); back(e); } throw e; }
     },
   });
 }

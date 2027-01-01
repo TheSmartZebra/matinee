@@ -180,6 +180,15 @@ class Home(unittest.TestCase):
         k = self.paired()
         for head, raw in (({"Content-Length": "99999999"}, b"x"), ({"Content-Length": "-5"}, b"x"), ({"Content-Length": "x"}, b"x"), ({}, b"["), ({}, b"[1]"), ({}, b"[" * 9000), ({"Transfer-Encoding": "chunked", "Content-Length": "0"}, b"")):
             self.assertEqual(self.ask("/choose", raw=raw, cookie=k, **head)[0], 400, (head, raw[:9]))
+        with mock.patch.object(share.traceback, "print_exc") as log:   # what a stranger sends leaves no trace in the log
+            for path in ("//[", "/%00", "/scene/%ff/clip.mp4", "http://[::1", "/watch/" + "9" * 5000, "/watch/x/v%D9%A3.m4s"):
+                self.assertIn(self.ask(path, cookie=k)[0], (400, 404, 410), path)
+            self.share.invite("watch")
+            for code in ("\ud800", "\x00", "１２３４５６", "9" * 9999, 5, None, [], {"a": 1}):
+                self.assertIn(self.ask("/pair", {"code": code})[0], (400, 429), code)
+            for picks in ({"\ud800": "keep"}, {"0123456789": "\ud800"}, {"0123456789": []}):
+                self.assertEqual(self.ask("/choose", {"picks": picks}, k)[0], 400)
+            log.assert_not_called()
         for r in ("bytes=x-", "bytes=-", "bytes=5-1", "bytes=999999999-", "bytes=0-1,3-4", "x" * 2000):
             self.assertIn(self.ask("/home.js", Range=r)[0], (200, 416), r)
         with mock.patch.object(share.Server, "verify_request", lambda s, r, a: share.at_home("8.8.8.8")):
@@ -187,12 +196,33 @@ class Home(unittest.TestCase):
                 self.ask("/")
 
     def test_a_crowd_doesn_t_lock_it_up(self):
-        lines = [socket.create_connection(("127.0.0.1", self.share.port)) for _ in range(share.CROWD + 20)]
+        here = ("127.0.0.1", self.share.port)
+        lines = [socket.create_connection(here) for _ in range(20)]
+        time.sleep(0.5)
+        self.assertEqual(len(self.share.server.lines), share.EACH)          # one device can't take every place
+        other = socket.create_connection(here, source_address=("127.0.0.2", 0))
+        other.sendall(f"GET / HTTP/1.1\r\nHost: {self.at}\r\n\r\n".encode())
+        self.assertIn(b" 200 ", other.recv(4096))
+        lines += [socket.create_connection(here, source_address=(f"127.0.0.{n}", 0)) for n in range(3, 8) for _ in range(9)]
         time.sleep(0.5)
         self.assertLessEqual(len(self.share.server.lines), share.CROWD)
-        for s in lines:
+        for s in (*lines, other):
             s.close()
         time.sleep(0.5)
+        self.assertEqual(self.ask("/")[0], 200)
+
+    def test_a_trickle_is_cut_off(self):
+        """A byte now and then doesn't hold a place for ever."""
+        with mock.patch.object(share, "ASKING", 1):
+            s = socket.create_connection(("127.0.0.1", self.share.port), timeout=5)
+            s.sendall(b"GET / HTTP/1.1\r\n")
+            t = time.monotonic()
+            with self.assertRaises(ConnectionError):
+                while time.monotonic() - t < 6:
+                    s.sendall(b"a")
+                    time.sleep(0.1)
+            self.assertLess(time.monotonic() - t, 3)
+            s.close()
         self.assertEqual(self.ask("/")[0], 200)
 
     def test_off_means_off(self):

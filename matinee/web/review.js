@@ -42,8 +42,15 @@ function quickReview(root, source) {
   root.replaceChildren(el("div", { class: "quick", id: "quick" }, el("div", { class: "top" }, count, bar, lists, el("button", { onclick: leave }, T.review.close)), live, body, el("p", { class: "dim small keys" }, T.review.keys)));
 
   const title = x => x.kind === "word" ? T.review.word(x.text) : x.names.map(([n, k]) => tr(n) + (k ? ` (${tr(T.strength[k])})` : "")).join(", ");
+  const flashing = x => source.found().some(y => y.what === "flashing" && y.strength >= 2 && y.start < x.end + 1.5 && y.end > x.start - 2);   // the preview shows a little around it
+  let gate = null, seen = null;
   function play() {
-    const x = list[at], mine = ++turn; if (!x) return;
+    const x = list[at], mine = ++turn; if (gate) gate.remove(); gate = null; video.controls = true; if (!x) return;
+    if (flashing(x) && seen !== x) {
+      video.pause(); video.removeAttribute("src"); video.load(); video.controls = false; video.poster = source.still(x); stage.classList.add("ready");
+      gate = flashGate(T.flash.scene, [T.flash.risk], T.flash.play, () => { gate = null; seen = x; play(); video.focus(); });
+      gate.setAttribute("role", "note"); return stage.append(gate);
+    }
     video.poster = source.still(x); wait.textContent = T.review.making; stage.classList.remove("ready");
     Promise.resolve(source.play(video, x)).then(() => { if (mine === turn) stage.classList.add("ready"); }, () => { if (mine === turn) { stage.classList.add("ready"); say(T.review.noPreview, true); } });
     const next = list[at + 1]; if (next && source.ahead) source.ahead(next);
@@ -55,7 +62,7 @@ function quickReview(root, source) {
     stage.hidden = end; root.querySelector(".keys").hidden = end;
     const had = body.contains(document.activeElement);
     if (end) {
-      turn++; video.pause(); video.removeAttribute("src"); video.load();
+      turn++; if (gate) gate.remove(); gate = null; video.pause(); video.removeAttribute("src"); video.load();
       head.textContent = n ? T.review.done : T.review.nothing;
       const c = { remove: 0, keep: 0, other: 0 }, open = list.filter(x => !chosen(x)).length;
       for (const x of list) c[way(x) in c ? way(x) : "other"]++;
@@ -101,7 +108,7 @@ function quickReview(root, source) {
     const k = e.key.toLowerCase(), c = WAYS.find(c => c.key === k);
     if (e.target !== video && e.key === "ArrowLeft") go(-1);
     else if (e.target !== video && e.key === "ArrowRight") { if (list[at]) go(1); }
-    else if (e.key === " " && !/BUTTON|VIDEO/.test(e.target.tagName)) video.paused ? video.play().catch(() => {}) : video.pause();
+    else if (e.key === " " && !/BUTTON|VIDEO/.test(e.target.tagName)) gate ? 0 : video.paused ? video.play().catch(() => {}) : video.pause();
     else if (k === "u") back();
     else if (k === "escape") leave();
     else if (c && !e.repeat) decide(c.id);

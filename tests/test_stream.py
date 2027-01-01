@@ -128,6 +128,18 @@ class Stream(unittest.TestCase):
                     finally:
                         s.rest()
 
+    def test_what_still_flashes_is_told(self):
+        with tempfile.TemporaryDirectory() as t:
+            m = Film(Path(t), [], "24")
+            m.found = [{"id": i, "kind": "scene", "what": w, "strength": s, "a": a * 24, "b": b * 24, "start": a, "end": b} for i, w, s, a, b in
+                       (("f", "flashing", 3, 33, 36), ("g", "flashing", 1, 20, 22), ("h", "flashing", 2, 5, 7), ("i", "blood", 3, 25, 26))]
+            at = lambda: stream.flashes(m, m.plan, m.data["frames"], 24.0)
+            m.mine([(4, 12, "cut")], picks={"f": "keep", "g": "keep", "h": "keep"})
+            self.assertEqual(len(at()), 1)
+            self.assertAlmostEqual(at()[0], 25, delta=1)   # eight seconds are gone before it
+            m.mine([], picks={"f": "soften", "h": "keep"})
+            self.assertEqual(at(), [5])
+
     def test_hall(self):
         with tempfile.TemporaryDirectory() as t:
             m = Film(Path(t), [(4, 12, "cut")], secs=20)

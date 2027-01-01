@@ -117,7 +117,7 @@ function started() {
 }
 function eye() { if (beat) { tick(); requestAnimationFrame(eye); } }
 function notice() {   // 15 U.S.C. 1114(3)(B): at the beginning of each performance
-  if (!film.plan.cuts.length && !film.plan.lifts.length && !film.plan.veils.length) return;
+  if (!["cuts", "lifts", "softs", "veils", "covers", "evened"].some(k => film.plan[k].length)) return;
   told = true; const n = $("#altered"); if (!n) return;
   n.textContent = "This film is altered from what its director or copyright holder intended."; n.className = "on";
   clearTimeout(notice.off); notice.off = setTimeout(() => { n.className = ""; }, 7000);

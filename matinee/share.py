@@ -32,7 +32,8 @@ HOME = [ipaddress.ip_network(x) for x in ("10.0.0.0/8", "172.16.0.0/12", "192.16
 ROLES = ("review", "watch")
 CODE, TRIES = 300, 5          # seconds a pairing code lives, wrong guesses it survives
 MOST, FORGET = 12, 90 * 86400  # paired devices; seconds after which an unused one is forgotten
-CROWD = 24                    # connections at once
+CROWD, EACH = 24, 8           # connections at once: in all, and from one device (a browser opens up to six)
+ASKING, ANSWER = 20, 120      # seconds a device may take to ask for something, and to fetch the whole answer
 ALONE = 60                    # seconds without a window of Matinee until it switches itself off
 LONG = 60                     # seconds of a scene that a phone is shown
 
@@ -198,7 +199,7 @@ class Share:
             if not c or time.monotonic() > c["until"] or not isinstance(said, str):
                 return None
             said = said.strip().replace(" ", "")
-            if not any(hmac.compare_digest(said.encode(), c[k].encode()) for k in ("code", "token")):
+            if not any(hmac.compare_digest(said.encode(errors="replace"), c[k].encode()) for k in ("code", "token")):
                 c["left"] -= 1
                 if c["left"] <= 0:
                     self.code = None
@@ -240,7 +241,7 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"   # on Windows that would let another program take the same door
 
     def __init__(self, *a):
-        self.room, self.lines = threading.BoundedSemaphore(CROWD), set()
+        self.room, self.lines, self.door = threading.BoundedSemaphore(CROWD), {}, threading.Lock()   # lines: who is at the other end, and until when
         super().__init__(*a)
 
     def server_bind(self):
@@ -253,21 +254,40 @@ class Server(ThreadingHTTPServer):
         return at_home(address[0])
 
     def process_request(self, request, address):
-        if not self.room.acquire(blocking=False):
+        with self.door:
+            few = sum(who == address[0] for who, _ in self.lines.values()) < EACH and self.room.acquire(blocking=False)
+            if few:
+                self.lines[request] = (address[0], time.monotonic() + ASKING)
+        if not few:
             return self.shutdown_request(request)
-        self.lines.add(request)
         super().process_request(request, address)
 
     def process_request_thread(self, request, address):
         try:
             super().process_request_thread(request, address)
         finally:
-            self.lines.discard(request)
+            with self.door:
+                self.lines.pop(request, None)
             self.room.release()
 
-    def cut(self):
+    def more(self, request, seconds):
+        """A new time limit for this connection."""
+        with self.door:
+            if request in self.lines:
+                self.lines[request] = (self.lines[request][0], time.monotonic() + seconds)
+
+    def service_actions(self):
+        """Several times a second: ends what takes too long, however steadily it trickles."""
+        now = time.monotonic()
+        with self.door:
+            late = [r for r, (_, until) in self.lines.items() if until < now]
+        self.cut(late)
+
+    def cut(self, which=None):
         """Ends the connections that are still open: switched off means off."""
-        for r in list(self.lines):
+        with self.door:
+            which = list(self.lines) if which is None else which
+        for r in which:
             try:
                 r.shutdown(socket.SHUT_RDWR)
             except OSError:
@@ -307,12 +327,21 @@ def handler(share):
         def do_POST(self):
             self._answer(self._post, True)
 
+        def handle_one_request(self):
+            self.server.more(self.connection, ASKING)
+            super().handle_one_request()
+
         def _answer(self, work, changes):
+            self.server.more(self.connection, ANSWER)
             try:
                 if share.server is None or not at_home(self.client_address[0]) or not self._from_here(changes):
                     self.close_connection = True
                     return self._no(403)
-                work(urllib.parse.urlsplit(self.path).path)
+                try:
+                    path = urllib.parse.urlsplit(self.path).path
+                except ValueError:   # such as //[
+                    return self._no(400)
+                work(path)
             except (BrokenPipeError, ConnectionError, TimeoutError):
                 self.close_connection = True
             except stream.Gone:

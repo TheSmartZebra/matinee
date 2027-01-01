@@ -73,3 +73,10 @@ function moments(l) {
   }
   return out;
 }
+
+// Flashing lights: nothing moves before the person has read this and said yes
+const times = l => l.slice(0, 8).map(x => clock(x.start)).join(", ") + (l.length > 8 ? ` and ${l.length - 8} more` : "");
+function flashGate(title, lines, yes, then) {
+  const gate = el("div", { class: "gate", role: "alertdialog", "aria-label": title }, el("b", {}, title), lines.map(t => el("p", {}, t)), el("button", { onclick: () => { gate.remove(); then(); } }, yes));
+  return gate;
+}

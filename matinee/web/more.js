@@ -53,7 +53,7 @@ function homePart(box, h) {
       mine && mine.id !== h.film.id ? el("button", { onclick: does({ do: "film", film: mine.id }) }, T.share.other(mine.name)) : null,
       h.others.map(a => el("button", { onclick: does({ do: "on", ip: a }) }, T.share.use(a))), el("button", { onclick: does({ do: "off" }) }, T.share.off)),
       c ? el("div", { class: "invite", role: "status" }, c.role === "review" ? qrCode(c.qr) : null, el("div", { class: "grow" }, el("p", {}, c.role === "review" ? T.share.scan : T.share.type), el("p", {}, el("b", {}, h.address)), el("p", {}, T.share.code + " ", el("span", { class: "big num" }, c.code)), el("p", { class: "dim small" }, T.share.left(c.left)))) : null,
-      el("p", { class: "dim small" }, T.share.wall), el("p", { class: "dim small" }, T.share.tv_note)]
+      el("p", { class: "dim small" }, T.share.words), el("p", { class: "dim small" }, T.share.wall), el("p", { class: "dim small" }, T.share.tv_note)]
       : mine ? el("button", { onclick: does({ do: "on", film: mine.id }) }, T.share.on(mine.name)) : el("p", { class: "dim small" }, T.share.first),
     h.on || h.devices.length ? [el("h2", { style: { marginTop: "14px" } }, T.share.paired), h.devices.length ? el("ul", { class: "devices" }, h.devices.map(d => el("li", {}, el("span", {}, d.name, el("div", { class: "dim small" }, `${T.share.role[d.role]}, ${T.share.seen(new Date(d.seen * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}`)),
       el("button", { "aria-label": `${T.share.remove} ${d.name}`, onclick: does({ do: "remove", device: d.id }) }, T.share.remove)))) : el("p", { class: "dim small" }, T.share.none)] : null].flat(3).filter(Boolean)));

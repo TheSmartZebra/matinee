@@ -10,7 +10,7 @@ function streamPlayer(root, base, query) {
     video.setAttribute("controlslist", "nofullscreen");
     box.append(el("button", { class: "full", "aria-label": T.tv.full, title: T.tv.full, onclick: () => document.fullscreenElement || document.webkitFullscreenElement ? (document.exitFullscreen || document.webkitExitFullscreen).call(document) : (box.requestFullscreen || box.webkitRequestFullscreen).call(box) }, "⛶"));
   }
-  let info, parts = [], over = false, timer, tries = 0, told = false, url = "";
+  let info, parts = [], over = false, timer, tries = 0, told = false, agreed = false, url = "";
   root.replaceChildren(box, trouble);
   video.addEventListener("play", () => { if (info && info.altered && (!told || video.currentTime < 1)) notice(); });
   video.addEventListener("seeking", () => fill());
@@ -29,6 +29,11 @@ function streamPlayer(root, base, query) {
     const r = await fetch(base + "about.json" + q); if (over) return;
     const d = await r.json(); if (!r.ok) throw Object.assign(new Error(d.error || T.tv.failed), { refused: r.status === 401 });
     info = d; parts = []; player.info = d; if (player.ready) player.ready(d);
+    if (d.flashes.length && !agreed) {   // flashing lights are still in it: asked before anything plays
+      video.pause(); video.hidden = true;
+      const gate = flashGate(T.flash.title, [T.flash.when(times(d.flashes.map(start => ({ start })))), T.flash.care], T.flash.watch, () => { agreed = true; video.hidden = false; video.focus(); start(at).catch(again); });
+      box.querySelector(".gate")?.remove(); box.append(gate); return gate.querySelector("button").focus();
+    }
     if (video.getAttribute("src")) at = video.currentTime || at;   // someone may have moved on meanwhile
     at = Math.min(at, Math.max(0, d.long - 2));
     if (Source && Object.values(d.tracks).every(t => Source.isTypeSupported(t.type))) {

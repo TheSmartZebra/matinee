@@ -1148,12 +1148,12 @@ fr Voir l’original
 = Subtitles
 es Subtítulos
 fr Sous-titres
-= Skips, silences and softens as it plays, in a light copy of the picture. To judge a join, use “Preview join”.
-es Salta, silencia y suaviza mientras se reproduce, en una copia ligera de la imagen. Para juzgar una unión, usa “Ver unión”.
-fr Saute, coupe le son et adoucit pendant la lecture, sur une copie légère de l’image. Pour juger un raccord, utilisez « Voir le raccord ».
-= Skips and silences as it plays, in a light copy of the picture. Loud sounds aren’t turned down here. To judge a join, use “Preview join”.
-es Salta y silencia mientras se reproduce, en una copia ligera de la imagen. Aquí no se bajan los sonidos fuertes. Para juzgar una unión, usa “Ver unión”.
-fr Saute et coupe le son pendant la lecture, sur une copie légère de l’image. Les sons forts ne sont pas baissés ici. Pour juger un raccord, utilisez « Voir le raccord ».
+= Skips, silences and softens as it plays, in a light copy of the picture. Words known only from the subtitles are silenced at an estimated moment. To judge a join, use “Preview join”.
+es Salta, silencia y suaviza mientras se reproduce, en una copia ligera de la imagen. Las palabras que solo se conocen por los subtítulos se silencian en un momento estimado. Para juzgar una unión, usa “Ver unión”.
+fr Saute, coupe le son et adoucit pendant la lecture, sur une copie légère de l’image. Les mots connus seulement par les sous-titres sont coupés à un moment estimé. Pour juger un raccord, utilisez « Voir le raccord ».
+= Skips and silences as it plays, in a light copy of the picture. Loud sounds aren’t turned down here. Words known only from the subtitles are silenced at an estimated moment. To judge a join, use “Preview join”.
+es Salta y silencia mientras se reproduce, en una copia ligera de la imagen. Aquí no se bajan los sonidos fuertes. Las palabras que solo se conocen por los subtítulos se silencian en un momento estimado. Para juzgar una unión, usa “Ver unión”.
+fr Saute et coupe le son pendant la lecture, sur une copie légère de l’image. Les sons forts ne sont pas baissés ici. Les mots connus seulement par les sous-titres sont coupés à un moment estimé. Pour juger un raccord, utilisez « Voir le raccord ».
 = This preview is from before your last change.
 es Esta vista previa es anterior a tu último cambio.
 fr Cet aperçu date d’avant votre dernier changement.
@@ -2344,3 +2344,15 @@ fr Le film n’est pas en anglais, les mots prononcés n’ont donc peut-être p
 = No scan is perfect. This page only says what was found.
 es Ningún análisis es perfecto. Esta página solo dice lo que se encontró.
 fr Aucune analyse n’est parfaite. Cette page dit seulement ce qui a été trouvé.
+= This scene has flashing lights
+es Esta escena tiene luces parpadeantes
+fr Cette scène contient des lumières clignotantes
+= They can trigger seizures in people with photosensitive epilepsy. The preview shows them as they are.
+es Pueden provocar convulsiones en personas con epilepsia fotosensible. La vista previa las muestra tal como son.
+fr Elles peuvent déclencher des crises chez les personnes atteintes d’épilepsie photosensible. L’aperçu les montre telles quelles.
+= Play anyway
+es Reproducir de todos modos
+fr Lire quand même
+= Words known only from the subtitles are silenced at an estimated moment, so part of one may still be heard.
+es Las palabras que solo se conocen por los subtítulos se silencian en un momento estimado, así que aún puede oírse una parte.
+fr Les mots connus seulement par les sous-titres sont coupés à un moment estimé ; une partie peut donc encore s’entendre.

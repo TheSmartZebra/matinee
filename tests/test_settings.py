@@ -7,6 +7,8 @@ from unittest import mock
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+import numpy as np
+
 from matinee import app
 
 
@@ -178,6 +180,17 @@ class Settings(unittest.TestCase):
                 with mock.patch.object(app.plan, "findings", lambda *a, **k: [dict(x)]), mock.patch.object(app.plan, "make", lambda *a: {"cuts": []}), mock.patch.object(app.story, "about", lambda *a: {}), mock.patch.object(app.media, "fps", lambda i: 24):
                     m.edit()
                 self.assertEqual((m.settings["picks"], list(m.folder.read("marks.json"))), ({"a": "keep"}, ["a"]))
+
+    def test_a_full_disk_keeps_the_flashes(self):
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(app, "LIB", Path(t)), mock.patch.object(app.media, "probe", lambda p: {"path": str(p), "name": p.stem, "duration": 9, "fps": [24, 1], "color": {}}):
+            (Path(t) / "a.mkv").write_bytes(b"film")
+            m = app.Movie.open(Path(t) / "a.mkv")
+            np.save(m.folder / "keep.npy", np.zeros((24, 9, 16, 3), np.uint8))
+            m.folder.write("scan.json", {"frames": 24})
+            with mock.patch.object(app.flash, "measure", lambda *a: [[1, 9, 3, 5, 0]]), mock.patch.object(type(m.folder), "write", mock.Mock(side_effect=OSError(28, "No space left"))):
+                m._load()
+            self.assertEqual(m.data["strobes"], [[1, 9, 3, 5, 0]])
+            self.assertEqual(m.folder.read("scan.json"), {"frames": 24})   # so it is measured again next time
 
     def test_own_cuts_are_added_and_dropped(self):
         one, two = {"id": "x1", "way": "cut", "a": 5, "b": 8}, {"id": "x2", "way": "mute", "a": 9, "b": 10}

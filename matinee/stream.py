@@ -292,6 +292,18 @@ class Sound(Track):
             reel.close()
 
 
+def flashes(m, plan, n, f):
+    """Where the edited film still flashes in a way that can trigger seizures, in its own seconds. Asked about before it plays."""
+    soft, out = {i for c in plan.get("evened", []) for i in c["ids"]}, []
+    parts, _ = render.layout_of(plan, n)
+    for x in m.found or []:
+        if x["what"] == "flashing" and x.get("strength", 0) >= 2 and x["id"] not in soft:
+            at = next((s + max(0, x["a"] - a) for a, b, s in parts if a < x["b"] and b > x["a"]), None)
+            if at is not None:
+                out.append(round(at / f, 2))
+    return sorted(out)
+
+
 class Show:
     """One film in one state of its edit, for one viewer."""
     def __init__(self, m):
@@ -305,6 +317,7 @@ class Show:
         _, self.total = render.layout_of(self.plan, self.n)
         if self.total < 1:
             raise RuntimeError("With these settings nothing of the film would be left.")
+        self.flashes = flashes(m, self.plan, self.n, float(self.fps))
         self.cues = captions.edited(m)
         self.lines = kept_lines(self.small, self.plan, m.data, float(self.fps))
         self.tracks = {"v": Picture(self)}
@@ -317,7 +330,7 @@ class Show:
         head = self.tracks["v"].piece(-1)
         i = head.index(b"avcC") + 5
         kind = {"v": f'video/mp4; codecs="avc1.{head[i:i + 3].hex()}"', "a": 'audio/mp4; codecs="mp4a.40.2"'}
-        return {"key": self.key, "long": round(float(self.total / self.fps), 3), "altered": any(self.plan.get(k) for k in CHANGES), "width": self.w, "height": self.h, "cues": self.cues,
+        return {"key": self.key, "long": round(float(self.total / self.fps), 3), "altered": any(self.plan.get(k) for k in CHANGES), "width": self.w, "height": self.h, "cues": self.cues, "flashes": self.flashes,
                 "tracks": {k: {"type": kind[k], "count": t.count, "long": t.long} for k, t in self.tracks.items()}}
 
     def playlist(self, name, query=""):

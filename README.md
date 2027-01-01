@@ -9,11 +9,11 @@ Makes a family version of a film you own. Matinee watches and listens to the who
 - **"My child is scared of…"**: spiders, snakes, clowns, the dark and more, on top of the limits. Some of these are only rough help, and marked so.
 - **Joins**: cuts land on the film's own camera cuts where possible, the film's own dissolves and fades stay whole, and the sound is carried across; loud music rings out instead of stopping dead. Each join gets a grade and a preview.
 - **Watch edited**: plays the film without the parts you don't want and saves nothing. It uses Matinee's small working copy of the picture.
-- **Quick review**: goes through what was found one scene at a time, in the window or on a phone at home. A TV or tablet at home can play the edited film in its browser.
+- **Quick review**: goes through what was found one scene at a time, in the window or on a phone at home. A TV or tablet at home can play the edited film in its browser. While watching, words known only from the subtitles are silenced at an estimated moment.
 - **Ten minutes first**: try your limits on a short stretch before the whole film.
 - **For parents**: a one-page summary to print, subtitles without the removed words, and a skip list for Kodi.
 - **Rough guides**: says when so much would go that the film is probably not for that age, and lists the biggest gaps. Both can be wrong, and saying nothing is no approval.
-- **Private**: it all runs on your computer. A more careful second look can use a free model on your computer, your Claude Code sign-in, or an Anthropic, OpenAI, Gemini or compatible key. Only that choice sends anything out: small still pictures and lines of dialogue.
+- **Private**: it all runs on your computer. A more careful second look can use a free model on your computer, your Claude Code sign-in, or an Anthropic, OpenAI, Gemini or compatible key. Only an online second look sends anything about your films: small still pictures and lines of dialogue. Apart from that, Matinee goes online only to ask for the number of the newest version.
 
 ## Install
 

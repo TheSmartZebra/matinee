@@ -15,9 +15,10 @@ class Try(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
+        self.changed = lambda s: self.m.__dict__.update(settings=app.check_settings(s), plan=None)
         self.lib = Path(d.name)
         self.info = {"path": str(self.lib / "a.mkv"), "name": "A", "duration": 5400.0, "fps": [24000, 1001], "aindex": 1, "vindex": 0, "chapters": [1], "interlaced": False}
-        self.m = types.SimpleNamespace(id="ab", info=self.info, data=None, plan=1, lock=threading.RLock(), found=1, settings={**app.fresh_settings(), "picks": {"z": "keep"}}, folder=scan.Folder(self.lib / "ab"))
+        self.m = types.SimpleNamespace(id="ab", info=self.info, data=None, plan=1, lock=threading.RLock(), change=self.changed, settings={**app.fresh_settings(), "picks": {"z": "keep"}}, folder=scan.Folder(self.lib / "ab"))
 
     def test_stretch(self):
         for at in (0, 7, 1800, 5399):

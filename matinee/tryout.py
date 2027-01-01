@@ -100,8 +100,11 @@ def bring(m, lib):
             if k != "picks" and k not in LISTS:
                 new[k] = _after(was.get(k), s[k], new.get(k))
         m.folder.write("marks.json", {**noted, **{x["id"]: x for i, x in far.items() if i in s["picks"]}})
-        m.folder.write("settings.json", new)
-        m.settings, m.plan, m.found = new, None, None
+        if m.data:   # own words and scenes are looked for at once
+            m.change(new)
+        else:
+            m.folder.write("settings.json", new)
+            m.settings, m.plan = new, None
     d.write("brought.json", s)
 
 

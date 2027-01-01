@@ -148,9 +148,13 @@ class Movie:
         if self.data and "strobes" not in self.data:   # a scan from before 1.0.0: measured now, on the small pictures it kept
             try:
                 self.data["strobes"] = flash.measure(np.load(self.folder / "keep.npy"), float(media.fps(self.info)), flash.transfer(self.info))
-                self.folder.write("scan.json", self.data)
-            except (OSError, ValueError):
+            except (OSError, ValueError, EOFError):   # those pictures are gone
                 self.data["strobes"] = []
+            else:
+                try:
+                    self.folder.write("scan.json", self.data)
+                except OSError:   # a full disk: known for now, and measured again next time
+                    pass
 
     @staticmethod
     def _id(at, st, late=0):

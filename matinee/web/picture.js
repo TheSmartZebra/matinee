@@ -75,8 +75,8 @@ function temper(v) {
   if (Math.abs(g - (v.level ?? 1)) < .01) return;
   v.level = g; if (v.gain && !v.hushed) v.gain.gain.setTargetAtTime(g, tone.currentTime, .008);
 }
-const WATCHING = () => window.chrome ? "Skips, silences and softens as it plays, in a light copy of the picture. To judge a join, use “Preview join”."
-  : "Skips and silences as it plays, in a light copy of the picture. Loud sounds aren’t turned down here. To judge a join, use “Preview join”.";
+const WATCHING = () => window.chrome ? "Skips, silences and softens as it plays, in a light copy of the picture. Words known only from the subtitles are silenced at an estimated moment. To judge a join, use “Preview join”."
+  : "Skips and silences as it plays, in a light copy of the picture. Loud sounds aren’t turned down here. Words known only from the subtitles are silenced at an estimated moment. To judge a join, use “Preview join”.";
 
 // --- in the list ---
 const VEILED = T.ways.key;
