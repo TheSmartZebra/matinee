@@ -196,6 +196,7 @@ function limits() {
   rebuild($("#limits"), () => $("#limits").replaceChildren(el("h2", {}, "Who is watching?"),
     el("div", { class: "chips" }, Object.entries(C.presets).map(([k, p]) => el("button", { "aria-pressed": String(s.preset === k), onclick: () => set({ preset: k, scenes: p.scenes, words: p.words }) }, p.name)), s.preset === "custom" ? el("button", { "aria-pressed": "true" }, "Your own mix") : null),
     el("p", { class: "dim small" }, s.preset === "custom" ? "Your own mix of limits." : C.presets[s.preset].note),
+    scaredOf(s, set, open),
     el("section", {}, el("details", { "data-g": "words", open: open.has("words") || !open.size }, el("summary", {}, "Language", el("span", { class: "dim small" }, `${Object.values(s.words).filter(Boolean).length} of ${Object.keys(s.words).length} removed`)),
       Object.entries(C.words).map(([k, [n, ex]]) => el("label", { class: "tick" }, el("input", { type: "checkbox", checked: s.words[k], onchange: e => set({ preset: "custom", words: { ...s.words, [k]: e.target.checked } }) }), el("span", {}, n, el("div", { class: "dim small" }, ex)))),
       el("label", { class: "f" }, "Your own words or phrases (* matches any ending)"), own("own_words", "Add a word", "Type one and press Enter"),

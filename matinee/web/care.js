@@ -1,5 +1,5 @@
 "use strict";
-// Flashing lights: the warning before watching, and what to do about them.
+// Flashing lights: the warning before watching, and what to do about them. And what a child is scared of.
 const strobes = () => film.found.filter(x => x.what === "flashing" && x.strength >= 2);
 const calmed = x => film.plan.calm.some(c => c.ids.includes(x.id)) || film.plan.cuts.some(c => c.a / film.fps <= x.start + .05 && c.b / film.fps >= x.end - .05);
 const FLASH_CARE = "This is a help only. It can miss flashes, and it doesn’t look for striped patterns. It isn’t medical advice and no guarantee that the film is safe. If someone watching has epilepsy or has ever had a seizure, ask their doctor first.";
@@ -35,4 +35,14 @@ const shade = (v, t) => { const f = film && film.plan && !clipMode && watch === 
 function flashDone(r) {
   const c = r.calm || [], bad = c.filter(x => x.still); if (!c.length) return null;
   return el("p", {}, `${pl(c.length, "place", "places")} with flashing lights ${c.length === 1 ? "was" : "were"} softened and measured again in the finished film. ` + (bad.length ? `${bad.length === 1 ? "One is" : bad.length + " are"} still over the limit, at ${bad.map(x => clock(x.at)).join(", ")}. Cut ${bad.length === 1 ? "it" : "them"} out instead. ` : "They are below the limit now. ") + "This is a help, not a guarantee.");
+}
+
+// "My child is scared of…": each tick adds to the limits below, and changes none of them
+function scaredOf(s, set, open) {
+  const F = about.catalog.fears, on = [...s.fears || []], turn = (id, yes) => { on.splice(0, on.length, ...on.filter(y => y !== id), ...(yes ? [id] : [])); set({ fears: [...on] }); };   // kept here, so that quick ticks don't undo each other
+  const here = id => film.found ? film.found.filter(x => x.on && (x.what === "fear:" + id || F[id].kinds.includes(x.what))).length : 0;
+  return el("section", {}, el("details", { "data-g": "fears", open: open.has("fears") }, el("summary", {}, "My child is scared of…", el("span", { class: "dim small" }, on.length ? `${on.length} chosen` : "nothing chosen")),
+    Object.entries(F).map(([id, x]) => el("label", { class: "tick" }, el("input", { type: "checkbox", checked: on.includes(id), onchange: e => turn(id, e.target.checked) }),
+      el("span", {}, x.name, el("div", { class: "dim small" }, x.hint + (x.rough ? ". Rough help" : "") + (on.includes(id) ? ` · ${here(id) ? here(id) + (id === "loud" ? " softened" : " taken out") + " in this film" : "nothing found in this film"}` : ""))))),
+    el("p", { class: "dim small" }, "What you tick is taken out on top of the limits below. “Rough help” misses a good part of these scenes and brings up some harmless ones, so look through the Scenes list. Matinee can’t reliably tell ghosts, drowning, thunderstorms or the sight of a hurt animal, so they aren’t offered here.")));
 }

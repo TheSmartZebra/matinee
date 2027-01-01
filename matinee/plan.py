@@ -8,7 +8,7 @@ import hashlib
 
 import numpy as np
 
-from . import catalog, flash, joins, judge, look, media
+from . import catalog, fears, flash, joins, judge, look, media
 
 REACH = 6.0      # how far (s) a cut may stretch to reach a camera cut
 OWN_REACH = 1.0  # the same for a cut the user timed by hand
@@ -22,9 +22,9 @@ def _id(*x):
     return hashlib.sha1("|".join(map(str, x)).encode()).hexdigest()[:10]
 
 
-def findings(folder, info, data, quick, first=False):
+def findings(folder, info, data, quick, first=False, afraid=()):
     """Everything found, whatever the limits: scenes from the review (or the fast models), words, flashes, bangs.
-    `first`: put together the way version 0.1.0 did, to know what the choices made there were about."""
+    `first`: put together the way version 0.1.0 did, to know what the choices made there were about. `afraid`: the fears that were ticked."""
     f, every = float(media.fps(info)), data["every"]
     review, out, old = folder.read("review.json", {}), [], look.old(data)
     shots = data["shots"]
@@ -72,6 +72,7 @@ def findings(folder, info, data, quick, first=False):
         out.append({"kind": "scene", "what": "flashing", "strength": 3, "a": a, "b": b, "note": "Rapid light and dark", "by": "measured", "sure": 0.9})
     for a, b, rise in data["bangs"]:
         out.append({"kind": "sound", "what": "loud", "strength": 3 if rise > 32 else 2 if rise > 26 else 1, "a": int(a * f), "b": int(b * f), "note": f"{rise:.0f} dB louder than just before", "by": "measured", "sure": 0.9})
+    out += fears.find(folder, info, data, afraid)
     # The same thing in neighbouring stretches is one scene
     out.sort(key=lambda x: (x["what"], x["a"]))
     merged = []
@@ -91,7 +92,7 @@ def findings(folder, info, data, quick, first=False):
     for x in merged:
         x["id"] = _id(x["kind"], x["what"], x["a"], x["b"], x.get("text", ""))
         x["a"], x["b"] = max(0, int(x["a"])), min(data["frames"], int(x["b"]))
-        x["name"] = x["what"][7:] if x["what"].startswith("custom:") else "Your words" if x["what"] == "custom" else (catalog.WORDS[x["what"]][0] if x["kind"] == "word" else catalog.SCENES[x["what"]][1])
+        x["name"] = x["what"][7:] if x["what"].startswith("custom:") else "Your words" if x["what"] == "custom" else fears.FEARS[x["what"][5:]][0] if x["what"].startswith("fear:") else (catalog.WORDS[x["what"]][0] if x["kind"] == "word" else catalog.SCENES[x["what"]][1])
     one = {}   # both looks may name the same shots: one line then, with the stronger of the two
     for x in merged:
         if x["b"] > x["a"] and (x["id"] not in one or x.get("strength", 0) > one[x["id"]].get("strength", 0)):
@@ -148,7 +149,9 @@ def wanted(x, settings):
         return x["what"] == "custom" or bool(settings["words"].get(x["what"]))
     if x["what"].startswith("custom:"):
         return x["what"][7:] in settings.get("own_scenes", [])
-    limit = settings["scenes"].get(x["what"], 0)
+    if x["what"].startswith("fear:"):
+        return x["what"][5:] in settings.get("fears", [])
+    limit = fears.limit(x["what"], settings)
     return limit > 0 and x["strength"] > 4 - limit
 
 

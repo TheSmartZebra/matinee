@@ -24,7 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import VERSION, catalog, flash, judge, look, media, models, plan, render, scan, story, window
+from . import VERSION, catalog, fears, flash, judge, look, media, models, plan, render, scan, story, window
 
 WEB = Path(__file__).parent / "web"
 LIB = media.ROOT / "library"
@@ -82,7 +82,7 @@ def load_key(kind):
 
 def fresh_settings():
     p = catalog.PRESETS["little"]
-    return {"preset": "little", "scenes": dict(p["scenes"]), "words": dict(p["words"]), "own_words": [], "own_scenes": [], "picks": {}, "mine": [], "word_way": "lift", "flash_way": "cut", "quality": "good"}
+    return {"preset": "little", "scenes": dict(p["scenes"]), "words": dict(p["words"]), "own_words": [], "own_scenes": [], "fears": [], "picks": {}, "mine": [], "word_way": "lift", "flash_way": "cut", "quality": "good"}
 
 
 def merged(old, b):
@@ -102,6 +102,7 @@ def check_settings(s):
     d["words"] = {w: bool(s.get("words", {}).get(w)) for w in catalog.WORDS}
     for k in ("own_words", "own_scenes"):
         d[k] = list(dict.fromkeys(re.sub(r"\s+", " ", str(x)).strip().lower()[:60] for x in s.get(k, []) if str(x).strip()))[:60]
+    d["fears"] = [x for x in fears.FEARS if x in s.get("fears", [])]
     d["picks"] = {str(k): v for k, v in s.get("picks", {}).items() if v in ("keep", "remove")}
     d["mine"] = [{"id": str(m["id"])[:20], "way": "mute" if m.get("way") == "mute" else "cut", "a": float(m["a"]), "b": float(m["b"])} for m in s.get("mine", []) if float(m["b"]) > float(m["a"]) >= 0]
     d["word_way"] = "cut" if s.get("word_way") == "cut" else "lift"
@@ -202,7 +203,7 @@ class Movie:
         with self.lock:
             if self.data and self.plan is None:
                 if self.found is None:
-                    self.found = plan.findings(self.folder, self.info, self.data, self.quick)
+                    self.found = plan.findings(self.folder, self.info, self.data, self.quick, afraid=self.settings.get("fears", []))
                 marks = self.folder.read("marks.json")
                 if marks is None:   # choices from version 0.1.0, which didn't note what they were about
                     marks = plan.notes(plan.findings(self.folder, self.info, self.data, self.quick, first=True), self.settings["picks"]) if self.settings["picks"] else {}
@@ -222,6 +223,7 @@ class Movie:
             s = check_settings(s)
             s["mine"] = [{**m, "b": min(m["b"], self.info["duration"])} for m in s["mine"] if m["a"] < self.info["duration"]]
             words, scenes = s["own_words"] != self.settings["own_words"], s["own_scenes"] != self.settings["own_scenes"]
+            afraid = s["fears"] != self.settings.get("fears", [])
             self.settings = s
             self.folder.write("settings.json", s)
             if self.data and words:
@@ -232,7 +234,7 @@ class Movie:
             if self.data and scenes:
                 self.quick = scan.quick_findings(self.folder, self.info, self.data, s["own_scenes"])
                 self.folder.write("quick.json", self.quick)
-            if words or scenes:
+            if words or scenes or afraid:
                 self.found = None
             self.plan = None
             self.edit()
@@ -554,7 +556,7 @@ def about():
     return {"version": VERSION, "movies": sorted(lib, key=lambda m: -m["when"]), "job": JOBS.view(), "app": APP, "space": gb(LIB),
             "providers": [{"id": k, "name": v["name"], "note": v["note"], "ready": bool(judge.local_files()) if k == "local" else bool(judge.claude_path()) if k == "claude-code" else bool(load_key(k)) or k == "custom", "model": APP["models"].get(k) or v["model"]} for k, v in judge.PROVIDERS.items()],
             "ending": media.ENDING, "can_run_local": judge.engine_works(), "picker": bool(window.CHOOSE), "window": window.KIND,
-            "catalog": {"blind": [k for k, v in catalog.SCENES.items() if k not in ("flashing", "loud") and not v[3] and not v[4]], "scenes": {k: v[:3] for k, v in catalog.SCENES.items()}, "words": {k: v[:2] for k, v in catalog.WORDS.items()}, "presets": catalog.PRESETS}}
+            "catalog": {"blind": [k for k, v in catalog.SCENES.items() if k not in ("flashing", "loud") and not v[3] and not v[4]], "scenes": {k: v[:3] for k, v in catalog.SCENES.items()}, "words": {k: v[:2] for k, v in catalog.WORDS.items()}, "presets": catalog.PRESETS, "fears": fears.listed()}}
 
 
 def show_in_folder(path):
