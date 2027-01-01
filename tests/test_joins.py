@@ -117,9 +117,14 @@ class Own(unittest.TestCase):
         """The film fades to black while the removed scene already screams: then the cut stays where it was."""
         env = np.full(4000, -50.0)
         with tempfile.TemporaryDirectory() as t:
-            self.assertGreater(self.cut(Path(t), kind="black", env=env)[0]["a"], 200)
+            self.assertGreater(self.cut(Path(t), a=216, kind="black", env=env)[0]["a"], 200)
             env = env.copy(); env[840:920] = -10
-            self.assertEqual(self.cut(Path(t), kind="black", env=env)[0]["a"], 200)
+            self.assertEqual(self.cut(Path(t), a=216, kind="black", env=env)[0]["a"], 200)
+
+    def test_a_fade_that_was_marked_goes_whole(self):
+        with tempfile.TemporaryDirectory() as t:
+            c, = self.cut(Path(t), kind="black")
+            self.assertTrue(c["a"] < 192 and c["b"] >= 500 and c["dim_out"] and c["dim_in"], c)   # the picture dims by itself, before it
 
     def test_a_killed_export_is_swept_up(self):
         import os, time

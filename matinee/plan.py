@@ -227,8 +227,9 @@ class Seams:
         v = [x for i, x in enumerate(self.tune) if i * 2.5 < t - 1.5 and i * 2.5 + 5 > t - 2]
         return float(max(v)) if v else 0.0
 
-    def own_edges(self, a, b):
-        """The film's own dissolve or fade is never cut in half. Returns (a, b, picture blend, fade out, fade in), in frames."""
+    def own_edges(self, a, b, must=None):
+        """The film's own dissolve or fade is never cut in half. Returns (a, b, picture blend, fade out, fade in), in frames.
+        Where a fade to or from black has frames of `must` (first, end) in it, all of it goes, and the picture dims by itself."""
         f, K, shots = self.f, self.keep, self.bounds
         out = blend = dim_out = dim_in = 0
 
@@ -243,13 +244,17 @@ class Seams:
             a, out = min(b - 1, s[1] + 3), 1          # let it finish its fade to black
             while not joins.black(K, a) and a > s[1]:
                 a -= 1
+            if must and a > must[0]:
+                a, dim_out = min(must[0], max(left + int(f / 2), s[0] - 2)), int(f / 2)
         elif s:
             a, blend = min(a, max(left + int(f / 2), s[0] - 2)), s[1] - s[0]
         if t and joins.black(K, t[0] - 1):
             b = max(a + 1, t[0] - 3)
             while not joins.black(K, b) and b < t[0]:
                 b += 1
-            dim_out, blend = (0 if out else int(f / 2)), 0
+            dim_out, blend = dim_out if out else int(f / 2), 0
+            if must and b < must[1]:
+                b, dim_in = max(must[1], t[1] + 2), int(f / 3)
         elif t:
             b, blend = t[1] + 2, 0 if out else max(blend, t[1] - t[0])
         if out:
@@ -258,9 +263,9 @@ class Seams:
 
     def finer(self, a, b, lo, hi, must):
         """own_edges(), but only where nothing is lost by it. The cut stays between `lo` and `hi`, holds all of `must`
-        (what was timed exactly), and talking is neither chopped nor let back in."""
+        (everything that was marked), and talking is neither chopped nor let back in."""
         plain = a, b, 0, 0, 0
-        x, y, *how = self.own_edges(a, b)
+        x, y, *how = self.own_edges(a, b, must)
         if not any(how) or x < lo or y > hi or y <= x or must and (x > must[0] or y < must[1]):
             return plain
         f, half = self.f, how[0] // 2
@@ -357,8 +362,8 @@ def make(folder, info, data, found, settings):
             spans = again
             break
         spans = again
-    exact = {x["id"]: (x["a"], x["b"]) for x in gone if x["kind"] == "word" or x["what"] == "flashing"}
-    exact.update({m["id"]: (int(m["a"] * f), min(n, int(np.ceil(m["b"] * f)))) for m in settings.get("mine", []) if m["way"] == "cut"})
+    marked = {x["id"]: (x["a"], min(n, x["b"])) for x in gone}
+    marked.update({m["id"]: (int(m["a"] * f), min(n, int(np.ceil(m["b"] * f)))) for m in settings.get("mine", []) if m["way"] == "cut"})
     cuts, scrap = [], int(np.ceil(SCRAP * f))
     for k, (a, b, ids) in enumerate(spans):
         if not by_hand(ids):
@@ -367,7 +372,7 @@ def make(folder, info, data, found, settings):
         cost, clean, jump = seams.join(a, b)
         own = soft_out = soft_in = 0
         if a > 0 and b < n:
-            must = [exact[i] for i in ids if i in exact]
+            must = [marked[i] for i in ids if i in marked]
             a, b, own, soft_out, soft_in = seams.finer(a, b, (cuts[-1]["b"] if cuts else 0) + scrap, (spans[k + 1][0] if k + 1 < len(spans) else n) - scrap,
                                                        must and (min(x[0] for x in must), max(x[1] for x in must)))
         d, fade, sc = seams.sound(a - own // 2, b + own // 2)
