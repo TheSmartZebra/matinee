@@ -136,6 +136,35 @@ class Scans(unittest.TestCase):
         self.assertEqual((self.go("mute", i)[1]["words"]), [])
 
 
+class Progress(unittest.TestCase):
+    def test_camera_cuts_are_remembered(self):
+        """The dict handed in, though empty at first, is the one that is filled: a stopped scan reads it again."""
+        known = {}
+        keep = np.zeros((200, 9, 16, 3), np.uint8)
+        keep[100:] = 200
+        models.Cuts(None, None, known).more(keep, end=True)
+        self.assertEqual(len(known), 3)
+
+    def test_long_talk_is_heard_to_its_end(self):
+        """70 seconds of talk the first listen missed: every second is listened to again, and no word is there twice."""
+        from unittest import mock
+        import faster_whisper.vad as vad
+        from types import SimpleNamespace as N
+        heard = []
+
+        def transcribe(x, **k):
+            n = (len(x) - 12800) / 16000
+            first = float(x[0]) * 1000
+            heard.append((first, first + n))
+            at = range(int(np.ceil(first)), int(first + n))
+            return [N(s=first, words=at)], None
+        timed = lambda segs, ok: [(t - s.s, t - s.s + 0.4, f"w{t}", 1) for s in segs for t in s.words]
+        audio = (np.arange(70 * 16000) / 16000 / 1000).astype(np.float32)
+        with mock.patch.object(vad, "get_speech_timestamps", lambda a, o: [{"start": 0, "end": len(a)}]), mock.patch.object(models, "whisper", lambda: N(transcribe=transcribe, stars=[])), mock.patch.object(models, "_timed", timed):
+            words = [w[2] for w in models._missed(audio, [], "en", lambda f: None, {})]
+        self.assertEqual(sorted(words, key=lambda w: int(w[1:])), [f"w{t}" for t in range(70)])
+
+
 class Sound(unittest.TestCase):
     def test_resample(self):
         for up, down in ((147, 160), (160, 147), (1, 3)):

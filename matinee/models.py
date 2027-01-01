@@ -111,7 +111,7 @@ class Cuts:
     STEP, EDGE, AHEAD = 70, 15, 34
 
     def __init__(self, small, send, known=None):
-        self.small, self.send, self.jobs, self.known = small, send, {}, known or {}
+        self.small, self.send, self.jobs, self.known = small, send, {}, {} if known is None else known
         self.d, self.tail, self.n, self.at = np.zeros(0, np.float32), None, 0, 0   # tail: the newest frames, from self.at on
 
     def more(self, keep, end=False):
@@ -385,9 +385,14 @@ def _missed(audio, heard, language, tick, known):
                 spots[-1][1] = max(b, spots[-1][1])
             else:
                 spots.append([a, b])
-    groups, full = [[]], 0.0
-    for a, b in spots:
-        a, b = max(0, a - 0.4), min(len(audio) / 16000, b + 0.4, a + 24)
+    groups, full, parts = [[]], 0.0, []
+    for a, b in spots:   # no more than 24 seconds in one go; a word at a seam is whole in one of the two pieces
+        a, b = max(0, a - 0.4), min(len(audio) / 16000, b + 0.4)
+        while b - a > 24:
+            parts.append((a, a + 24))
+            a += 23
+        parts.append((a, b))
+    for a, b in parts:
         if groups[-1] and full + b - a > 27:
             groups.append([])
             full = 0.0
@@ -413,7 +418,11 @@ def _missed(audio, heard, language, tick, known):
                 out.append([round(p, 3), round(q, 3), text, sure])
         known[k] = out
         return out
-    return sum(several(hear, [g for g in groups if g], lambda f: tick(0.1 + f * 0.9)), [])
+    out = []
+    for h in sorted(sum(several(hear, [g for g in groups if g], lambda f: tick(0.1 + f * 0.9)), [])):
+        if not any(h[2] == o[2] and h[0] < o[1] and h[1] > o[0] for o in out[-4:]):   # heard in both pieces at a seam
+            out.append(h)
+    return out
 
 
 AGAIN = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]

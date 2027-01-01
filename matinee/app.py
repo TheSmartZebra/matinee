@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, catalog, judge, look, media, models, plan, render, scan, window
+from . import VERSION, catalog, judge, look, media, models, plan, render, scan, story, window
 
 WEB = Path(__file__).parent / "web"
 LIB = media.ROOT / "library"
@@ -122,10 +122,11 @@ class Movie:
         self.info = self.folder.read("info.json")
         self.settings = self.folder.read("settings.json") or fresh_settings()
         self._load()
+        render.sweep(self.folder)
 
     def _load(self):
         self.data, self.quick = self.folder.read("scan.json"), self.folder.read("quick.json")
-        self.found = self.plan = None
+        self.found = self.plan = self.story = None
 
     @staticmethod
     def _id(at, st, late=0):
@@ -203,6 +204,8 @@ class Movie:
                 if now != marks:
                     self.folder.write("marks.json", now)
                 self.plan = plan.make(self.folder, self.info, self.data, self.found, self.settings)
+                name = catalog.PRESETS.get(self.settings["preset"], {"name": ""})["name"]
+                self.story = story.about(self.data, self.found, self.plan, float(media.fps(self.info)), plan.wanted, self.settings, name if name.startswith("Age") else "")
             return self.plan
 
     def change(self, s):
@@ -242,7 +245,7 @@ class Movie:
             f, on = float(media.fps(self.info)), set(p["gone"])
             rev = self.folder.read("review.json", {})
             asked = sum(str(i) in rev or judge.worth_asking(q, self.data["found_words"], f, APP["depth"]) for i, q in enumerate(self.quick))
-            d.update(plan=p, short=self.data.get("short"), old=look.old(self.data), every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=asked, subtitles=bool(self.data["cues"]), language=self.data["language"],
+            d.update(plan=p, story=self.story, short=self.data.get("short"), old=look.old(self.data), every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=asked, subtitles=bool(self.data["cues"]), language=self.data["language"],
                      found=[{**{k: x[k] for k in ("id", "kind", "what", "name", "note", "by", "sure")}, "text": x.get("text", ""), "strength": x.get("strength", 0), "start": round(x["a"] / f, 2), "end": round(x["b"] / f, 2), "on": x["id"] in on} for x in self.found])
         return d
 
@@ -352,8 +355,14 @@ def save_app():
     scan.Folder(media.ROOT).write("app.json", APP)   # whole or not at all
 
 
+def needs_model(k, model):
+    if k in judge.PROVIDERS and k not in ("local", "custom") and not (model or judge.PROVIDERS[k]["model"]):
+        raise RuntimeError("Type the name of a model first. “Try it” lists the ones your key can use.")
+
+
 def client():
     k = APP["provider"]
+    needs_model(k, APP["models"].get(k, ""))
     return judge.connect(k, load_key(k), APP["models"].get(k, ""), APP["url"])
 
 
@@ -602,6 +611,8 @@ def post(path, b):
             m = MOVIES.setdefault(m.id, m)
         return m.view()
     if path == "app":
+        k = b.get("provider")
+        needs_model(k, str(b.get("model", APP["models"].get(k, ""))).strip())   # before anything is saved
         if b.get("provider") in (*judge.PROVIDERS, "none"):
             APP["provider"] = b["provider"]
         if b.get("depth") in ("balanced", "thorough"):
@@ -674,14 +685,16 @@ def mine_alone(peer):
         return True
     ip = f"{int.from_bytes(bytes(map(int, peer[0].split('.'))), sys.byteorder):08X}"
     port = f":{peer[1]:04X}"
-    try:
-        for table, at in (("tcp", ip + port), ("tcp6", "0000000000000000FFFF0000" + ip + port)):
-            with open("/proc/net/" + table) as f:
-                for x in map(str.split, f):
-                    if x[1] == at:
-                        return int(x[7]) == os.getuid()
-    except OSError:
-        return True
+    for _ in range(20):   # the list isn't read in one piece: while others come and go, a line can be missed
+        try:
+            for table, at in (("tcp", ip + port), ("tcp6", "0000000000000000FFFF0000" + ip + port)):
+                with open("/proc/net/" + table) as f:
+                    for x in map(str.split, f):
+                        if x[1] == at and x[3] != "06":   # 06: an ended connection that used the same number; it belongs to nobody
+                            return int(x[7]) == os.getuid()
+        except OSError:
+            return True
+        time.sleep(0.01)
     return False
 
 
@@ -773,7 +786,7 @@ class Handler(BaseHTTPRequestHandler):
         u = urllib.parse.urlsplit(self.path)
         q, path = urllib.parse.parse_qs(u.query), urllib.parse.unquote(u.path)
         try:
-            if path in ("/", "/app.js", "/style.css", "/icon.svg"):   # the page itself holds nothing private
+            if path in ("/", "/player.js", "/app.js", "/style.css", "/icon.svg"):   # the page itself holds nothing private
                 return self._file(WEB / ("index.html" if path == "/" else path[1:]))
             if not self._allowed(q):
                 return self._json({"error": "Not allowed"}, 403)

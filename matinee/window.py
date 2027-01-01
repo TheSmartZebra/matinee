@@ -314,6 +314,11 @@ def stay(url, jobs):
 def main(serve, jobs):
     global CHOOSE, HELD   # HELD: until this program ends, which may be after its last step has stopped
     media.ROOT.mkdir(parents=True, exist_ok=True)
+    if not media.WIN:   # which films someone goes through is nobody else's business on a shared computer
+        try:
+            media.ROOT.chmod(0o700)
+        except OSError:
+            pass
     handles = next((a[9:] for a in sys.argv if a.startswith("--window=")), None)
     bare = "--no-window" in sys.argv
     film = next((os.path.abspath(a) for a in sys.argv[1:] if not a.startswith("-")), "")

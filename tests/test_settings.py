@@ -175,5 +175,14 @@ class Settings(unittest.TestCase):
         self.assertNotIn("extra", s)
 
 
+class Choice(unittest.TestCase):
+    def test_a_helper_needs_a_model(self):
+        before = dict(app.APP)
+        for k in ("openai", "gemini"):
+            with self.assertRaisesRegex(RuntimeError, "model"):
+                app.post("app", {"provider": k, "model": " "})
+        self.assertEqual(before, app.APP)
+
+
 if __name__ == "__main__":
     unittest.main()
