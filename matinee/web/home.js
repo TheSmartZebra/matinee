@@ -42,7 +42,7 @@ async function scenes() {
     play(v, x) { v.src = at(x, "clip.mp4"); return v.play().catch(e => { if (e.name !== "AbortError" && e.name !== "NotAllowedError") throw e; }); },   // some phones want a press first
     ahead: x => { fetch(at(x, "ready")).catch(() => {}); },
     choose: async picks => {
-      try { const r = await ask("/choose", { picks }), on = new Set(r.on); d.picks = r.picks; for (const x of d.found) x.on = on.has(x.id); }
+      try { const r = await ask("/choose", { picks }), on = new Set(r.on); d.picks = r.picks; for (const x of d.found) { x.on = on.has(x.id); x.way = r.ways[x.id]; } }
       catch (e) { if (e.code === 401 || e.code === 423) { q.stop(); back(e); } throw e; }
     },
   });

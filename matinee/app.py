@@ -23,7 +23,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, captions, catalog, judge, learn, look, media, models, news, plan, render, scan, share, story, stream, summary, tryout, window
+from . import VERSION, captions, catalog, judge, learn, lines, look, media, models, news, plan, render, scan, share, story, stream, summary, track, tryout, window
 
 WEB = Path(__file__).parent / "web"
 LIB = media.ROOT / "library"
@@ -81,7 +81,7 @@ def load_key(kind):
 
 def fresh_settings():
     p = catalog.PRESETS["little"]
-    return {"preset": "little", "scenes": dict(p["scenes"]), "words": dict(p["words"]), "own_words": [], "own_scenes": [], "picks": {}, "mine": [], "word_way": "lift", "quality": "good"}
+    return {"preset": "little", "scenes": dict(p["scenes"]), "words": dict(p["words"]), "own_words": [], "own_scenes": [], "picks": {}, "mine": [], "boxes": [], "lines": [], "word_way": "lift", "quality": "good"}
 
 
 def merged(old, b):
@@ -89,7 +89,16 @@ def merged(old, b):
     s = {**old, **b.get("settings", {})}
     s["picks"] = {k: v for k, v in {**s["picks"], **b.get("picks", {})}.items() if v}
     s["mine"] = [m for m in s["mine"] if m["id"] not in b.get("mine_drop", [])] + b.get("mine_add", [])
+    new = b.get("line_add", [])   # one picture for each line: a new choice takes the place of the last
+    s["lines"] = [x for x in s.get("lines", []) if x["id"] not in b.get("line_drop", []) and not any(y["a"] < x["b"] and y["b"] > x["a"] for y in new)] + new
     return s
+
+
+def check_box(b):
+    """The part of the picture to blur in one shot: the frame it was marked on, and left, top, width and height as shares."""
+    x, y, w, h = (round(min(1.0, max(0.0, float(v))), 4) for v in b["box"])
+    w, h = round(min(w, 1 - x), 4), round(min(h, 1 - y), 4)
+    return {"at": max(0, int(b["at"])), "box": [x, y, w, h]} if w > 0.01 and h > 0.01 else None
 
 
 def check_settings(s):
@@ -102,7 +111,10 @@ def check_settings(s):
     for k in ("own_words", "own_scenes"):
         d[k] = list(dict.fromkeys(re.sub(r"\s+", " ", str(x)).strip().lower()[:60] for x in s.get(k, []) if str(x).strip()))[:60]
     d["picks"] = {str(k): v for k, v in s.get("picks", {}).items() if v in plan.WAYS}
-    d["mine"] = [{"id": str(m["id"])[:20], "way": "mute" if m.get("way") == "mute" else "cut", "a": float(m["a"]), "b": float(m["b"])} for m in s.get("mine", []) if float(m["b"]) > float(m["a"]) >= 0]
+    d["mine"] = [{"id": str(m["id"])[:20], "way": m["way"] if m.get("way") in plan.OTHER else "cut", "a": float(m["a"]), "b": float(m["b"])} for m in s.get("mine", []) if float(m["b"]) > float(m["a"]) >= 0]
+    d["boxes"] = [b for b in map(check_box, s.get("boxes", [])) if b][:500]
+    d["lines"] = [{"id": str(x["id"])[:20], "a": round(float(x["a"]), 2), "b": round(float(x["b"]), 2), "text": str(x.get("text", ""))[:400], "from": max(-1, int(x["from"])), "n": max(1, int(x["n"]))}
+                  for x in s.get("lines", []) if 0 <= float(x["a"]) < float(x["b"]) <= float(x["a"]) + lines.LONGEST + 1][:200]
     d["word_way"] = "cut" if s.get("word_way") == "cut" else "lift"
     d["quality"] = s.get("quality") if s.get("quality") in ("best", "good", "small") else "good"
     return d
@@ -121,7 +133,7 @@ class Movie:
     def __init__(self, id):
         self.id, self.folder, self.lock = id, scan.Folder(LIB / id), threading.RLock()
         self.info = self.folder.read("info.json")
-        self.settings = self.folder.read("settings.json") or LEARN.start(fresh_settings())
+        self.settings = {**fresh_settings(), **(self.folder.read("settings.json") or LEARN.start(fresh_settings()))}   # older ones know fewer things
         self._load()
         render.sweep(self.folder)
 
@@ -256,7 +268,7 @@ class Movie:
             rev = self.folder.read("review.json", {})
             asked = sum(str(i) in rev or judge.worth_asking(q, self.data["found_words"], f, APP["depth"]) for i, q in enumerate(self.quick))
             d.update(plan=p, story=self.story, suggest=LEARN.suggest(self.settings), short=self.data.get("short"), old=look.old(self.data), every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=asked, subtitles=bool(self.data["cues"]), language=self.data["language"],
-                     found=[{**{k: x[k] for k in ("id", "kind", "what", "name", "note", "by", "sure")}, "text": x.get("text", ""), "strength": x.get("strength", 0), "start": round(x["a"] / f, 2), "end": round(x["b"] / f, 2), "on": x["id"] in on} for x in self.found])
+                     found=[{**{k: x[k] for k in ("id", "kind", "what", "name", "note", "by", "sure")}, "text": x.get("text", ""), "strength": x.get("strength", 0), "start": round(x["a"] / f, 2), "end": round(x["b"] / f, 2), "on": x["id"] in on, "way": plan.way(x, self.settings)} for x in self.found])
         return d
 
 
@@ -631,7 +643,7 @@ def clip(m, b):
         at = (int(float(b["a"]) * f), int(float(b["b"]) * f))
     edited = bool(b.get("edited", True))
     side = 4.0 if edited or at[1] - at[0] < 40 * f else 1.0
-    key = hashlib.sha1(json.dumps([VERSION, m.info["aindex"], at, edited, p["cuts"], p["lifts"], p["softs"]]).encode()).hexdigest()[:12]
+    key = hashlib.sha1(json.dumps([VERSION, m.info["aindex"], at, edited, *(p.get(k) for k in stream.CHANGES)]).encode()).hexdigest()[:12]
     name = f"clip-{key}.mp4"
     with CLIPS:
         if not (m.folder / name).exists():
@@ -643,6 +655,30 @@ def clip(m, b):
             part.replace(m.folder / name)
             nap()
     return {"url": f"/media/{m.id}/{name}"}
+
+
+def mark(m, b):
+    """A box drawn on one picture of a shot. It is followed through that shot; without a box, all of the picture is blurred again."""
+    here = track.shot(m.data, int(b["at"]))
+    box = check_box(b) if b.get("box") else None
+    if box:
+        track.find(m.folder, m.info, m.data, box)
+    with m.lock:
+        m.change({**m.settings, "boxes": [x for x in m.settings["boxes"] if not here[0] <= x["at"] < here[1]] + ([box] if box else [])})
+
+
+def lost(m, b):
+    """What is said in a cut, or the pictures that could go with one of its lines."""
+    m.edit()
+    s = {**m.settings, "lines": []}
+    p, seams = plan.make(m.folder, m.info, m.data, m.found, s), plan.Seams(m.folder, m.info, m.data)
+    if "line" not in b:
+        return lines.offer(m.folder, m.info, m.data, p, seams, m.found, s, lambda x: plan.wanted(x, s), int(b["at"]))
+    with CLIPS:
+        try:
+            return {"pictures": lines.pictures(m.folder, m.info, m.data, p, seams, {k: float(b["line"][k]) for k in "ab"}, None if b.get("own") is None else int(b["own"]))}
+        finally:
+            nap()
 
 
 def post(path, b):
@@ -726,6 +762,10 @@ def post(path, b):
             new = LEARN.answer(m.settings, b.get("yes") is True)
             if new:
                 m.change(new)
+    elif path == "lost":
+        return lost(m, b)
+    elif path == "box":
+        mark(m, b)
     elif path == "scan":
         start_scan(m, bool(b.get("only_review")), b.get("track"))
     elif path == "export":
@@ -788,7 +828,7 @@ def mine_alone(peer):
     return False
 
 
-PAGE = ("/", "/base.js", "/text.js", "/access.js", "/player.js", "/review.js", "/more.js", "/app.js", "/style.css", "/icon.svg")
+PAGE = ("/", "/base.js", "/text.js", "/access.js", "/player.js", "/review.js", "/picture.js", "/more.js", "/app.js", "/style.css", "/icon.svg")
 HERE = ("127.0.0.1", "localhost", window.NAME)   # names that only ever mean this computer
 
 
@@ -936,7 +976,7 @@ class Handler(Answers):
                     if not isinstance(e, (RuntimeError, judge.Refused, KeyError, OSError)):
                         traceback.print_exc()
                     got[:] = {"error": plain(e), "failed": True}, 400
-            if path not in ("pick", "clip"):
+            if path not in ("pick", "clip", "box", "lost"):
                 work()
                 return self._json(*got)
             t = threading.Thread(target=work, daemon=True)

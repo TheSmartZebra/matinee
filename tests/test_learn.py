@@ -50,6 +50,11 @@ class Learning(unittest.TestCase):
         self.choose("b", FIGHT, 6, "remove")
         self.assertIsNone(self.learn.suggest(self.now))
 
+    def test_another_way_is_neither_keep_nor_remove(self):
+        self.choose("a", FIGHT, 9, "keep")
+        self.choose("b", FIGHT, 9, "blur")
+        self.assertIsNone(self.learn.suggest(self.now))
+
     def test_no_is_an_answer(self):
         self.choose("a", DAMN, 5, "keep")
         self.choose("b", DAMN, 5, "keep")

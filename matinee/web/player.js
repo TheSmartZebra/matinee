@@ -16,8 +16,8 @@ function screen_() {
     v.setAttribute("controlslist", "nofullscreen");   // the button below shows both players
     v.addEventListener("timeupdate", () => { if (v === vid()) { follow(); caption(); } });
     v.addEventListener("loadedmetadata", () => v === vid() && snap());
-    v.addEventListener("seeking", () => { if (v !== vid()) return; drop(); if (filtering()) { hush(v, true); snap(); } });
-    v.addEventListener("seeked", () => { if (v === vid()) { hold(v); tick(); setTimeout(light, window.chrome ? 0 : 120); if (v.paused) rest(v); } });   // WebKit still shows the old picture for a moment
+    v.addEventListener("seeking", () => { temper(v); if (v !== vid()) return; drop(); if (filtering()) { hush(v, true); snap(); } });
+    v.addEventListener("seeked", () => { if (v === vid()) { hold(v); tick(); setTimeout(light, window.chrome ? 0 : 160); if (v.paused) rest(v); } });   // WebKit still shows the old picture for a moment
     v.addEventListener("play", () => v === vid() && started());
     v.addEventListener("pause", () => {
       if (v !== vid() || cross && cross.frozen) return;
@@ -69,19 +69,19 @@ function lead(v) {
 function hush(v, on) {
   on = on || !v.gain && performance.now() < v.hold;
   if (on === !!v.hushed) return;
-  if (v.gain) { const p = v.gain.gain, now = tone.currentTime; p.cancelScheduledValues(now); p.setTargetAtTime(on ? 0 : 1, now, .004); }
+  if (v.gain) { const p = v.gain.gain, now = tone.currentTime; p.cancelScheduledValues(now); p.setTargetAtTime(on ? 0 : v.level ?? 1, now, .004); }
   else if (on !== !!v.hushed) { if (on) v.wasMuted = v.muted; v.muted = on || v.wasMuted; }
   v.hushed = on;
 }
 function melt(v, on, long) {   // the same over the length of a blend
   if (!v.gain || on === !!v.hushed) return hush(v, on);
-  const p = v.gain.gain, now = tone.currentTime; p.cancelScheduledValues(now); p.setValueAtTime(p.value, now); p.linearRampToValueAtTime(on ? 0 : 1, now + long); v.hushed = on;
+  const p = v.gain.gain, now = tone.currentTime; p.cancelScheduledValues(now); p.setValueAtTime(p.value, now); p.linearRampToValueAtTime(on ? 0 : v.level ?? 1, now + long); v.hushed = on;
 }
 // Without those fades, muting takes effect late, and a little old sound may still be on its way out
 const late = v => v.gain ? 0 : .1;
 const hold = v => { v.hold = performance.now() + 1000 * late(v); };
 const rest = v => { if (!v.gain) setTimeout(() => { if (v === vid() && v.paused && !v.seeking && !cross) { v.hold = 0; hush(v, false); } }, 300); };   // the button must not show a mute the person didn't choose
-const silent = (t, v) => film.plan.lifts.some(l => t > l.a - .1 - late(v) * v.playbackRate && t < l.b + .06);
+const silent = (t, v) => film.plan.veils.some(x => x.sound === "off" && t > x.a / film.fps - .1 - late(v) * v.playbackRate && t < x.b / film.fps + .06) || film.plan.lifts.some(l => t > l.a - .1 - late(v) * v.playbackRate && t < l.b + .06);
 
 // A hidden window is given too little time to skip and silence at the right moment
 document.addEventListener("visibilitychange", () => { if (document.hidden && vid() && filtering()) vid().pause(); });
@@ -91,7 +91,7 @@ const into = c => (c.b + .25) / film.fps;                       // the first pic
 const last = c => c.b / film.fps >= film.plan.total - .1;       // nothing follows it
 const within = t => film.plan.cuts.find(c => t >= (c.a - .1) / film.fps && t < (c.b - .02) / film.fps);
 function snap() {   // never stands on a removed picture, playing or not
-  const v = vid(); if (!v || !filtering() || v.readyState < 1) return;
+  const v = vid(); if (v) temper(v); if (!v || !filtering() || v.readyState < 1) return;
   const c = within(v.currentTime); if (!c) { if (v.dark && !v.seeking) light(); return; }
   v.dark = true; v.style.opacity = 0;   // back once the jump is done
   if (!last(c)) v.currentTime = into(c);
@@ -99,7 +99,7 @@ function snap() {   // never stands on a removed picture, playing or not
   else { v.pause(); hush(v, true); }
 }
 function light() {
-  const v = vid(); if (!v || v.seeking || filtering() && within(v.currentTime)) return;
+  const v = vid(); if (v) temper(v); if (!v || v.seeking || filtering() && within(v.currentTime)) return;
   v.dark = false; shine(v, v.currentTime);
 }
 const shine = (v, t) => { v.style.opacity = v.dark ? 0 : filtering() ? glow(t) : 1; };
@@ -116,7 +116,7 @@ function started() {
 }
 function eye() { if (beat) { tick(); requestAnimationFrame(eye); } }
 function notice() {   // 15 U.S.C. 1114(3)(B): at the beginning of each performance
-  if (!film.plan.cuts.length && !film.plan.lifts.length) return;
+  if (!film.plan.cuts.length && !film.plan.lifts.length && !film.plan.veils.length) return;
   told = true; const n = $("#altered"); if (!n) return;
   n.textContent = "This film is altered from what its director or copyright holder intended."; n.className = "on";
   clearTimeout(notice.off); notice.off = setTimeout(() => { n.className = ""; }, 7000);
@@ -132,7 +132,7 @@ function jump(v, c) {
 }
 function swap() {
   const from = vid(), to = spare(), focus = document.activeElement === from;
-  cross = null; held = -1; live = 1 - live; from.pause(); hush(from, true); to.dark = from.dark = false; front(); hold(to); hush(to, silent(to.currentTime, to));
+  cross = null; held = -1; live = 1 - live; from.pause(); hush(from, true); to.dark = from.dark = false; front(); temper(to); hold(to); hush(to, silent(to.currentTime, to));
   to.style.opacity = glow(to.currentTime); if (focus) to.focus();
 }
 function glow(t) {   // where the finished film fades to or from black, so does this
@@ -146,6 +146,7 @@ function glow(t) {   // where the finished film fades to or from black, so does 
 function tick() {
   const v = vid(), s = spare();
   if (!v) return;
+  temper(v); if (s) temper(s);
   if (v.paused && !cross) { clearInterval(beat); beat = null; return; }
   if (!filtering()) { drop(); hush(v, false); v.style.opacity = 1; return; }
   lead(v); if (v.seeking) return;

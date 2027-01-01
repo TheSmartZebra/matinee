@@ -405,5 +405,5 @@ def found(m, brief=False):
     m.edit()
     f, on, picks = float(media.fps(m.info)), set(m.plan["gone"]), m.settings["picks"]
     if brief:
-        return {"on": sorted(on), "picks": picks}
-    return {"name": m.info["name"], "picks": picks, "found": [{**{k: x[k] for k in ("id", "kind", "what", "name", "note", "by", "sure")}, "text": x.get("text", ""), "strength": x.get("strength", 0), "start": round(x["a"] / f, 2), "end": round(x["b"] / f, 2), "on": x["id"] in on} for x in m.found]}
+        return {"on": sorted(on), "picks": picks, "ways": {x["id"]: plan.way(x, m.settings) for x in m.found}}
+    return {"name": m.info["name"], "picks": picks, "found": [{**{k: x[k] for k in ("id", "kind", "what", "name", "note", "by", "sure")}, "text": x.get("text", ""), "strength": x.get("strength", 0), "start": round(x["a"] / f, 2), "end": round(x["b"] / f, 2), "on": x["id"] in on, "way": plan.way(x, m.settings)} for x in m.found]}

@@ -13,11 +13,12 @@ import json
 import struct
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 
 import numpy as np
 
-from . import VERSION, captions, media, render
+from . import VERSION, captions, media, render, voice
 from .media import RATE
 
 PACKET, PIECE = 1024, 188     # AAC samples in a packet, packets in a piece: 4.01 seconds
@@ -25,15 +26,18 @@ SETTLE = 3                    # seconds worked out before the first wanted pictu
 AHEAD, KEEP, IDLE = 5, 12, 40  # pieces made ahead of the last one asked for, pieces kept behind it, seconds until the encoders end
 
 
+CHANGES = ("cuts", "lifts", "softs", "veils", "covers")   # all in a plan that is seen or heard
+
+
 class Gone(Exception):
     """Asked for something of an edit that has changed, or past the end."""
 
 
 class Quiet(render.Reel):
-    """The film's sound with the removed words silenced."""
-    def __init__(self, info, plan, start):
+    """The film's sound with the removed words silenced, and kept lines without what their scene sounded like."""
+    def __init__(self, info, plan, start, kept=()):
         self.lifts = plan["lifts"]
-        super().__init__(info, plan["softs"], start=start)
+        super().__init__(info, render.softer(plan), kept, start=start)
 
     def _more(self):
         had = self.end
@@ -47,6 +51,42 @@ class Quiet(render.Reel):
                 i, j = max(0, a - ease), min(len(x), b + ease)
                 at = np.arange(i, j)
                 x[i:j] *= np.clip(np.maximum(a - at, at - b) / ease, 0, 1)[:, None].astype(np.float32)
+
+
+VOICES, VOICE_TURN, AT_WORK = {}, threading.Lock(), ThreadPoolExecutor(1)   # kept lines that were made lately, and who makes them
+
+
+def kept_lines(small, plan, data, f):
+    """For each line whose scene is gone: (first sample, a function that gives its voice alone), as in the finished film. Made
+    beforehand, because it takes longer than a moment; while it isn't ready the line is silent, never the sound of its scene."""
+    def make(a, b):
+        i, j, lo = int((a - 0.1) * RATE), int((b + 0.1) * RATE), max(0.0, a - 1.5)
+        reel = render.Reel(small, render.softer(plan), start=lo, length=b + 1.5 - lo)
+        try:
+            x = reel[reel.zero:int((b + 1.5) * RATE)]
+        finally:
+            reel.close()
+        voice.alone(x, a - lo, b - lo, [[w[0] - lo, w[1] - lo] for w in data["words"]])
+        return x[max(0, i) - reel.zero:j - reel.zero]
+
+    def line(c):
+        a, b = c["a"] / f, c["b"] / f
+        key = (small["path"], small["aindex"], c["a"], c["b"], json.dumps(render.softer(plan)))
+        with VOICE_TURN:
+            if key not in VOICES:
+                while len(VOICES) > 20:
+                    VOICES.pop(next(iter(VOICES)))
+                VOICES[key] = AT_WORK.submit(make, a, b)
+            job = VOICES[key]
+        first = max(0, int((a - 0.1) * RATE))
+
+        def get():
+            try:
+                return job.result(20)
+            except Exception:
+                return np.zeros((int((b + 0.1) * RATE) - first, render._layout(small)[0]), np.float32)
+        return first, get
+    return [line(c) for c in plan.get("covers", [])] if small["aindex"] is not None else []
 
 
 class _From:
@@ -239,7 +279,7 @@ class Sound(Track):
         first = enter(s.plan, s.n, k0)
         # An AAC encoder puts one packet of silence in front of its sound; leaving as much out keeps sound and picture together
         skip = t - int(round(k0 / s.fps * RATE)) + PACKET
-        reel = Quiet(s.small, s.plan, float(first / s.fps))
+        reel = Quiet(s.small, s.plan, float(first / s.fps), s.lines)
         try:
             for b in render.sound_out(_From(reel), render.nearby(s.plan, first, s.n), s.n - first, float(s.fps), RATE):
                 if run.halt.is_set():
@@ -266,6 +306,7 @@ class Show:
         if self.total < 1:
             raise RuntimeError("With these settings nothing of the film would be left.")
         self.cues = captions.edited(m)
+        self.lines = kept_lines(self.small, self.plan, m.data, float(self.fps))
         self.tracks = {"v": Picture(self)}
         if self.small["aindex"] is not None:
             self.ch = render._layout(self.small)[0]
@@ -276,7 +317,7 @@ class Show:
         head = self.tracks["v"].piece(-1)
         i = head.index(b"avcC") + 5
         kind = {"v": f'video/mp4; codecs="avc1.{head[i:i + 3].hex()}"', "a": 'audio/mp4; codecs="mp4a.40.2"'}
-        return {"key": self.key, "long": round(float(self.total / self.fps), 3), "altered": bool(self.plan["cuts"] or self.plan["lifts"] or self.plan["softs"]), "width": self.w, "height": self.h, "cues": self.cues,
+        return {"key": self.key, "long": round(float(self.total / self.fps), 3), "altered": any(self.plan.get(k) for k in CHANGES), "width": self.w, "height": self.h, "cues": self.cues,
                 "tracks": {k: {"type": kind[k], "count": t.count, "long": t.long} for k, t in self.tracks.items()}}
 
     def playlist(self, name, query=""):
@@ -301,7 +342,7 @@ class Show:
 
 def key_of(m):
     p = m.edit()
-    return hashlib.sha1(json.dumps([VERSION, m.id, m.info["aindex"], m.data["frames"], p["cuts"], p["lifts"], p["softs"], p.get("cut_words")]).encode()).hexdigest()[:12] if p else ""
+    return hashlib.sha1(json.dumps([VERSION, m.id, m.info["aindex"], m.data["frames"], [p.get(k) for k in CHANGES], p.get("cut_words")]).encode()).hexdigest()[:12] if p else ""
 
 
 class Hall:

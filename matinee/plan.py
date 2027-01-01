@@ -8,7 +8,7 @@ import hashlib
 
 import numpy as np
 
-from . import catalog, joins, judge, look, media
+from . import catalog, joins, judge, lines, look, media, veil
 
 REACH = 6.0      # how far (s) a cut may stretch to reach a camera cut
 OWN_REACH = 1.0  # the same for a cut the user timed by hand
@@ -102,12 +102,18 @@ def notes(found, picks):
     return {x["id"]: {k: x[k] for k in MARK if k in x} for x in found if x["id"] in picks}
 
 
+# What a person can choose for one finding, the strictest first. mute: a scene stays, the voices in it are lifted out
+WAYS = ("remove", "blur-off", "blur-low", "blur", "mute", "calm", "keep")
+OTHER = WAYS[1:-1]   # neither cut nor left as it is
+
+
 def carry(found, picks, marks, f):
     """The person's own Keep and Remove, moved to the findings of a new scan or second look.
 
-    `marks` remembers what each choice was about. Returns (findings, picks, marks); something they removed that is no
-    longer found stays in the list, because their word counts for more than the model's.
+    `marks` remembers what each choice was about. Returns (findings, picks, marks); something they removed or made calmer
+    that is no longer found stays in the list, because their word counts for more than the model's.
     """
+    stricter = lambda *w: min((x for x in w if x), key=WAYS.index)
     here, new, extra = {x["id"]: x for x in found}, {}, []
     for id, way in picks.items():
         m = marks.get(id)
@@ -122,19 +128,16 @@ def carry(found, picks, marks, f):
                 flat = lambda x: "".join(c for c in x.get("text", "").lower() if c.isalnum())
                 same = sorted((x for x in same if flat(x) == flat(m) and shared(x) > -0.5 * f), key=lambda x: abs(x["a"] - m["a"]))[:1]
             else:   # a kept moment must not keep a much longer scene around it
-                same = [x for x in same if shared(x) >= 0.5 * (x["b"] - x["a"] if way == "keep" else min(x["b"] - x["a"], m["b"] - m["a"]))]
+                same = [x for x in same if shared(x) >= 0.5 * (x["b"] - x["a"] if way != "remove" else min(x["b"] - x["a"], m["b"] - m["a"]))]
             for x in same:
-                new[x["id"]] = "remove" if "remove" in (way, new.get(x["id"])) else way
+                new[x["id"]] = stricter(way, new.get(x["id"]))
             if not same:
                 new[id] = way
-                if way == "remove":
+                if way != "keep":
                     extra.append({**m, "by": "you"})
     found = sorted(found + extra, key=lambda x: x["a"]) if extra else found
     here = {x["id"]: x for x in found}
     return found, new, {id: {k: here[id][k] for k in MARK if k in here[id]} if id in here else marks[id] for id in new if id in here or id in marks}
-
-
-WAYS = ("keep", "remove", "mute")   # what a person can choose for one finding. mute: a scene stays, the voices in it are lifted out
 
 
 def wanted(x, settings):
@@ -148,6 +151,12 @@ def wanted(x, settings):
         return x["what"][7:] in settings.get("own_scenes", [])
     limit = settings["scenes"].get(x["what"], 0)
     return limit > 0 and x["strength"] > 4 - limit
+
+
+def way(x, settings):
+    """What happens to a finding: "cut", "blur" (also "blur-low" and "blur-off": what its sound does), "mute", "calm" or "keep"."""
+    pick = settings.get("picks", {}).get(x["id"])
+    return pick if x["kind"] == "scene" and pick in OTHER else "cut" if wanted(x, settings) else "keep"
 
 
 # --- choosing where to cut ---
@@ -302,12 +311,12 @@ def make(folder, info, data, found, settings):
     f, n = float(media.fps(info)), data["frames"]
     seams = Seams(folder, info, data)
     gone = [x for x in found if wanted(x, settings)]
-    way = settings.get("word_way", "lift")
+    how = settings.get("word_way", "lift")
     spans = []
     for x in gone:
         if x["kind"] == "scene":
             spans.append([x["a"], x["b"], [x["id"]]])
-        elif x["kind"] == "word" and way == "cut":
+        elif x["kind"] == "word" and how == "cut":
             spans.append([max(0, x["a"] - 1), x["b"] + 1, [x["id"]]])
     for m in settings.get("mine", []):
         if m["way"] == "cut" and m["a"] * f < n:
@@ -358,12 +367,17 @@ def make(folder, info, data, found, settings):
         ends = a == 0 or b == n
         grade = 100 if ends else int(max(5, min(100, 100 - (0 if clean else 18) - jump * (22 if blend else 45) - min(35, sc * 4))))
         cuts.append({"id": _id("cut", a, b), "a": int(a), "b": int(b), "ids": sorted(set(ids)), "shift": d, "fade": fade, "blend": int(blend), "clean": bool(clean), "grade": grade,
-                     "dim_out": soft_out, "dim_in": soft_in, "ring": ring})
+                     "dim_out": soft_out, "dim_in": soft_in, "ring": ring, "said": round(seams.talking(a / f, b / f), 1)})
+    hand = lambda w: [(int(m["a"] * f), int(np.ceil(m["b"] * f)), [m["id"]]) for m in settings.get("mine", []) if m["way"] == w and m["a"] * f < n]
+    bangs = [{"a": x["a"] / f, "b": x["b"] / f, "ids": [x["id"]]} for x in gone if x["kind"] == "sound"]
+    veils = veil.calm(seams, [(x["a"], x["b"], [x["id"]]) for x in found if way(x, settings) == "calm"] + hand("calm"), bangs)
+    hide = [(x["a"], x["b"], [x["id"]], way(x, settings)[5:]) for x in found if way(x, settings).startswith("blur")]
+    veils += veil.blur(seams, hide + [(*x, w[5:]) for w in ("blur", "blur-low", "blur-off") for x in hand(w)], folder, data, settings.get("boxes", []))
+    cuts, covers = lines.keep(seams, cuts, veils, settings, found, lambda x: wanted(x, settings), _id)
     inside = lambda t0, t1: any(c["a"] / f <= t0 and t1 <= c["b"] / f + 0.05 for c in cuts)
-    lifts = [{"a": x["start"], "b": x["end"], "ids": [x["id"]], "text": x["text"], "what": [x["what"]], "sure": x["sure"]} for x in gone if x["kind"] == "word" and way != "cut" and not inside(x["start"], x["end"])]
+    lifts = [{"a": x["start"], "b": x["end"], "ids": [x["id"]], "text": x["text"], "what": [x["what"]], "sure": x["sure"]} for x in gone if x["kind"] == "word" and how != "cut" and not inside(x["start"], x["end"])]
     lifts += [{"a": m["a"], "b": m["b"], "ids": [m["id"]], "text": "", "what": [], "sure": 1} for m in settings.get("mine", []) if m["way"] == "mute" and m["a"] * f < n]
-    picks = settings.get("picks", {})
-    lifts += [{"a": x["a"] / f, "b": x["b"] / f, "ids": [x["id"]], "text": "", "what": [], "sure": 1} for x in found if x["kind"] == "scene" and picks.get(x["id"]) == "mute" and not inside(x["a"] / f, x["b"] / f)]
+    lifts += [{"a": x["a"] / f, "b": x["b"] / f, "ids": [x["id"]], "text": "", "what": [], "sure": 1} for x in found if x["kind"] == "scene" and way(x, settings) == "mute" and not inside(x["a"] / f, x["b"] / f)]
     lifts.sort(key=lambda x: x["a"])
     joined = []
     for x in lifts:   # "damn, damn it": one lift, not two with a chirp between them
@@ -372,10 +386,10 @@ def make(folder, info, data, found, settings):
             joined[-1].update(b=max(joined[-1]["b"], x["b"]), text=(joined[-1]["text"] + " " + x["text"]).strip(), ids=joined[-1]["ids"] + x["ids"], what=joined[-1]["what"] + x["what"], sure=min(joined[-1]["sure"], x["sure"]))
         else:
             joined.append(dict(x))
-    softs = [{"a": x["a"] / f, "b": x["b"] / f, "ids": [x["id"]]} for x in gone if x["kind"] == "sound" and not inside(x["a"] / f, x["b"] / f)]
+    softs = [x for x in bangs if not inside(x["a"], x["b"])]
     removed = sum(c["b"] - c["a"] for c in cuts)
-    cut_words = [{"a": x["start"], "b": x["end"], "text": x["text"], "what": [x["what"]]} for x in gone if x["kind"] == "word" and (way == "cut" or inside(x["start"], x["end"]))]   # a subtitle may still stand there
-    return {"cuts": cuts, "lifts": joined, "cut_words": cut_words, "softs": softs, "keep": round((n - removed) / f, 2), "total": round(n / f, 2), "gone": [x["id"] for x in gone]}
+    cut_words = [{"a": x["start"], "b": x["end"], "text": x["text"], "what": [x["what"]]} for x in gone if x["kind"] == "word" and (how == "cut" or inside(x["start"], x["end"]))]   # a subtitle may still stand there
+    return {"cuts": cuts, "lifts": joined, "cut_words": cut_words, "softs": softs, "veils": veils, "covers": covers, "keep": round((n - removed) / f, 2), "total": round(n / f, 2), "gone": [x["id"] for x in gone]}
 
 
 def kept(plan, n):

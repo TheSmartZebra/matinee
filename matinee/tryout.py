@@ -37,7 +37,7 @@ def begin(m, at, lib):
         shutil.rmtree(folder, ignore_errors=True)
     d = scan.Folder(folder)
     if not (folder / "info.json").exists():
-        d.write("settings.json", {**m.settings, "picks": {}, "mine": []})
+        d.write("settings.json", {**m.settings, "picks": {}, "mine": [], "boxes": [], "lines": []})
         d.write("info.json", info)
     return id
 
@@ -61,9 +61,11 @@ def bring(m, lib):
     far = {i: f"ten-{i}" for i in s["picks"] if i in marks}   # an id counts within one film only; plan.carry() finds the moment by its mark
     with m.lock:
         new = {**m.settings, "picks": {**m.settings["picks"], **{far[i]: s["picks"][i] for i in far}},
-               "mine": m.settings["mine"] + [{**x, "a": x["a"] + t, "b": x["b"] + t} for x in s["mine"]]}
+               "mine": m.settings["mine"] + [{**x, "a": x["a"] + t, "b": x["b"] + t} for x in s["mine"]],
+               "boxes": m.settings.get("boxes", []) + [{**x, "at": x["at"] + info["first"]} for x in s.get("boxes", [])],
+               "lines": m.settings.get("lines", []) + [{**x, "a": x["a"] + t, "b": x["b"] + t, "from": x["from"] + info["first"] if x["from"] >= 0 else -1} for x in s.get("lines", [])]}
         if not m.data:   # nothing was chosen for the whole film yet
-            new.update({k: s[k] for k in s if k not in ("picks", "mine")})
+            new.update({k: s[k] for k in s if k not in ("picks", "mine", "boxes", "lines")})
         m.folder.write("marks.json", {**m.folder.read("marks.json", {}), **{far[i]: late(marks[i], far[i]) for i in far}})
         m.folder.write("settings.json", new)
         m.settings, m.plan = new, None

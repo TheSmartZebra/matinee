@@ -4,11 +4,15 @@
 
 // The choices on offer. To add one: give it an id that plan.WAYS knows, what its button says, its key, and which findings it
 // fits. `is` tells whether a finding is in that state now.
+const scene = x => x.kind === "scene" && x.what !== "flashing";
 const WAYS = [
   { id: "remove", say: x => x.kind === "word" ? T.review.lift : x.kind === "sound" ? T.review.soften : T.review.cut, key: "c", look: "cut", fits: () => true },
-  { id: "mute", say: () => T.review.mute, note: T.review.muteNote, key: "m", look: "", fits: x => x.kind === "scene" && x.what !== "flashing" },
   { id: "keep", say: () => T.review.keep, key: "k", look: "", fits: () => true },
+  { id: "blur", say: () => T.ways.blur, note: T.ways.blurNote, now: T.ways.blurred, key: "b", look: "more", fits: x => x.kind === "scene" },
+  { id: "mute", say: () => T.review.mute, note: T.review.muteNote, now: T.review.muted, key: "m", look: "more", fits: scene },
+  { id: "calm", say: () => T.ways.calm, note: T.ways.calmNote, now: T.ways.calmed, key: "l", look: "more", fits: scene },
 ];
+const wayId = w => !w ? "" : w === "cut" ? "remove" : w.split("-")[0];   // a blur can have its sound lowered or off; that is chosen in the editor
 
 /* source: { found(): findings, picks(): {id: way}, choose({id: way or null}): saves (a promise), play(video, x): shows the
    finding (may be a promise), close(): leaves, still(x): a picture's address } */
@@ -17,7 +21,7 @@ function quickReview(root, source) {
   const pickOf = i => i in local ? local[i] : source.picks()[i];
   let which = "going", list = [], at = 0, undo = [], sending = Promise.resolve(), turn = 0;
   const chosen = x => x.ids.map(pickOf).find(Boolean) || "";
-  const way = x => chosen(x) || (x.on ? "remove" : "keep");
+  const way = x => wayId(chosen(x) || x.way || (x.on ? "remove" : "keep"));
   const fits = { all: () => true, going: x => x.on, staying: x => !x.on, scenes: x => x.kind !== "word", words: x => x.kind === "word" };
   const load = first => {
     const f = source.found();
@@ -52,9 +56,9 @@ function quickReview(root, source) {
     if (end) {
       turn++; video.pause(); video.removeAttribute("src"); video.load();
       head.textContent = n ? T.review.done : T.review.nothing;
-      const c = { remove: 0, mute: 0, keep: 0 }, open = list.filter(x => !chosen(x)).length;
-      for (const x of list) c[way(x)] = (c[way(x)] || 0) + 1;
-      facts.textContent = n ? T.review.sum(c.remove, c.mute, c.keep) + (open ? " " + T.review.left(open) : "") : T.review.nothingMore;
+      const c = { remove: 0, keep: 0, other: 0 }, open = list.filter(x => !chosen(x)).length;
+      for (const x of list) c[way(x) in c ? way(x) : "other"]++;
+      facts.textContent = n ? T.review.sum(c.remove, c.other, c.keep) + (open ? " " + T.review.left(open) : "") : T.review.nothingMore;
       note.textContent = now.textContent = "";
       choices.replaceChildren(el("button", { class: "go", onclick: leave }, T.review.film), n ? el("button", { onclick: () => { at = 0; draw(); } }, T.review.fromStart) : "");
       moves.replaceChildren(undo.length ? el("button", { onclick: back }, T.review.undo) : "");
@@ -66,7 +70,7 @@ function quickReview(root, source) {
     head.textContent = title(x);
     facts.textContent = T.review.at(clock(x.start)) + (x.kind === "scene" ? `, ${long(x.end - x.start)}` : "");
     note.textContent = x.note ? (x.kind === "word" ? T.review.word(x.note) : x.note) : "";
-    now.textContent = ({ remove: T.review.goes, mute: T.review.muted, keep: T.review.stays }[w] || WAYS.find(c => c.id === w)?.now || "") + (mine ? `, ${T.review.mine}` : "");
+    now.textContent = ({ remove: T.review.goes, keep: T.review.stays }[w] || WAYS.find(c => c.id === w)?.now || "") + (mine ? `, ${T.review.mine}` : "");
     rebuild(choices, () => choices.replaceChildren(...offer.map(c => el("button", { class: c.look, "aria-pressed": String(w === c.id), "aria-keyshortcuts": c.key, title: c.note || "", onclick: () => decide(c.id) }, c.say(x)))));
     rebuild(moves, () => moves.replaceChildren(el("button", { disabled: !at, onclick: () => go(-1) }, T.review.back), el("button", { disabled: !undo.length, "aria-keyshortcuts": "u", onclick: back }, T.review.undo), el("button", { onclick: play }, T.review.again), el("button", { onclick: () => go(1) }, T.review.skip)));
     live.textContent = `${count.textContent}. ${head.textContent} ${facts.textContent}. ${now.textContent}.`;

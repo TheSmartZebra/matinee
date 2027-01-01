@@ -40,17 +40,17 @@ class Learn:
             for id, way in picks.items():
                 x, key = here.get(id), f"{film}:{id}"
                 d["seen"].pop(key, None)
-                if x and way in ("keep", "remove") and not x["what"].startswith("custom") and x["by"] != "you":
+                if x and way and not x["what"].startswith("custom") and x["by"] != "you":
                     d["seen"][key] = ["word" if x["kind"] == "word" else "scene", x["what"], x.get("strength", 0) if x["kind"] != "word" else 0, way]
             d["seen"] = dict(list(d["seen"].items())[-MOST:])
             self._write(d)
 
     def _sums(self, d):
-        """{(kind, what, strength): [kept, removed, films]}"""
+        """{(kind, what, strength): [kept, removed, films, done in another way]}"""
         out = {}
         for key, (kind, what, strength, way) in d["seen"].items():
-            s = out.setdefault((kind, what, strength), [0, 0, set()])
-            s[way == "remove"] += 1
+            s = out.setdefault((kind, what, strength), [0, 0, set(), 0])
+            s[{"keep": 0, "remove": 1}.get(way, 3)] += 1
             s[2].add(key.split(":")[0])
         return out
 
@@ -61,8 +61,8 @@ class Learn:
         with self.lock:
             d = self._read()
         sums, best = self._sums(d), None
-        for (kind, what, strength), (kept, gone, films) in sums.items():
-            n, way = kept + gone, "keep" if kept > gone else "remove"
+        for (kind, what, strength), (kept, gone, films, other) in sums.items():
+            n, way = kept + gone + other, "keep" if kept > gone else "remove"
             if n < ENOUGH or len(films) < FILMS or max(kept, gone) < SHARE * n or n < d["no"].get(f"{what} {strength} {way}", -ENOUGH) + ENOUGH:
                 continue
             if kind == "word":
@@ -76,7 +76,7 @@ class Learn:
                 goes = limit > 0 and strength > 4 - limit
                 new = 4 - strength if way == "keep" else 5 - strength
                 # A limit counts for everything weaker or stronger too, so nothing known about those may speak against it
-                against = any(k == kind and w == what and (s < strength and g > kp if way == "keep" else s > strength and kp > g) for (k, w, s), (kp, g, _) in sums.items())
+                against = any(k == kind and w == what and (s < strength and g > kp if way == "keep" else s > strength and kp > g) for (k, w, s), (kp, g, *_) in sums.items())
                 if goes == (way == "remove") or against or (way == "keep" and strength > 3):
                     continue
                 change = {"scenes": {what: new}}

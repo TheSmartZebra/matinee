@@ -6,6 +6,7 @@ import types
 import unittest
 from fractions import Fraction
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -22,8 +23,8 @@ class Film:
         film(t / "x/proxy.mp4", rate, secs, ["-c:a", "aac"])
         self.mine(mine)
 
-    def mine(self, spans):
-        s = settings(mine=[{"id": f"m{k}", "way": w, "a": a, "b": b} for k, (a, b, w) in enumerate(spans)])
+    def mine(self, spans, **more):
+        s = settings(**more, mine=[{"id": f"m{k}", "way": w, "a": a, "b": b} for k, (a, b, w) in enumerate(spans)])
         self.plan = plan.make(self.folder, self.info, self.data, [], s)
 
     def edit(self):
@@ -88,6 +89,42 @@ class Stream(unittest.TestCase):
                 self.assertEqual(len(gone), 2)
             finally:
                 s.rest()
+
+    def test_hidden_here_too(self):
+        """Blurred, calmer and kept stretches look and sound as in the finished film, wherever the stream is entered."""
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            m = Film(t, [], "24")
+            m.data["words"] = [[7.0, 8.4, "hello", 1]]
+            m.mine([(4, 12, "cut"), (15, 19, "blur-off"), (24, 27, "calm")], lines=[{"id": "l1", "a": 7.0, "b": 8.4, "text": "hello", "from": 30 * 24, "n": 60}])
+            self.assertEqual((len(m.plan["covers"]), len(m.plan["veils"])), (1, 2))
+            small, w, h = render.light(m.folder, m.info)
+            want = bytearray()
+            total = render.picture_out(small, m.plan, m.data["frames"], w, h, "yuv420p", types.SimpleNamespace(write=want.extend), lambda x: None, lambda: False)
+            want, size = np.frombuffer(want, np.uint8).reshape(total, -1), w * h * 3 // 2
+
+            def voice(x, a, b, words):
+                x[:] = 0.25   # so that it can be told from the film's own sound
+            with mock.patch.object(stream.voice, "alone", voice):
+                for first in (0, 1, 2, 3, 4):
+                    s = stream.Show(m)
+                    try:
+                        v, a = s.tracks["v"], s.tracks["a"]
+                        f = t / f"v{first}.mp4"
+                        f.write_bytes(v.piece(-1) + v.piece(first))
+                        got = np.frombuffer(render.media.run(["ffmpeg", "-v", "error", "-i", f, "-f", "rawvideo", "-pix_fmt", "yuv420p", "-"]), np.uint8).reshape(-1, size)
+                        have = want[first * v.frames:][:len(got)]
+                        self.assertLess(np.abs(got.astype(int) - have).mean(1).max(), 6, first)
+                        if first in (1, 2):   # the line lies at about 4 to 5.6 s, the blur without sound at about 8.6 to 12.6 s
+                            a.piece(first)
+                            f.write_bytes(a.piece(-1) + a.piece(first))
+                            x = np.frombuffer(render.media.run(["ffmpeg", "-v", "error", "-i", f, "-ac", "1", "-f", "f32le", "-"]), np.float32)
+                            at = lambda p, q: x[int((p - first * a.long) * 48000):int((q - first * a.long) * 48000)]
+                            part = at(4.5, 5.3) if first == 1 else at(9.2, 11.8)
+                            self.assertGreater(len(part), 20000)
+                            self.assertLess(np.abs(np.abs(part) - (0.25 if first == 1 else 0)).max(), 0.05)
+                    finally:
+                        s.rest()
 
     def test_hall(self):
         with tempfile.TemporaryDirectory() as t:

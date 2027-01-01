@@ -12,7 +12,7 @@ from unittest import mock
 from matinee import app, media, share, stream
 from tests.test_stream import Film
 
-KEYS = {"id", "kind", "what", "name", "note", "by", "sure", "text", "strength", "start", "end", "on"}
+KEYS = {"id", "kind", "what", "name", "note", "by", "sure", "text", "strength", "start", "end", "on", "way"}
 
 
 class Home(unittest.TestCase):
@@ -23,7 +23,7 @@ class Home(unittest.TestCase):
         t = self.root = Path(d.name)
         m = self.m = Film(t, [(4, 8, "cut")], secs=12)
         m.info.update(name="holiday film", path=str(t / "a.mkv"))
-        m.settings, m.picked = {"picks": {}}, []
+        m.settings, m.picked = app.fresh_settings(), []
         m.found = [{"id": "0123456789", "kind": "scene", "what": "fighting", "name": "Fighting", "note": "", "by": "heard", "sure": 1, "strength": 2, "a": 48, "b": 72, "secret": "x"}]
         m.pick = lambda p: m.picked.append(p)
         (m.folder / "stills").mkdir()
