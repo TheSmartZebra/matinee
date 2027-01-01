@@ -14,7 +14,7 @@ Choosing
 - Quick review goes through what was found one scene at a time, with a short preview, here or on a phone at home.
 - A scene can stay but blurred (all of the picture or a part), without its voices, or calmer. All of this is off until you choose it.
 - A line the story needs can be kept over another picture of the film.
-- "Oh my God" can keep its "oh my", if you like.
+- "Oh my God" can keep its "oh my", if you like. This is new: our test films hardly say it, so listen to the finished film.
 - Ten minutes first: see on a short stretch whether your limits fit. Your choices come along to the whole film.
 - If you keep deciding the same way, Matinee can ask whether that should be the rule. It never changes anything by itself.
 
@@ -26,7 +26,7 @@ For parents
 - A one-page summary to print, subtitles without the removed words, and a skip list for Kodi.
 
 Watching
-- "Watch edited" is smoother. In our tests the joins were nearly seamless on Linux with a Chromium-type browser and on macOS 26 (a virtual Mac with an Intel chip). On Linux without such a browser there is a short pause at each join. On Windows we haven't measured it. It plays Matinee's small working copy of the picture, saves nothing, and stops when the window is hidden.
+- "Watch edited" is smoother. In our tests the joins were nearly seamless, with less than a tenth of a second between the two sides: on Linux with a Chromium-type browser, on a virtual Mac with macOS 26, and in the Windows version running in Wine. On Linux without a Chromium-type browser there is a short pause at each join. It plays Matinee's small working copy of the picture, saves nothing, and stops when the window is hidden.
 - A TV, tablet or phone at home can play the edited film in its browser. This is off until you switch it on.
 - While watching, words known only from the subtitles are silenced at an estimated moment.
 - The film's own dissolves and fades are no longer cut in half, except where something marked lies in them: then they go too. Loud music rings out instead of stopping dead.
