@@ -23,7 +23,7 @@ import urllib.parse
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from . import media, plan, qr, stream, window
+from . import languages, media, plan, qr, stream, window
 
 WEB = Path(__file__).parent / "web"
 PAGE = {"/": "home.html", **{"/" + x: x for x in ("home.js", "base.js", "text.js", "review.js", "tv.js", "style.css", "icon.svg")}}
@@ -326,6 +326,8 @@ def handler(share):
         def _get(self, path):
             if path in PAGE:
                 return self._file(WEB / PAGE[path])
+            if path == "/lang.js":   # each device in its own language, unless one was chosen
+                return self._bytes(languages.script(self._language()), "text/javascript")
             d = share.who(self.headers.get("cookie"))
             if not d:
                 return self._no(401)

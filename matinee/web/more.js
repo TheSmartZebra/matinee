@@ -2,8 +2,8 @@
 // The box behind the "Settings" button, and what goes with it.
 
 async function saveBeside(what, text) {   // asks before it replaces a file
-  let r = await api(what, { id: film.id });
-  if (r.exists) { if (!await ask(text.again, T.more.there(r.exists), T.more.replace, T.more.cancel)) return; r = await api(what, { id: film.id, replace: true }); }
+  let r = await api(what, { id: film.id, lang: LANGUAGE.code });
+  if (r.exists) { if (!await ask(text.again, T.more.there(r.exists), T.more.replace, T.more.cancel)) return; r = await api(what, { id: film.id, lang: LANGUAGE.code, replace: true }); }
   await ask(text.saved, r.file + (text.fits ? "\n\n" + text.fits : ""));
 }
 function summaryDialog() {
@@ -36,8 +36,10 @@ function moreDialog() {
   const part = (title, ...kids) => el("section", {}, el("h2", {}, title), ...kids);
   const home = el("section", { id: "athome" });
   const tick = (name, label) => el("label", { class: "tick" }, el("input", { type: "checkbox", checked: about.app[name], onchange: guard(async e => { about.app = (await api("switch", { name, on: e.target.checked })).app; if (film) { film = await api("movie?id=" + film.id); if (film.scanned && $("#side")) results(); } }) }), el("span", {}, label));
-  const sizes = part(T.text.head, el("div", { class: "seg", role: "group", "aria-label": T.text.head }, Object.entries(T.text.sizes).map(([n, t]) => el("button", { "aria-pressed": String(about.app.text === +n), onclick: guard(async () => { about.app = (await api("text", { size: +n })).app; textSize(+n); draw(); [...$("#dlg").querySelectorAll(".seg button")].find(b => b.textContent === t).focus(); }) }, t))));
-  const rest = [sizes, part(T.learn.head, el("p", { class: "small" }, T.learn.what), tick("learn", T.learn.on), about.learned ? el("button", { onclick: guard(async () => { about = await api("unlearn", {}); draw(); later(T.learn.forgotten); }) }, T.learn.forget(about.learned)) : null),
+  const sizes = part(T.text.head, el("div", { class: "seg", role: "group", "aria-label": T.text.head }, Object.entries(T.text.sizes).map(([n, t]) => el("button", { "aria-pressed": String(about.app.text === +n), onclick: guard(async () => { about.app = (await api("text", { size: +n })).app; textSize(+n); draw(); [...$("#dlg").querySelectorAll(".seg button")].find(b => b.textContent === tr(t)).focus(); }) }, t))));
+  const speech = part(T.language.head, el("select", { "aria-label": T.language.head, onchange: guard(async e => { await api("language", { to: e.target.value }); location.reload(); }) }, el("option", { value: "" }, T.language.system), Object.entries(LANGUAGE.names).map(([k, n]) => el("option", { raw: true, value: k, lang: k, selected: about.app.language === k }, n))),
+    LANGUAGE.code === "en" ? null : el("p", { class: "dim small" }, T.language.unchecked));
+  const rest = [speech, sizes, part(T.learn.head, el("p", { class: "small" }, T.learn.what), tick("learn", T.learn.on), about.learned ? el("button", { onclick: guard(async () => { about = await api("unlearn", {}); draw(); later(T.learn.forgotten); }) }, T.learn.forget(about.learned)) : null),
     part(T.news.head, el("p", { class: "small" }, T.news.what), tick("updates", T.news.on), el("p", { class: "dim small" }, T.news.here(about.version)))];
   dialog(el("h1", {}, T.more.title), home, rest, el("div", { class: "end" }, el("button", { onclick: close }, T.more.close)));
   guard(async () => homePart(home, await api("home", {})))();

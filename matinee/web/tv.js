@@ -4,7 +4,7 @@
 function streamPlayer(root, base, query) {
   const q = query ? "?" + query : "", AHEAD = 24, BEHIND = 40, Source = window.MediaSource;
   const video = el("video", { controls: true, playsInline: true, autoplay: true, tabIndex: 0, "aria-label": T.tv.film, disablePictureInPicture: true });
-  const altered = el("div", { class: "altered", role: "status" }), words = el("div", { class: "captions", "aria-hidden": "true" }), trouble = el("p", { role: "alert" });
+  const altered = el("div", { class: "altered", role: "status" }), words = el("div", { raw: true, class: "captions", "aria-hidden": "true" }), trouble = el("p", { role: "alert" });
   const box = el("div", { class: "screen" }, video, words, altered);
   if (document.fullscreenEnabled || document.webkitFullscreenEnabled) {   // the whole box, so that the notice and the subtitles are seen there too
     video.setAttribute("controlslist", "nofullscreen");

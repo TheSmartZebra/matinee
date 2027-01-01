@@ -41,7 +41,7 @@ function quickReview(root, source) {
   const body = el("div", { class: "card" }, stage, el("div", { class: "what" }, head, facts, note, now, choices, moves));
   root.replaceChildren(el("div", { class: "quick", id: "quick" }, el("div", { class: "top" }, count, bar, lists, el("button", { onclick: leave }, T.review.close)), live, body, el("p", { class: "dim small keys" }, T.review.keys)));
 
-  const title = x => x.kind === "word" ? T.review.word(x.text) : x.names.map(([n, k]) => n + (k ? ` (${T.strength[k]})` : "")).join(", ");
+  const title = x => x.kind === "word" ? T.review.word(x.text) : x.names.map(([n, k]) => tr(n) + (k ? ` (${tr(T.strength[k])})` : "")).join(", ");
   function play() {
     const x = list[at], mine = ++turn; if (!x) return;
     video.poster = source.still(x); wait.textContent = T.review.making; stage.classList.remove("ready");

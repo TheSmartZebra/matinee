@@ -1,6 +1,6 @@
 "use strict";
 // What the newer pages say, in one place, so that it can be translated. Sentences with a value in them are functions.
-// The words of the editor itself are still in app.js.
+// Other languages: every English sentence on screen is looked up in languages.txt, wherever it was written.
 const T = {
   strength: ["", "hint", "mild", "strong", "extreme"],
   review: {
@@ -42,6 +42,7 @@ const T = {
     saved: "Subtitles saved", fits: "They fit the edited film with the choices you have now. A film Matinee saves already has them inside.",
     again: "Replace the subtitles?",
   },
+  language: { head: "Language of this window", system: "As on this computer", unchecked: "This translation hasn’t been checked by a native speaker yet. Where something has no translation, it is in English." },
   text: { head: "Text size", sizes: { 100: "Normal", 125: "Larger", 150: "Largest" }, now: (left, cuts) => `The film is now ${left} long, with ${cuts}.`, cut: ["cut", "cuts"] },
   learn: {
     head: "Learning from your choices", what: "When you keep deciding the same way in several films, Matinee asks whether that should be the rule. It never changes anything by itself, and what it remembers stays on this computer.",

@@ -8,7 +8,7 @@ import re
 import time
 from pathlib import Path
 
-from . import catalog, media, plan, scan, story, tongues
+from . import catalog, languages, media, plan, scan, story, tongues
 
 MOST, TIMES = 12, 5   # kinds in a list, moments named for each: it has to fit on a page
 
@@ -56,7 +56,7 @@ def facts(m):
             "reviewed": asked, "language": m.data["language"], "subtitles": bool(scan.lines(m.data))}
 
 
-def page(d, now=None):
+def page(d, lang="en", now=None):
     e, clock, pl = lambda s: html.escape(str(s)), story.clock, story.pl
 
     def table(rows, head):
@@ -72,21 +72,21 @@ def page(d, now=None):
     extra = (f" ({d['own']} of your own)" if d["own"] else "") + "".join(f", {pl(d['other'][k], 'scene')} {say}" for k, say in (("mute", "without voices"), ("blur", "blurred"), ("calm", "made calmer"), ("soften", "with flashing light evened out")) if d["other"][k]) + (f", {pl(d['lines'], 'line')} kept from a cut" if d["lines"] else "")
     trust = [f"A second look went over {d['reviewed']} moments." if d["reviewed"] else "Only the fast look has judged the pictures. It can miss scenes and name harmless ones.",
              "" if d["language"].startswith("en") else f"The film is in {tongues.ALL[d['language']]}. Its word list hasn’t been checked by a native speaker." if d["language"] in tongues.SPOKEN else "The film isn’t in English, so spoken words may not have been checked.", "No scan is perfect. This page only says what was found."]
-    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{e(d['name'])}: parent’s summary</title><style>{STYLE}</style></head><body>
-<h1>{e(d['name'])}</h1><p class=dim>Parent’s summary by Matinee, {time.strftime('%Y-%m-%d', time.localtime(now))}. Limits: {e(d['limits'])}.</p>
+    return languages.page(f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{e(d['name'])}: parent’s summary</title><style>{STYLE}</style></head><body>
+<h1 data-raw>{e(d['name'])}</h1><p class=dim>Parent’s summary by Matinee, {time.strftime('%Y-%m-%d', time.localtime(now))}. Limits: {e(d['limits'])}.</p>
 <p><b>{clock(d['keep'])}</b> of {clock(d['total'])} stay, with {pl(d['cuts'], 'cut')}{extra}.</p>
 <h2>Is it the right film?</h2>{''.join(f'<p>{"<b>" + e(t) + "</b>" if i == 0 else e(t)}</p>' for i, t in enumerate(d['advice'])) or '<p>Matinee has no advice against it with these limits. That isn’t an approval: it can’t tell what a story is really about.</p>'}
 <h2>What goes</h2>{table(d['goes'], 'Where in the original')}
 <h2>What stays and may still need a talk</h2>{table(d['stays'], 'Where in the original')}{f"<p class=dim>Left out here: {pl(d['hints'], 'faint hint')}.</p>" if d['hints'] else ''}
 <h2>Biggest gaps</h2>{'<ul>' + ''.join(f"<li>At {clock(a)}: about {story.spell(s)}{f', in {n} cuts close together' if n > 1 else ''}</li>" for a, s, n in d['gaps']) + '</ul>' if d['gaps'] else '<p>No big ones.</p>'}
 <h2>How sure is this?</h2><p>{' '.join(e(t) for t in trust if t)}</p>
-</body></html>"""
+</body></html>""", lang)
 
 
-def save(m, replace=False):
+def save(m, replace=False, lang="en"):
     film = Path(m.info["path"])
     to = film.with_name(film.stem + " (Matinee summary).html")
     if to.exists() and not replace:
         return {"exists": to.name}
-    to.write_text(page(facts(m)), "utf8")
+    to.write_text(page(facts(m), lang), "utf8")
     return {"file": str(to)}

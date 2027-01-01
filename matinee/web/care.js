@@ -43,7 +43,7 @@ function scaredOf(s, set, open) {
   const here = id => film.found ? film.found.filter(x => x.on && (x.what === "fear:" + id || F[id].kinds.includes(x.what))).length : 0;
   return el("section", {}, el("details", { "data-g": "fears", open: open.has("fears") }, el("summary", {}, "My child is scared of…", el("span", { class: "dim small" }, on.length ? `${on.length} chosen` : "nothing chosen")),
     Object.entries(F).map(([id, x]) => el("label", { class: "tick" }, el("input", { type: "checkbox", checked: on.includes(id), onchange: e => turn(id, e.target.checked) }),
-      el("span", {}, x.name, el("div", { class: "dim small" }, x.hint + (x.rough ? ". Rough help" : "") + (on.includes(id) ? ` · ${here(id) ? here(id) + (id === "loud" ? " softened" : " taken out") + " in this film" : "nothing found in this film"}` : ""))))),
+      el("span", {}, x.name, el("div", { class: "dim small" }, x.hint, x.rough ? [". ", "Rough help"] : "", on.includes(id) ? [" · ", here(id) ? here(id) + (id === "loud" ? " softened" : " taken out") + " in this film" : "nothing found in this film"] : "")))),
     el("p", { class: "dim small" }, "What you tick is taken out on top of the limits below. “Rough help” misses a good part of these scenes and brings up some harmless ones, so look through the Scenes list. Matinee can’t reliably tell ghosts, monsters, drowning, thunderstorms or the sight of a hurt animal, so they aren’t offered here.")));
 }
 

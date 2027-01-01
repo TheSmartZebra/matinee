@@ -105,7 +105,7 @@ function stillCut(x) {
   if (x.way === "cut" || x.kind !== "scene") return "";
   const c = film.plan.cuts.find(c => Math.min(c.b / film.fps, x.end) - Math.max(c.a / film.fps, x.start) > .5); if (!c) return "";
   const other = c.ids.map(i => film.found.find(y => y.id === i)).filter(y => y && y.kind === "scene" && y.end > x.start && y.start < x.end); if (!other.length) return "";
-  return [` ${c.a / film.fps <= x.start + .1 && c.b / film.fps >= x.end - .1 ? "It is" : "Part of it is"} cut all the same, because of: ${[...new Set(other.map(y => y.name))].join(", ")}. `,
+  return [` ${c.a / film.fps <= x.start + .1 && c.b / film.fps >= x.end - .1 ? "It is" : "Part of it is"} cut all the same, because of: ${[...new Set(other.map(y => tr(y.name)))].join(", ")}. `,
     el("button", { class: "plain link", onclick: () => pick(other.map(y => y.id), x.way) }, "Do the same with those")];
 }
 const SOUNDS = [["blur", "Sound stays"], ["blur-low", "Sound lowered"], ["blur-off", "No sound"]];

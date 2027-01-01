@@ -26,7 +26,7 @@ function pairing() {
 }
 function start(me) {
   const watch = el("button", { class: "go", onclick: watching }, T.home.watch), review = me.role === "review" ? el("button", { onclick: () => scenes().catch(back) }, T.home.review) : null;
-  main.replaceChildren(el("div", { class: "door" }, el("h1", {}, me.film), review, watch)); (review || watch).focus();
+  main.replaceChildren(el("div", { class: "door" }, el("h1", { raw: true }, me.film), review, watch)); (review || watch).focus();
 }
 const back = e => { if (e && e.code === 401) { pairing(); return say(T.home.removed); } begin().then(() => { if (e && e.message) say(e.message); }); };
 function watching() {

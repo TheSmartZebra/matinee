@@ -53,7 +53,7 @@ async function home() {
     about.movies.length ? el("div", {}, el("div", { class: "row", style: { marginBottom: "10px" } }, el("h2", {}, "Films you’ve opened"), el("span", { class: "dim small" }, size(about.space) + " of working files")),
       el("div", { class: "lib" }, about.movies.map(m => el("div", {},
         el("button", { class: "pic", "aria-label": "Open " + m.name, style: m.scanned ? { backgroundImage: `url("/media/${m.id}/stills/${String(Math.round(m.duration * .3) * 2).padStart(6, "0")}.jpg?k=${encodeURIComponent(key)}")` } : {}, onclick: guard(() => openId(m.id)) }),
-        el("div", { class: "cap" }, el("div", {}, m.name, el("div", { class: "dim small" }, clock(m.duration) + (m.here ? m.scanned ? "" : ", not scanned yet" : m.changed ? ", file has changed" : ", file moved or deleted"))),
+        el("div", { class: "cap" }, el("div", {}, el("span", { raw: true }, m.name), el("div", { class: "dim small" }, clock(m.duration) + (m.here ? m.scanned ? "" : ", not scanned yet" : m.changed ? ", file has changed" : ", file moved or deleted"))),
           el("button", { class: "plain dim", title: "Forget this film and delete Matinee’s working files. The film itself stays.", "aria-label": "Forget " + m.name, onclick: guard(async () => { if (await ask(`Forget “${m.name}”?`, "Matinee’s working files and your choices for it are deleted. The film itself stays.", "Forget", "Cancel")) { await api("forget", { id: m.id }); home(); } }) }, "✕")))))) : null));
   guard(browse)(dir);
   if (about.job && about.job.state === "running" && about.job.kind === "download") helperDialog();
@@ -64,8 +64,8 @@ async function browse(d) {
   const path = el("input", { type: "text", value: b.path, "aria-label": "Folder or film path", onkeydown: guard(async e => { if (e.key === "Enter") /\.\w{2,4}["'\s]*$/.test(path.value) ? await openPath(path.value) : await browse(path.value); }) });
   box.replaceChildren(el("div", { class: "places" }, b.places.map(p => el("button", { onclick: guard(() => browse(p.path)) }, p.name))),
     el("div", { class: "files" }, el("div", { class: "where" }, el("button", { disabled: !b.up, onclick: guard(() => browse(b.up)) }, "Up"), path, about.picker ? el("button", { onclick: guard(async e => { const p = await choose(e.currentTarget, { where: dir }); if (p) await openPath(p); }) }, "Choose a film…") : null),
-      el("div", { class: "list" }, b.files.map(f => el("button", { class: "film", onclick: guard(() => openPath(f.path)) }, el("span", {}, f.name), el("span", { class: "dim num" }, size(f.size)))),
-        b.dirs.map(p => el("button", { onclick: guard(() => browse(p.path)) }, el("span", {}, p.name + "/"))),
+      el("div", { class: "list" }, b.files.map(f => el("button", { class: "film", onclick: guard(() => openPath(f.path)) }, el("span", { raw: true }, f.name), el("span", { class: "dim num" }, size(f.size)))),
+        b.dirs.map(p => el("button", { onclick: guard(() => browse(p.path)) }, el("span", { raw: true }, p.name + "/"))),
         b.files.length + b.dirs.length ? null : el("p", { class: "dim", style: { padding: "12px" } }, "No films here."))));
 }
 // The system's own file window. Nothing chosen gives "".
@@ -83,7 +83,7 @@ function show() {
 function before() {
   const h = film.duration / 3600, none = about.app.provider === "none";
   const tracks = film.tracks.length > 1 ? el("select", {}, film.tracks.map(t => el("option", { value: t.index, selected: t.index === film.track }, t.name))) : null;
-  $("#main").replaceChildren(el("div", { class: "wait" }, el("h1", {}, film.name),
+  $("#main").replaceChildren(el("div", { class: "wait" }, el("h1", { raw: true }, film.name),
     el("p", { class: "dim" }, `${long(film.duration)}, ${film.width} × ${film.height}${film.hdr ? ", HDR" : ""}`),
     el("p", {}, "First, Matinee goes through the whole film once: every word, every camera cut, every picture and sound. After that, changing what to remove is instant."),
     tracks ? field("Sound track to listen to and keep", tracks) : null,
@@ -170,7 +170,7 @@ function limits() {
   const groups = {};
   for (const [id, [g, n, d]] of Object.entries(C.scenes)) (groups[g] ||= []).push([id, n, d]);
   const own = (kind, label, hint) => { const i = el("input", { type: "text", placeholder: hint, "aria-label": label, onkeydown: e => { if (e.key !== "Enter" || !i.value.trim()) return; const w = i.value.trim().toLowerCase(), hits = () => film.found.some(x => kind === "own_scenes" ? x.what === "custom:" + w : x.what === "custom" && x.text); set({ [kind]: [...s[kind], w] }).then(() => { const again = [...document.querySelectorAll("#limits input[type=text]")][kind === "own_words" ? 0 : 1]; if (again) again.focus(); if (!hits()) say(`Nothing like “${w}” was found in this film.`, true); }); } });
-    return el("div", { style: { marginTop: "8px" } }, i, el("div", { class: "tags" }, s[kind].map(w => el("button", { title: "Remove from the list", onclick: () => set({ [kind]: s[kind].filter(x => x !== w) }) }, w + " ✕")))); };
+    return el("div", { style: { marginTop: "8px" } }, i, el("div", { class: "tags" }, s[kind].map(w => el("button", { raw: true, title: "Remove from the list", onclick: () => set({ [kind]: s[kind].filter(x => x !== w) }) }, w + " ✕")))); };
   rebuild($("#limits"), () => $("#limits").replaceChildren(el("h2", {}, "Who is watching?"),
     el("div", { class: "chips" }, Object.entries(C.presets).map(([k, p]) => el("button", { "aria-pressed": String(s.preset === k), onclick: () => set({ preset: k, scenes: p.scenes, words: p.words }) }, p.name)), s.preset === "custom" ? el("button", { "aria-pressed": "true" }, "Your own mix") : null),
     el("p", { class: "dim small" }, s.preset === "custom" ? "Your own mix of limits." : C.presets[s.preset].note),
@@ -188,7 +188,7 @@ function limits() {
 const pick = guard((ids, v) => change({ picks: Object.fromEntries(ids.map(i => [i, v])) }));
 const still = t => media("stills/" + String(Math.min(film.stills - 1, Math.max(0, Math.floor(t * film.fps / film.every)))).padStart(6, "0") + ".jpg");
 const grade = c => c.grade >= 80 ? ["a", "Well hidden"] : c.grade >= 55 ? ["b", "May show a little"] : ["d", "Worth checking"];
-const foreign = () => { const l = film.language; if (!l || l.startsWith("en") || l === "und") return ""; try { return new Intl.DisplayNames(["en"], { type: "language" }).of(l) || l; } catch { return l; } };
+const foreign = () => { const l = film.language; if (!l || l.startsWith("en") || l === "und") return ""; try { return new Intl.DisplayNames([document.documentElement.lang || "en"], { type: "language" }).of(l) || l; } catch { return l; } };
 const BY = { review: "second look", "quick look": "fast look, unconfirmed", heard: "heard", subtitles: "from the subtitles", measured: "measured", you: "your choice" };
 function results() {
   const p = film.plan, gone = p.total - p.keep, weak = p.cuts.filter(c => c.grade < 55).length, some = p.cuts.filter(c => c.grade < 80).length;
@@ -244,14 +244,14 @@ function rows() {
     all.length + mine.length ? "" : el("p", { class: "dim", style: { padding: "14px 6px" } }, { going: "Nothing goes with these limits.", staying: "Nothing else was found.", joins: "No cuts, so no joins.", veiled: "" }[tab]));
 }
 function item(x) {
-  const S = ["", "hint", "mild", "strong", "extreme"], what = (x.kind === "word" ? "“" + x.text + "”" : x.names[0][0]) + " at " + clock(x.start), chosen = x.ids.some(i => film.settings.picks[i]);
+  const S = ["", "hint", "mild", "strong", "extreme"], what = (x.kind === "word" ? "“" + x.text + "”" : tr(x.names[0][0])) + " at " + clock(x.start), chosen = x.ids.some(i => film.settings.picks[i]);
   return el("div", { class: "item" + (x.way === "keep" ? " off" : "") }, thumb((x.start + x.end) / 2, x.start - 1.5, "Play " + what), el("span", { class: "t num" }, clock(x.start), el("br"), " ", x.kind === "scene" ? long(x.end - x.start) : ""),
-    el("div", { class: "txt" }, x.kind === "word" ? el("b", {}, x.text) : x.names.map(([n, k], i) => [i ? ", " : "", n, el("span", { class: "dim" }, k ? ` (${S[k]})` : "")]), el("div", { class: "dim small" }, (x.kind === "word" ? "“" + x.note + "”" : x.note ? x.note + "." : "") + " " + (x.sure < .5 && x.kind === "word" ? "Timing is a guess, please check." : x.by === "quick look" && x.sure < .66 ? "(maybe: fast look, unconfirmed)" : BY[x.by] ? `(${BY[x.by]})` : ""), chosen ? el("b", {}, CHOSEN[x.kind === "sound" && x.on ? "calm" : x.way]) : "", stillCut(x)), options(x, what)),
+    el("div", { class: "txt" }, x.kind === "word" ? el("b", { raw: true }, x.text) : x.names.map(([n, k], i) => [i ? ", " : "", n, el("span", { class: "dim" }, k ? ` (${S[k]})` : "")]), el("div", { class: "dim small" }, x.kind === "word" ? el("span", { raw: true }, "“" + x.note + "”") : x.note ? x.note + "." : "", " ", (x.sure < .5 && x.kind === "word" ? "Timing is a guess, please check." : x.by === "quick look" && x.sure < .66 ? "(maybe: fast look, unconfirmed)" : BY[x.by] ? `(${BY[x.by]})` : ""), chosen ? el("b", {}, CHOSEN[x.kind === "sound" && x.on ? "calm" : x.way]) : "", stillCut(x)), options(x, what)),
     el("div", { class: "row" }, x.kind === "word" && x.on ? el("button", { onclick: preview({ a: x.start, b: x.end }, `“${x.text}” ${LIFT.heard}`) }, "Hear it") : null, choices(x, what)));
 }
 function join(c) {
   const [k, t] = grade(c), a = c.a / film.fps, b = c.b / film.fps;
-  const why = [...new Set(c.ids.map(i => (film.found.find(x => x.id === i) || { name: "Your own cut" }).name))].join(", ");
+  const why = [...new Set(c.ids.map(i => (film.found.find(x => x.id === i) || { name: "Your own cut" }).name).map(tr))].join(", ");
   return el("div", { class: "item" }, thumb(b + .3, a - 3, "Play from before " + clock(a)), el("span", { class: "t num" }, clock(a), el("br"), " ", long(b - a)),
     el("div", { class: "txt" }, el("span", { class: "grade " + k }, t), el("div", { class: "dim small" }, why), el("div", { class: "dim small" }, c.a === 0 ? "Start of the film" : (c.clean ? "On camera cuts" : c.blend ? "Short blend inside a shot" : "Inside a shot") + `, ${c.fade >= .4 ? "slow" : "quick"} sound fade`), lineNote(c)),
     el("div", { class: "row" }, el("button", { onclick: preview({ cut: c.id }, "The finished join, exactly as it will be") }, "Preview join"), lineButton(c), el("button", { "aria-label": `Keep the part at ${clock(a)}`, onclick: guard(() => change({ picks: Object.fromEntries(c.ids.map(i => [i, "keep"])), mine_drop: c.ids, ...(c.line ? { line_drop: [c.line] } : {}) })) }, "Keep this part")));
@@ -308,7 +308,7 @@ function exportDialog() {
 const places = l => el("ul", {}, l.map(x => el("li", { class: "num" }, `${clock(x.at)} ${x.text ? `“${x.text}”` : "a stretch you marked"}`)));
 function finished() {
   const r = film.result, w = r.words || [], bad = w.filter(x => x.state === "check this one"), guess = w.filter(x => x !== bad.find(b => b === x) && !x.state.startsWith("removed")), good = w.length - bad.length - guess.length, own = w.filter(x => x.text === "" && x.state.startsWith("removed")).length, sure = good - own;
-  dialog(el("h1", {}, "Your film is ready"), el("p", { style: { overflowWrap: "anywhere" } }, r.file), el("p", {}, `${clock(r.seconds)} long. Picture and sound were checked and are complete.`),
+  dialog(el("h1", {}, "Your film is ready"), el("p", { raw: true, style: { overflowWrap: "anywhere" } }, r.file), el("p", {}, `${clock(r.seconds)} long. Picture and sound were checked and are complete.`),
     sure ? el("p", {}, `Matinee listened back to ${pl(sure, "removed word", "removed words")} and couldn’t hear ${sure === 1 ? "it" : "them"} any more.`) : null,
     flashDone(r),
     own ? el("p", {}, `No word could be heard any more in ${pl(own, "stretch", "stretches")} you marked. Sounds that aren’t words weren’t checked.`) : null,

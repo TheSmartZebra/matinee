@@ -28,7 +28,7 @@ function screen_() {
   });
   live = 0; cross = null; held = -1; told = false;
   front();
-  const box = el("div", { class: "screen", id: "screen" }, deck, el("div", { id: "altered", role: "status" }), el("div", { class: "captions", id: "captions", "aria-hidden": "true" }));
+  const box = el("div", { class: "screen", id: "screen" }, deck, el("div", { id: "altered", role: "status" }), el("div", { raw: true, class: "captions", id: "captions", "aria-hidden": "true" }));
   if (document.fullscreenEnabled || document.webkitFullscreenEnabled) box.append(el("button", { id: "full", "aria-label": "Full screen", title: "Full screen", onclick: () => full(box) }, "⛶"));
   return box;
 }

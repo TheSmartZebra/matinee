@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import VERSION, captions, catalog, fears, flash, judge, learn, lines, look, media, models, news, plan, render, scan, share, story, stream, summary, tongues, track, tryout, window
+from . import VERSION, captions, catalog, fears, flash, judge, languages, learn, lines, look, media, models, news, plan, render, scan, share, story, stream, summary, tongues, track, tryout, window
 
 WEB = Path(__file__).parent / "web"
 LIB = media.ROOT / "library"
@@ -380,7 +380,7 @@ SWITCHES = {"captions": False, "learn": True, "updates": True}   # what the page
 
 
 def load_app():
-    first = {"provider": "local" if judge.local_files() else "none", "models": {}, "url": "", "depth": "balanced", "seen_note": False, "text": 100, **SWITCHES}
+    first = {"provider": "local" if judge.local_files() else "none", "models": {}, "url": "", "depth": "balanced", "seen_note": False, "text": 100, "language": "", **SWITCHES}
     try:
         return {**first, **json.loads((media.ROOT / "app.json").read_text("utf8"))}
     except (OSError, ValueError, TypeError):
@@ -737,6 +737,10 @@ def post(path, b):
         APP["text"] = b["size"] if b.get("size") in (100, 125, 150) else 100
         save_app()
         return {"app": APP}
+    if path == "language":
+        APP["language"] = b["to"] if b.get("to") in languages.NAMES else ""
+        save_app()
+        return {"app": APP}
     if path == "switch":
         if b.get("name") not in SWITCHES:
             raise KeyError(path)
@@ -805,7 +809,7 @@ def post(path, b):
         return {"file": str(d)}
     elif path == "summary":
         m.must_be_here()
-        return summary.save(m, b.get("replace") is True)
+        return summary.save(m, b.get("replace") is True, b.get("lang", "en"))
     elif path == "subtitles":
         whole_only(m)
         return captions.save(m, b.get("replace") is True)
@@ -854,6 +858,9 @@ class Answers(BaseHTTPRequestHandler):
 
     def log_message(self, *a):
         pass
+
+    def _language(self):
+        return languages.choose(APP["language"], self.headers.get("accept-language"))
 
     def _json(self, d, code=200):
         self._bytes(json.dumps(d).encode(), "application/json", code)
@@ -946,6 +953,8 @@ class Handler(Answers):
         try:
             if path in PAGE:   # the page itself holds nothing private
                 return self._file(WEB / ("index.html" if path == "/" else path[1:]))
+            if path == "/lang.js":
+                return self._bytes(languages.script(self._language()), "text/javascript")
             if not self._allowed(q):
                 return self._json({"error": "Not allowed"}, 403)
             if path == "/api/here":
@@ -960,7 +969,7 @@ class Handler(Answers):
                 return self._json(captions.original(movie(q["id"][0])))
             if path == "/api/summary":
                 self.policy = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"
-                return self._bytes(summary.page(summary.facts(movie(q["id"][0]))).encode(), "text/html; charset=utf-8")
+                return self._bytes(summary.page(summary.facts(movie(q["id"][0])), self._language()).encode(), "text/html; charset=utf-8")
             if path == "/api/movie":
                 return self._json(movie(q["id"][0]).view())
             if path.startswith("/media/"):
