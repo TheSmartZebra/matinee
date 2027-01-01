@@ -276,8 +276,8 @@ function join(c) {
   const [k, t] = grade(c), a = c.a / film.fps, b = c.b / film.fps;
   const why = [...new Set(c.ids.map(i => (film.found.find(x => x.id === i) || { name: "Your own cut" }).name))].join(", ");
   return el("div", { class: "item" }, thumb(b + .3, a - 3, "Play from before " + clock(a)), el("span", { class: "t num" }, clock(a), el("br"), " ", long(b - a)),
-    el("div", { class: "txt" }, el("span", { class: "grade " + k }, t), el("div", { class: "dim small" }, why), el("div", { class: "dim small" }, c.a === 0 ? "Start of the film" : (c.clean ? "On camera cuts" : c.blend ? "Short blend inside a shot" : "Inside a shot") + `, ${c.fade >= .4 ? "slow" : "quick"} sound fade`)),
-    el("div", { class: "row" }, el("button", { onclick: preview({ cut: c.id }, "The finished join, exactly as it will be") }, "Preview join"), el("button", { "aria-label": `Keep the part at ${clock(a)}`, onclick: guard(() => change({ picks: Object.fromEntries(c.ids.map(i => [i, "keep"])), mine_drop: c.ids })) }, "Keep this part")));
+    el("div", { class: "txt" }, el("span", { class: "grade " + k }, t), el("div", { class: "dim small" }, why), el("div", { class: "dim small" }, c.a === 0 ? "Start of the film" : (c.clean ? "On camera cuts" : c.blend ? "Short blend inside a shot" : "Inside a shot") + `, ${c.fade >= .4 ? "slow" : "quick"} sound fade`), lineNote(c)),
+    el("div", { class: "row" }, el("button", { onclick: preview({ cut: c.id }, "The finished join, exactly as it will be") }, "Preview join"), lineButton(c), el("button", { "aria-label": `Keep the part at ${clock(a)}`, onclick: guard(() => change({ picks: Object.fromEntries(c.ids.map(i => [i, "keep"])), mine_drop: c.ids, ...(c.line ? { line_drop: [c.line] } : {}) })) }, "Keep this part")));
 }
 
 // --- playing ---
@@ -288,10 +288,11 @@ function follow() { if (!film || clipMode || !$("#now")) return; const t = vid()
 let back = 0;
 const preview = (what, note) => guard(async e => {
   const b = e.currentTarget, t = b.textContent; b.disabled = true; b.textContent = "Making…";
-  try { const r = await api("clip", { id: film.id, ...what }); if (!clipMode) back = vid().currentTime; drop(); clipMode = note; const v = vid(); hush(v, false); v.dark = false; v.style.opacity = 1; v.src = r.url + "?k=" + encodeURIComponent(key); v.play().catch(() => {}); how(); toFilm(); }
+  try { await playing(what, note); }
   catch (e) { film = await api("movie?id=" + film.id); limits(); results(); throw e; }
   finally { b.disabled = false; b.textContent = t; }
 });
+async function playing(what, note) { const r = await api("clip", { id: film.id, ...what }); if (!clipMode) back = vid().currentTime; drop(); clipMode = note; const v = vid(); hush(v, false); v.dark = false; v.style.opacity = 1; v.src = r.url + "?k=" + encodeURIComponent(key); v.play().catch(() => {}); how(); toFilm(); }
 function leaveClip() { clipMode = null; const v = vid(); v.src = media("proxy.mp4"); v.currentTime = back; how(); }
 
 // --- dialogs ---

@@ -212,3 +212,31 @@ def soften(audio, a, b, floor_db=-9.0, offset=0):
         return
     g = 1 + (10 ** (floor_db / 20) - 1) * window(j - i, 0, j - i, int(0.12 * RATE))[p - i:q - i]
     audio[p - offset:q - offset] *= g[:, None]
+
+
+def alone(audio, a, b, words=(), under=0.25):
+    """A line for another picture: the voice as it is, and what goes on behind it turned down (12 dB). [a, b) in seconds of
+    `audio` [frames, channels], changed in place, eased at both ends."""
+    i, j = max(0, int((a - 0.1) * RATE)), min(len(audio), int((b + 0.1) * RATE))
+    lo, hi = max(0, i - RATE), min(len(audio), j + RATE)
+    if j - i < RATE // 10:
+        return
+    x = np.array(audio[lo:hi], np.float32).T
+    n, quiet, out = x.shape[1], np.ones(x.shape[1], bool), x * under
+    for p, q in words:
+        if q > lo / RATE and p < hi / RATE:
+            quiet[int(max(0, p - 0.12 - lo / RATE) * RATE):int(max(0, q + 0.12 - lo / RATE) * RATE)] = False
+    long, step = int(7.6 * RATE), int(5.8 * RATE)
+    for chans in _front(x.shape[0]):
+        part = x[list(chans)] if len(chans) == 2 else np.repeat(x[list(chans)], 2, 0)
+        if np.abs(part).max() < 1e-5:
+            continue
+        v, den = np.zeros_like(part), np.zeros(n, np.float32) + 1e-6
+        for s in range(0, max(1, n - (long - step)), step):
+            e = min(n, s + long)
+            g = np.minimum(np.arange(1, e - s + 1), np.arange(e - s, 0, -1)).astype(np.float32)
+            v[:, s:e] += separate(part[:, s:e], quiet[s:e]) * g
+            den[s:e] += g
+        out[list(chans)] += (v / den)[:len(chans)] * (1 - under)
+    g = window(n, i - lo, j - lo, int(0.05 * RATE)) if i > 0 else np.ones(n, np.float32)
+    audio[lo:hi] = (x * (1 - g) + out * g).T

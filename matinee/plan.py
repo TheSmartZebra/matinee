@@ -8,7 +8,7 @@ import hashlib
 
 import numpy as np
 
-from . import catalog, joins, judge, look, media, veil
+from . import catalog, joins, judge, lines, look, media, veil
 
 REACH = 6.0      # how far (s) a cut may stretch to reach a camera cut
 OWN_REACH = 1.0  # the same for a cut the user timed by hand
@@ -365,7 +365,13 @@ def make(folder, info, data, found, settings):
         ends = a == 0 or b == n
         grade = 100 if ends else int(max(5, min(100, 100 - (0 if clean else 18) - jump * (22 if blend else 45) - min(35, sc * 4))))
         cuts.append({"id": _id("cut", a, b), "a": int(a), "b": int(b), "ids": sorted(set(ids)), "shift": d, "fade": fade, "blend": int(blend), "clean": bool(clean), "grade": grade,
-                     "dim_out": soft_out, "dim_in": soft_in, "ring": ring})
+                     "dim_out": soft_out, "dim_in": soft_in, "ring": ring, "said": round(seams.talking(a / f, b / f), 1)})
+    hand = lambda w: [(int(m["a"] * f), int(np.ceil(m["b"] * f)), [m["id"]]) for m in settings.get("mine", []) if m["way"] == w and m["a"] * f < n]
+    bangs = [{"a": x["a"] / f, "b": x["b"] / f, "ids": [x["id"]]} for x in gone if x["kind"] == "sound"]
+    veils = veil.calm(seams, [(x["a"], x["b"], [x["id"]]) for x in found if way(x, settings) == "calm"] + hand("calm"), bangs)
+    hide = [(x["a"], x["b"], [x["id"]], way(x, settings)[5:]) for x in found if way(x, settings).startswith("blur")]
+    veils += veil.blur(seams, hide + [(*x, w[5:]) for w in ("blur", "blur-low", "blur-off") for x in hand(w)], folder, data, settings.get("boxes", []))
+    cuts, covers = lines.keep(seams, cuts, veils, settings, found, lambda x: wanted(x, settings), _id)
     inside = lambda t0, t1: any(c["a"] / f <= t0 and t1 <= c["b"] / f + 0.05 for c in cuts)
     lifts = [{"a": x["start"], "b": x["end"], "ids": [x["id"]], "text": x["text"], "what": [x["what"]], "sure": x["sure"]} for x in gone if x["kind"] == "word" and how != "cut" and not inside(x["start"], x["end"])]
     lifts += [{"a": m["a"], "b": m["b"], "ids": [m["id"]], "text": "", "what": [], "sure": 1} for m in settings.get("mine", []) if m["way"] == "mute" and m["a"] * f < n]
@@ -377,13 +383,9 @@ def make(folder, info, data, found, settings):
             joined[-1].update(b=max(joined[-1]["b"], x["b"]), text=(joined[-1]["text"] + " " + x["text"]).strip(), ids=joined[-1]["ids"] + x["ids"], what=joined[-1]["what"] + x["what"], sure=min(joined[-1]["sure"], x["sure"]))
         else:
             joined.append(dict(x))
-    softs = [{"a": x["a"] / f, "b": x["b"] / f, "ids": [x["id"]]} for x in gone if x["kind"] == "sound" and not inside(x["a"] / f, x["b"] / f)]
-    hand = lambda w: [(int(m["a"] * f), int(np.ceil(m["b"] * f)), [m["id"]]) for m in settings.get("mine", []) if m["way"] == w and m["a"] * f < n]
-    veils = veil.calm(seams, [(x["a"], x["b"], [x["id"]]) for x in found if way(x, settings) == "calm"] + hand("calm"), softs)
-    hide = [(x["a"], x["b"], [x["id"]], way(x, settings)[5:]) for x in found if way(x, settings).startswith("blur")]
-    veils += veil.blur(seams, hide + [(*x, w[5:]) for w in ("blur", "blur-low", "blur-off") for x in hand(w)], folder, data, settings.get("boxes", []))
+    softs = [x for x in bangs if not inside(x["a"], x["b"])]
     removed = sum(c["b"] - c["a"] for c in cuts)
-    return {"cuts": cuts, "lifts": joined, "softs": softs, "veils": veils, "keep": round((n - removed) / f, 2), "total": round(n / f, 2), "gone": [x["id"] for x in gone]}
+    return {"cuts": cuts, "lifts": joined, "softs": softs, "veils": veils, "covers": covers, "keep": round((n - removed) / f, 2), "total": round(n / f, 2), "gone": [x["id"] for x in gone]}
 
 
 def kept(plan, n):

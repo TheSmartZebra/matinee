@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, catalog, judge, look, media, models, plan, render, scan, story, track, window
+from . import VERSION, catalog, judge, lines, look, media, models, plan, render, scan, story, track, window
 
 WEB = Path(__file__).parent / "web"
 LIB = media.ROOT / "library"
@@ -80,7 +80,7 @@ def load_key(kind):
 
 def fresh_settings():
     p = catalog.PRESETS["little"]
-    return {"preset": "little", "scenes": dict(p["scenes"]), "words": dict(p["words"]), "own_words": [], "own_scenes": [], "picks": {}, "mine": [], "boxes": [], "word_way": "lift", "quality": "good"}
+    return {"preset": "little", "scenes": dict(p["scenes"]), "words": dict(p["words"]), "own_words": [], "own_scenes": [], "picks": {}, "mine": [], "boxes": [], "lines": [], "word_way": "lift", "quality": "good"}
 
 
 def merged(old, b):
@@ -88,6 +88,8 @@ def merged(old, b):
     s = {**old, **b.get("settings", {})}
     s["picks"] = {k: v for k, v in {**s["picks"], **b.get("picks", {})}.items() if v}
     s["mine"] = [m for m in s["mine"] if m["id"] not in b.get("mine_drop", [])] + b.get("mine_add", [])
+    new = b.get("line_add", [])   # one picture for each line: a new choice takes the place of the last
+    s["lines"] = [x for x in s.get("lines", []) if x["id"] not in b.get("line_drop", []) and not any(y["a"] < x["b"] and y["b"] > x["a"] for y in new)] + new
     return s
 
 
@@ -110,6 +112,8 @@ def check_settings(s):
     d["picks"] = {str(k): v for k, v in s.get("picks", {}).items() if v in plan.STRICT}
     d["mine"] = [{"id": str(m["id"])[:20], "way": m["way"] if m.get("way") in ("mute", *plan.STRICT[1:-1]) else "cut", "a": float(m["a"]), "b": float(m["b"])} for m in s.get("mine", []) if float(m["b"]) > float(m["a"]) >= 0]
     d["boxes"] = [b for b in map(check_box, s.get("boxes", [])) if b][:500]
+    d["lines"] = [{"id": str(x["id"])[:20], "a": round(float(x["a"]), 2), "b": round(float(x["b"]), 2), "text": str(x.get("text", ""))[:400], "from": max(-1, int(x["from"])), "n": max(1, int(x["n"]))}
+                  for x in s.get("lines", []) if 0 <= float(x["a"]) < float(x["b"]) <= float(x["a"]) + lines.LONGEST + 1][:200]
     d["word_way"] = "cut" if s.get("word_way") == "cut" else "lift"
     d["quality"] = s.get("quality") if s.get("quality") in ("best", "good", "small") else "good"
     return d
@@ -591,7 +595,7 @@ def clip(m, b):
         at = (int(float(b["a"]) * f), int(float(b["b"]) * f))
     edited = bool(b.get("edited", True))
     side = 4.0 if edited or at[1] - at[0] < 40 * f else 1.0
-    key = hashlib.sha1(json.dumps([VERSION, m.info["aindex"], at, edited, p["cuts"], p["lifts"], p["softs"], p["veils"]]).encode()).hexdigest()[:12]
+    key = hashlib.sha1(json.dumps([VERSION, m.info["aindex"], at, edited, p["cuts"], p["lifts"], p["softs"], p["veils"], p["covers"]]).encode()).hexdigest()[:12]
     name = f"clip-{key}.mp4"
     with CLIPS:
         if not (m.folder / name).exists():
@@ -613,6 +617,20 @@ def mark(m, b):
         track.find(m.folder, m.info, m.data, box)
     with m.lock:
         m.change({**m.settings, "boxes": [x for x in m.settings["boxes"] if not here[0] <= x["at"] < here[1]] + ([box] if box else [])})
+
+
+def lost(m, b):
+    """What is said in a cut, or the pictures that could go with one of its lines."""
+    m.edit()
+    s = {**m.settings, "lines": []}
+    p, seams = plan.make(m.folder, m.info, m.data, m.found, s), plan.Seams(m.folder, m.info, m.data)
+    if "line" not in b:
+        return lines.offer(m.folder, m.info, m.data, p, seams, m.found, s, lambda x: plan.wanted(x, s), int(b["at"]))
+    with CLIPS:
+        try:
+            return {"pictures": lines.pictures(m.folder, m.info, m.data, p, seams, {k: float(b["line"][k]) for k in "ab"}, None if b.get("own") is None else int(b["own"]))}
+        finally:
+            nap()
 
 
 def post(path, b):
@@ -672,6 +690,8 @@ def post(path, b):
     if path == "settings":
         with m.lock:
             m.change(merged(m.settings, b))
+    elif path == "lost":
+        return lost(m, b)
     elif path == "box":
         mark(m, b)
     elif path == "scan":
@@ -848,7 +868,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not isinstance(e, (RuntimeError, judge.Refused, KeyError, OSError)):
                         traceback.print_exc()
                     got[:] = {"error": plain(e), "failed": True}, 400
-            if path not in ("pick", "clip", "box"):
+            if path not in ("pick", "clip", "box", "lost"):
                 work()
                 return self._json(*got)
             t = threading.Thread(target=work, daemon=True)

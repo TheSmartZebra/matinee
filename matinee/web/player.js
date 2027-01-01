@@ -124,7 +124,7 @@ function jump(v, c) {
 }
 function swap() {
   const from = vid(), to = spare(), focus = document.activeElement === from;
-  cross = null; held = -1; live = 1 - live; from.pause(); hush(from, true); to.dark = from.dark = false; front(); hold(to); hush(to, silent(to.currentTime, to));
+  cross = null; held = -1; live = 1 - live; from.pause(); hush(from, true); to.dark = from.dark = false; front(); temper(to); hold(to); hush(to, silent(to.currentTime, to));
   to.style.opacity = glow(to.currentTime); if (focus) to.focus();
 }
 function glow(t) {   // where the finished film fades to or from black, so does this

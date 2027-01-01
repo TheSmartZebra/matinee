@@ -75,6 +75,10 @@ details[open] summary::before{transform:rotate(90deg)}
 .screen:fullscreen{border-radius:0}
 video{position:absolute;inset:0;width:100%;height:100%;display:block}
 .opts{margin-top:6px;flex-wrap:wrap}.opts select,.opts button{width:auto;padding:4px 9px;font-size:13px}
+.stand{position:absolute;inset:0;z-index:3;background:#000;pointer-events:none}.stand img,.stand video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.line{display:grid;grid-template-columns:56px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+.pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-top:12px}.pick button{padding:0 0 6px;overflow:hidden;white-space:normal;text-align:left}.pick button span{display:block;padding:4px 8px 0}.pick img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
 .cover{position:absolute;z-index:3;pointer-events:none}
 .draw+.row input{width:100%}
 .draw{position:relative;touch-action:none;cursor:crosshair;background:#000;border-radius:6px;overflow:hidden;user-select:none}.draw img{display:block;width:100%}.draw .frame{position:absolute;border:2px solid #fff;outline:2px solid var(--cut);background:#fff3;pointer-events:none}

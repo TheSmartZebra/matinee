@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import joins as finer, media, models, plan as planner, scan, veil, voice
+from . import joins as finer, lines, media, models, plan as planner, scan, veil, voice
 from .media import RATE
 
 
@@ -170,7 +170,9 @@ class Lifts:
 
     def __init__(self, info, plan, data, settings, tick, stop):
         self.report, self.stop, self.halt, self.spans = [], stop, threading.Event(), []
-        for x in sorted(plan["lifts"], key=lambda x: x["a"]):
+        f = float(media.fps(info))
+        kept = [{"a": c["a"] / f, "b": c["b"] / f, "voice": True, "text": ""} for c in plan.get("covers", [])]   # lines whose scene is gone
+        for x in sorted([*plan["lifts"], *kept], key=lambda x: x["a"]):
             a, b = _line(x, data["cues"])
             a, b = int(max(0, a - self.SIDE)), b + self.SIDE
             if self.spans and a <= self.spans[-1][1]:
@@ -180,7 +182,7 @@ class Lifts:
                 self.spans.append([a, b, [x]])
         self.ready, self.done, self.tick = queue.Queue(6), 0, tick
         self.args = data["words"], settings, data["cues"], data["language"]
-        self.info, self.softs, self.count = info, softer(plan), max(1, len(plan["lifts"]))
+        self.info, self.softs, self.count = info, softer(plan), max(1, len(plan["lifts"]) + len(kept))
         self.crew = ThreadPoolExecutor(min(4, models.CORES))
         self.t = threading.Thread(target=self._read, daemon=True)
         if self.spans:
@@ -220,7 +222,10 @@ class Lifts:
 
     def _clean(self, x, a, lifts):
         words, settings, cues, language = self.args
-        self.report += clean_words(x, lifts, words, settings, cues, language, lambda: self.stop() or self.halt.is_set(), a)
+        self.report += clean_words(x, [l for l in lifts if "voice" not in l], words, settings, cues, language, lambda: self.stop() or self.halt.is_set(), a)
+        for l in lifts:
+            if "voice" in l:
+                voice.alone(x, l["a"] - a, l["b"] - a, [[w[0] - a, w[1] - a] for w in words])
         self.done += len(lifts)
         self.tick(self.done / self.count)
         return x
@@ -413,7 +418,7 @@ def picture_out(info, plan, n, w, h, pix, sink, tick, stop, first=0, last=None):
         x[y:] = mid + (x[y:] - mid) * m
         return (x + 0.5).astype(kind).tobytes()
 
-    prev, edge = None, {c["b"]: c for c in plan["cuts"]}
+    stand, prev, edge = None, None, {c["b"]: c for c in plan["cuts"]}
     paint = veil.Painter(info, plan.get("veils", []), w, h, pix)
     try:
         for k, (a, b, at) in enumerate(parts):
@@ -423,6 +428,8 @@ def picture_out(info, plan, n, w, h, pix, sink, tick, stop, first=0, last=None):
                     break
             tail = (at + b - a - over) if over is not None else 0   # frames shared with the next part
             head, keep = held, []
+            stand = next((c for c in plan.get("covers", []) if c["a"] <= a < c["b"]), None)   # here a line is heard and another picture is seen
+            stand = lines.Stand(info, stand, w, h, pix) if stand else None
             fade_in = edge.get(a, {}).get("dim_in", 0) if k else 0
             fade_out = edge.get(parts[k + 1][0], {}).get("dim_out", 0) if over is not None else 0
             for i in range(b - a):
@@ -432,7 +439,7 @@ def picture_out(info, plan, n, w, h, pix, sink, tick, stop, first=0, last=None):
                     if fr is None or lost > media.fps(info):
                         raise RuntimeError(UNREADABLE)
                 prev = fr
-                fr = paint(fr, a + i)
+                fr = stand(a + i) if stand else paint(fr, a + i)
                 if i < len(head):
                     m = (i + 1) / (len(head) + 1)
                     x = np.frombuffer(head[i], kind).astype(np.float32) * (1 - m) + np.frombuffer(fr, kind).astype(np.float32) * m
@@ -453,8 +460,12 @@ def picture_out(info, plan, n, w, h, pix, sink, tick, stop, first=0, last=None):
                         if stop():
                             raise Stopped()
             held = keep
+            if stand:
+                stand = stand.close()
         return sent
     finally:
+        if stand:
+            stand.close()
         q.put(None)
         t.join()
         p.kill()
@@ -481,6 +492,12 @@ def subtitles(cues, plan, f, lifts=(), own=(), total=None):
     """Re-timed subtitles without the removed words."""
     at, out = planner.mapper(plan, f), []
     for a, b, text in cues:
+        line = next((c for c in plan.get("covers", []) if a < c["b"] / f and b > c["a"] / f), None)
+        if line:   # only the kept line itself, never what was said around it
+            p, q = max(a, line["a"] / f), min(b, line["b"] / f)
+            if q - p < 0.7 * (b - a):
+                continue
+            a, b = p, q
         x, y = at(a + 0.05), at(b - 0.05)
         if x is None and y is None:
             continue
@@ -679,8 +696,9 @@ def preview(folder, info, data, plan, settings, at, dest, edited=True, side=4.0)
     small = {**info, "path": str(folder / "proxy.mp4"), "vindex": 0, "interlaced": False, "hdr": False}
     pr = media.probe(small["path"])
     small.update(audio=[{**s, "index": s["index"]} for s in pr["audio"]], aindex=pr["aindex"], sar="1:1", color=pr["color"], pix=pr["pix"])
-    use = plan if edited else {"cuts": [], "lifts": [], "softs": [], "veils": []}
-    near = {"cuts": [{**c, "a": max(0, c["a"] - first), "b": min(last, c["b"]) - first} for c in use["cuts"] if c["b"] > first and c["a"] < last], "lifts": use["lifts"], "softs": softer(use), "veils": veil.moved(use["veils"], first)}
+    use = plan if edited else {"cuts": [], "lifts": [], "softs": [], "veils": [], "covers": []}
+    near = {"cuts": [{**c, "a": max(0, c["a"] - first), "b": min(last, c["b"]) - first} for c in use["cuts"] if c["b"] > first and c["a"] < last], "lifts": use["lifts"], "softs": softer(use), "veils": veil.moved(use["veils"], first),
+            "covers": [{**c, "a": c["a"] - first, "b": c["b"] - first} for c in use["covers"] if c["b"] > first and c["a"] < last]}
     m, w, h = last - first, pr["width"], pr["height"]
     wav = folder / f"{Path(dest).stem}.wav"
     try:
@@ -693,6 +711,8 @@ def preview(folder, info, data, plan, settings, at, dest, edited=True, side=4.0)
             finally:
                 reel.close()
             clean_words(whole, [x for x in near["lifts"] if x["b"] > t0 and x["a"] < last / f], data["words"], settings, data["cues"], data["language"], offset=reel.zero / RATE)
+            for c in near["covers"]:
+                voice.alone(whole, c["a"] / f, c["b"] / f, [[w[0] - t0, w[1] - t0] for w in data["words"]])
             a = media.popen([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", RATE, "-ac", whole.shape[1], "-i", "-", "-c:a", "pcm_s16le", wav], stdin=-1)
             for b in sound_out(whole, near, m, f):
                 a.stdin.write(np.clip(b, -1, 1).tobytes())
@@ -713,7 +733,7 @@ def preview(folder, info, data, plan, settings, at, dest, edited=True, side=4.0)
 
 def edl(plan, f, way="mpv"):
     """The same edit as a list for Kodi, so the original can be watched filtered without making any copy."""
-    # A player that can't blur has to skip what was to be blurred
-    gone = veil.spans([(c["a"], c["b"], []) for c in [*plan["cuts"], *(v for v in plan["veils"] if v["way"] == "blur")]], 0)
+    # A player that can't blur has to skip what was to be blurred, and one that can't show another picture has to skip the line
+    gone = veil.spans([(c["a"], c["b"], []) for c in [*plan["cuts"], *plan["covers"], *(v for v in plan["veils"] if v["way"] == "blur")]], 0)
     rows = [(a / f, b / f, 0) for a, b, _ in gone] + [(x["a"] - 0.03, x["b"] + 0.05, 1) for x in plan["lifts"]]
     return "".join(f"{a:.3f}\t{b:.3f}\t{k}\n" for a, b, k in sorted(rows))
