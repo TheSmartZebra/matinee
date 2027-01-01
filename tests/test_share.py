@@ -82,6 +82,11 @@ class Home(unittest.TestCase):
             self.assertEqual(self.ask("/me", cookie=bad)[0], 401, bad)
         self.assertEqual(self.ask("/me", cookie=k)[0], 200)
 
+    def test_each_device_in_its_own_language(self):
+        for asked, code in (("es-ES,es;q=0.9", b'"code": "es"'), ("de", b'"code": "en"')):
+            got = self.ask("/lang.js", accept_language=asked)
+            self.assertEqual((got[0], code in got[1], b"holiday" in got[1]), (200, True, False))
+
     def test_codes_work_once_and_not_for_long(self):
         self.assertEqual(self.ask("/pair", {"code": "000000"})[0], 429)   # nobody was invited
         self.share.invite("watch")
@@ -147,7 +152,7 @@ class Home(unittest.TestCase):
         """No paired device reaches the original, settings, files, the list of devices or any other action."""
         for path in ("/media/ab/proxy.mp4", "/media/ab/stills/000005.jpg", "/api/about", "/api/movie?id=ab", "/api/browse?dir=/", "/api/summary?id=ab", "/api/captions?id=ab", "/api/home", "/share.json", "/app.js"):
             self.assertIn(self.ask(path, cookie=k)[0], (403, 404), path)
-        for path in ("open", "settings", "export", "clip", "scan", "forget", "edl", "app", "test", "download", "stop", "show", "pick", "try", "summary", "subtitles", "learned", "unlearn", "switch", "home"):
+        for path in ("open", "settings", "export", "clip", "scan", "forget", "edl", "app", "test", "download", "stop", "show", "pick", "try", "summary", "subtitles", "learned", "unlearn", "switch", "language", "home"):
             for at in ("/" + path, "/api/" + path):
                 self.assertEqual(self.ask(at, {"id": "ab", "path": "/etc/passwd", "do": "invite", "role": "review"}, k)[0], 403, at)
         self.assertIsNone(self.share.code)
