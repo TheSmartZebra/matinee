@@ -68,7 +68,7 @@ function temper(v) {
   if (v.seeking) v.wait = performance.now() + (window.chrome ? 0 : 150);
   if (v.seeking || performance.now() < v.wait) b = Math.max(b, v.veil || 0);
   v.veil = b;
-  const look = (m ? `brightness(${(1 - (1 - DARK) * m).toFixed(3)}) saturate(${(1 - (1 - PALE) * m).toFixed(3)}) ` : "") + (b ? `blur(${(Math.max(.004, BLUR * .1 ** (1 - b)) * v.clientHeight).toFixed(1)}px)` : "");
+  const look = (on ? shade(t) : "") + (m ? `brightness(${(1 - (1 - DARK) * m).toFixed(3)}) saturate(${(1 - (1 - PALE) * m).toFixed(3)}) ` : "") + (b ? `blur(${(Math.max(.004, BLUR * .1 ** (1 - b)) * v.clientHeight).toFixed(1)}px)` : "");
   if (v.look !== look) v.style.filter = v.look = look;
   cover(v, b === 1 ? [] : parts);
   const g = on ? loudness(t + .02) : 1;
@@ -81,8 +81,8 @@ const WATCHING = () => window.chrome ? "Skips, silences and softens as it plays,
 // --- in the list ---
 const VEILED = T.ways.key;
 const MINE = { cut: "Your own cut", mute: "Your own silence", calm: "Made calmer by you", blur: "Blurred by you", "blur-low": "Blurred by you, sound lowered", "blur-off": "Blurred by you, without sound" };
-const CHOSEN = { cut: " Removed by you.", blur: " Blurred by you.", "blur-low": " Blurred by you.", "blur-off": " Blurred by you.", calm: " Made calmer by you.", mute: " Voices taken out by you.", keep: " Kept by you." };
-const veiled = w => w === "calm" || w === "mute" || w.startsWith("blur");
+const CHOSEN = { cut: " Removed by you.", blur: " Blurred by you.", "blur-low": " Blurred by you.", "blur-off": " Blurred by you.", calm: " Made calmer by you.", mute: " Voices taken out by you.", soften: " Light evened out by you.", keep: " Kept by you." };
+const veiled = w => w === "calm" || w === "mute" || w === "soften" || w.startsWith("blur");
 const mineIn = k => film.settings.mine.filter(m => k === (m.way !== "mute" && veiled(m.way) ? "veiled" : "going"));
 function softened() {   // a list of its own, as long as there is something in it
   const l = moments(film.found.filter(x => veiled(x.way))), more = mineIn("veiled").length;
@@ -93,7 +93,7 @@ function softened() {   // a list of its own, as long as there is something in i
 function choices(x, what) {   // Keep and Remove as ever; the rarer ways are one step further
   const at = wayId(x.way), more = WAYS.filter(w => w.look === "more" && w.fits(x)), changed = more.some(w => w.id === at), soft = x.kind === "sound";
   const b = (id, t, cls) => el("button", { class: cls || "", "aria-label": `${t} ${what}`, "aria-pressed": String(at === id), onclick: () => pick(x.ids, id) }, t);
-  return [x.way.startsWith("blur") || at === "calm" ? el("button", { "aria-label": "Preview " + what, onclick: preview({ a: x.start, b: Math.min(x.end, x.start + 20) }, "As it will be in the finished film") }, "Preview") : null,
+  return [x.way.startsWith("blur") || at === "calm" || at === "soften" ? el("button", { "aria-label": "Preview " + what, onclick: preview({ a: x.start, b: Math.min(x.end, x.start + 20) }, "As it will be in the finished film") }, "Preview") : null,
     more.length ? el("select", { class: changed ? "on" : "", "aria-label": T.ways.of(what), onchange: e => e.target.value && pick(x.ids, e.target.value) }, el("option", { value: "", selected: !changed }, T.ways.another), more.map(w => el("option", { value: w.id, selected: at === w.id, title: w.note }, w.say(x)))) : null,
     el("div", { class: "seg" }, b("keep", "Keep"), b("remove", soft ? T.review.soften : "Remove", soft ? "" : "cut"))];
 }

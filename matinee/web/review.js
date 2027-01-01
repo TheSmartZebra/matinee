@@ -8,9 +8,10 @@ const scene = x => x.kind === "scene" && x.what !== "flashing";
 const WAYS = [
   { id: "remove", say: x => x.kind === "word" ? T.review.lift : x.kind === "sound" ? T.review.soften : T.review.cut, key: "c", look: "cut", fits: () => true },
   { id: "keep", say: () => T.review.keep, key: "k", look: "", fits: () => true },
-  { id: "blur", say: () => T.ways.blur, note: T.ways.blurNote, now: T.ways.blurred, key: "b", look: "more", fits: x => x.kind === "scene" },
+  { id: "blur", say: () => T.ways.blur, note: T.ways.blurNote, now: T.ways.blurred, key: "b", look: "more", fits: scene },
   { id: "mute", say: () => T.review.mute, note: T.review.muteNote, now: T.review.muted, key: "m", look: "more", fits: scene },
   { id: "calm", say: () => T.ways.calm, note: T.ways.calmNote, now: T.ways.calmed, key: "l", look: "more", fits: scene },
+  { id: "soften", say: () => T.ways.soften, note: T.ways.softenNote, now: T.ways.softened, key: "s", look: "more", fits: x => x.what === "flashing" },
 ];
 const wayId = w => !w ? "" : w === "cut" ? "remove" : w.split("-")[0];   // a blur can have its sound lowered or off; that is chosen in the editor
 

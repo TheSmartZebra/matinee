@@ -23,7 +23,9 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, captions, catalog, judge, learn, lines, look, media, models, news, plan, render, scan, share, story, stream, summary, track, tryout, window
+import numpy as np
+
+from . import VERSION, captions, catalog, fears, flash, judge, learn, lines, look, media, models, news, plan, render, scan, share, story, stream, summary, tongues, track, tryout, window
 
 WEB = Path(__file__).parent / "web"
 LIB = media.ROOT / "library"
@@ -81,7 +83,7 @@ def load_key(kind):
 
 def fresh_settings():
     p = catalog.PRESETS["little"]
-    return {"preset": "little", "scenes": dict(p["scenes"]), "words": dict(p["words"]), "own_words": [], "own_scenes": [], "picks": {}, "mine": [], "boxes": [], "lines": [], "word_way": "lift", "quality": "good"}
+    return {"preset": "little", "scenes": dict(p["scenes"]), "words": dict(p["words"]), "own_words": [], "own_scenes": [], "fears": [], "picks": {}, "mine": [], "boxes": [], "lines": [], "word_way": "lift", "flash_way": "cut", "quality": "good"}
 
 
 def merged(old, b):
@@ -110,12 +112,14 @@ def check_settings(s):
     d["words"] = {w: bool(s.get("words", {}).get(w)) for w in catalog.WORDS}
     for k in ("own_words", "own_scenes"):
         d[k] = list(dict.fromkeys(re.sub(r"\s+", " ", str(x)).strip().lower()[:60] for x in s.get(k, []) if str(x).strip()))[:60]
+    d["fears"] = [x for x in fears.FEARS if x in s.get("fears", [])]
     d["picks"] = {str(k): v for k, v in s.get("picks", {}).items() if v in plan.WAYS}
     d["mine"] = [{"id": str(m["id"])[:20], "way": m["way"] if m.get("way") in plan.OTHER else "cut", "a": float(m["a"]), "b": float(m["b"])} for m in s.get("mine", []) if float(m["b"]) > float(m["a"]) >= 0]
     d["boxes"] = [b for b in map(check_box, s.get("boxes", [])) if b][:500]
     d["lines"] = [{"id": str(x["id"])[:20], "a": round(float(x["a"]), 2), "b": round(float(x["b"]), 2), "text": str(x.get("text", ""))[:400], "from": max(-1, int(x["from"])), "n": max(1, int(x["n"]))}
                   for x in s.get("lines", []) if 0 <= float(x["a"]) < float(x["b"]) <= float(x["a"]) + lines.LONGEST + 1][:200]
     d["word_way"] = "cut" if s.get("word_way") == "cut" else "lift"
+    d["flash_way"] = "soften" if s.get("flash_way") == "soften" else "cut"
     d["quality"] = s.get("quality") if s.get("quality") in ("best", "good", "small") else "good"
     return d
 
@@ -140,6 +144,12 @@ class Movie:
     def _load(self):
         self.data, self.quick = self.folder.read("scan.json"), self.folder.read("quick.json")
         self.found = self.plan = self.story = None
+        if self.data and "strobes" not in self.data:   # a scan from before 1.0.0: measured now, on the small pictures it kept
+            try:
+                self.data["strobes"] = flash.measure(np.load(self.folder / "keep.npy"), float(media.fps(self.info)), flash.transfer(self.info))
+                self.folder.write("scan.json", self.data)
+            except (OSError, ValueError):
+                self.data["strobes"] = []
 
     @staticmethod
     def _id(at, st, late=0):
@@ -207,8 +217,8 @@ class Movie:
         with self.lock:
             if self.data and self.plan is None:
                 if self.found is None:
-                    self.found = plan.findings(self.folder, self.info, self.data, self.quick)
-                marks = had = self.folder.read("marks.json")
+                    self.found = plan.findings(self.folder, self.info, self.data, self.quick, afraid=self.settings.get("fears", []))
+                marks = self.folder.read("marks.json")
                 if marks is None:   # choices from version 0.1.0, which didn't note what they were about
                     marks = plan.notes(plan.findings(self.folder, self.info, self.data, self.quick, first=True), self.settings["picks"]) if self.settings["picks"] else {}
                 self.found, picks, now = plan.carry(self.found, self.settings["picks"], marks, float(media.fps(self.info)))
@@ -229,17 +239,18 @@ class Movie:
             s = check_settings(s)
             s["mine"] = [{**m, "b": min(m["b"], self.info["duration"])} for m in s["mine"] if m["a"] < self.info["duration"]]
             words, scenes = s["own_words"] != self.settings["own_words"], s["own_scenes"] != self.settings["own_scenes"]
+            afraid = s["fears"] != self.settings.get("fears", [])
             self.settings = s
             self.folder.write("settings.json", s)
             if self.data and words:
                 keep = [w for w in self.data["found_words"] if w["what"] != "custom"]
-                mine = scan.find_words(self.data["words"], self.data["cues"], s["own_words"], listed=False) if s["own_words"] else []
+                mine = scan.find_words(self.data["words"], [], s["own_words"], listed=False, more=scan.tracks(self.data)) if s["own_words"] else []
                 self.data["found_words"] = sorted(keep + mine, key=lambda w: w["start"])
                 self.folder.write("scan.json", self.data)
             if self.data and scenes:
                 self.quick = scan.quick_findings(self.folder, self.info, self.data, s["own_scenes"])
                 self.folder.write("quick.json", self.quick)
-            if words or scenes:
+            if words or scenes or afraid:
                 self.found = None
             self.plan = None
             self.edit()
@@ -254,9 +265,12 @@ class Movie:
         """Tracks of the original that the new film won't have, in one sentence."""
         i, text = self.info, ("subrip", "ass", "ssa", "mov_text", "webvtt", "text")
         a = len(i["audio"]) - 1
-        s = len(i["subs"]) - any(x["codec"] in text and x["language"] in ("eng", "en", "", "und") for x in i["subs"])
+        d = self.data or {"cues": [], "language": "en"}
+        own = bool(d.get("own_cues")) and any(x["codec"] in text and x["language"].lower().split("-")[0] in tongues.CODES[d["language"]] for x in i["subs"])
+        kept = " and ".join(tongues.ALL[t] for _, t in scan.tracks(d)) or "English"
+        s = len(i["subs"]) - any(x["codec"] in text and x["language"] in ("eng", "en", "", "und") for x in i["subs"]) - own
         some = " and ".join(f"{n} other {what}{'s' if n > 1 else ''}" for n, what in ((a, "sound track"), (s, "subtitle track")) if n > 0)
-        return f"The new film keeps the main sound and English subtitles. {some[0].upper() + some[1:]} won’t be in it." if some else ""
+        return f"The new film keeps the main sound and {kept} subtitles. {some[0].upper() + some[1:]} won’t be in it." if some else ""
 
     def view(self):
         p = self.edit()
@@ -267,7 +281,7 @@ class Movie:
             f, on = float(media.fps(self.info)), set(p["gone"])
             rev = self.folder.read("review.json", {})
             asked = sum(str(i) in rev or judge.worth_asking(q, self.data["found_words"], f, APP["depth"]) for i, q in enumerate(self.quick))
-            d.update(plan=p, story=self.story, suggest=LEARN.suggest(self.settings), short=self.data.get("short"), old=look.old(self.data), every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=asked, subtitles=bool(self.data["cues"]), language=self.data["language"],
+            d.update(plan=p, story=self.story, suggest=LEARN.suggest(self.settings), short=self.data.get("short"), old=look.old(self.data) or self.data["language"] in tongues.SPOKEN and "cues_in" not in self.data, every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=asked, subtitles=bool(scan.lines(self.data)), own_words_known=self.data["language"] in tongues.SPOKEN and "cues_in" in self.data, own_subtitles=any(t == self.data["language"] for _, t in scan.tracks(self.data)), language=self.data["language"],
                      found=[{**{k: x[k] for k in ("id", "kind", "what", "name", "note", "by", "sure")}, "text": x.get("text", ""), "strength": x.get("strength", 0), "start": round(x["a"] / f, 2), "end": round(x["b"] / f, 2), "on": x["id"] in on, "way": plan.way(x, self.settings)} for x in self.found])
         return d
 
@@ -586,7 +600,7 @@ def about():
     return {"version": VERSION, "movies": sorted(lib, key=lambda m: -m["when"]), "job": JOBS.view(), "app": APP, "space": gb(LIB),
             "providers": [{"id": k, "name": v["name"], "note": v["note"], "ready": bool(judge.local_files()) if k == "local" else bool(judge.claude_path()) if k == "claude-code" else bool(load_key(k)) or k == "custom", "model": APP["models"].get(k) or v["model"]} for k, v in judge.PROVIDERS.items()],
             "learned": LEARN.count(), "update": news.newer() if APP["updates"] else None, "ending": media.ENDING, "can_run_local": judge.engine_works(), "picker": bool(window.CHOOSE), "window": window.KIND,
-            "catalog": {"blind": [k for k, v in catalog.SCENES.items() if k not in ("flashing", "loud") and not v[3] and not v[4]], "scenes": {k: v[:3] for k, v in catalog.SCENES.items()}, "words": {k: v[:2] for k, v in catalog.WORDS.items()}, "presets": catalog.PRESETS}}
+            "catalog": {"blind": [k for k, v in catalog.SCENES.items() if k not in ("flashing", "loud") and not v[3] and not v[4]], "scenes": {k: v[:3] for k, v in catalog.SCENES.items()}, "words": {k: v[:2] for k, v in catalog.WORDS.items()}, "presets": catalog.PRESETS, "fears": fears.listed(), "examples": tongues.EXAMPLES}}
 
 
 HALL = stream.Hall()
@@ -828,7 +842,7 @@ def mine_alone(peer):
     return False
 
 
-PAGE = ("/", "/base.js", "/text.js", "/access.js", "/player.js", "/review.js", "/picture.js", "/more.js", "/app.js", "/style.css", "/icon.svg")
+PAGE = ("/", "/base.js", "/text.js", "/access.js", "/player.js", "/review.js", "/picture.js", "/care.js", "/more.js", "/app.js", "/style.css", "/icon.svg")
 HERE = ("127.0.0.1", "localhost", window.NAME)   # names that only ever mean this computer
 
 

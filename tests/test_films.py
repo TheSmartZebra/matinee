@@ -96,6 +96,18 @@ class Films(unittest.TestCase):
         self.assertEqual([c["title"] for c in media.probe(r["file"])["chapters"]], ["One", "Two; more"])
         self.assertNotIn(b"Secret", ff("-i", r["file"], "-f", "ffmetadata", "-"))
 
+    def test_subtitles_in_two_languages(self):
+        src = self.t / "a.mkv"
+        make(src, secs=6)
+        for dest in ("two.mkv", "two.mp4"):
+            i, d = ready(self.folder, src, [[1, 2, "Good evening"]])
+            d.update(language="fr", cues_in="en", own_cues=[[1, 2, "Bonsoir"]])
+            s = settings()
+            r = render.export(self.folder, i, d, plan.make(self.folder, i, d, [], s), s, self.t / dest, have=HAVE)
+            self.assertEqual([x["language"] for x in media.probe(r["file"])["subs"]], ["fre", "eng"])
+            self.assertIn(b"Bonsoir", ff("-i", r["file"], "-map", "0:s:0", "-f", "srt", "-"))
+            self.assertIn(b"Good evening", ff("-i", r["file"], "-map", "0:s:1", "-f", "srt", "-"))
+
     def test_preview_shows_the_edit(self):
         """Each frame's number is written in its brightness, so a removed frame can't hide."""
         src = self.t / "a.mkv"

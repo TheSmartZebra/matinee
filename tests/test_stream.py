@@ -21,11 +21,12 @@ class Film:
         self.id, self.folder = "ab", scan.Folder(t / "x")
         self.info, self.data = ready(self.folder, t / "a.mkv")
         film(t / "x/proxy.mp4", rate, secs, ["-c:a", "aac"])
+        self.found = []
         self.mine(mine)
 
     def mine(self, spans, **more):
         s = settings(**more, mine=[{"id": f"m{k}", "way": w, "a": a, "b": b} for k, (a, b, w) in enumerate(spans)])
-        self.plan = plan.make(self.folder, self.info, self.data, [], s)
+        self.plan = plan.make(self.folder, self.info, self.data, self.found, s)
 
     def edit(self):
         return self.plan
@@ -96,8 +97,9 @@ class Stream(unittest.TestCase):
             t = Path(t)
             m = Film(t, [], "24")
             m.data["words"] = [[7.0, 8.4, "hello", 1]]
-            m.mine([(4, 12, "cut"), (15, 19, "blur-off"), (24, 27, "calm")], lines=[{"id": "l1", "a": 7.0, "b": 8.4, "text": "hello", "from": 30 * 24, "n": 60}])
-            self.assertEqual((len(m.plan["covers"]), len(m.plan["veils"])), (1, 2))
+            m.found = [{"id": "f", "kind": "scene", "what": "flashing", "strength": 3, "a": 33 * 24, "b": 36 * 24, "start": 33, "end": 36}]
+            m.mine([(4, 12, "cut"), (15, 19, "blur-off"), (24, 27, "calm")], lines=[{"id": "l1", "a": 7.0, "b": 8.4, "text": "hello", "from": 30 * 24, "n": 60}], picks={"f": "soften"})
+            self.assertEqual((len(m.plan["covers"]), len(m.plan["veils"]), len(m.plan["evened"])), (1, 2, 1))
             small, w, h = render.light(m.folder, m.info)
             want = bytearray()
             total = render.picture_out(small, m.plan, m.data["frames"], w, h, "yuv420p", types.SimpleNamespace(write=want.extend), lambda x: None, lambda: False)
@@ -106,7 +108,7 @@ class Stream(unittest.TestCase):
             def voice(x, a, b, words):
                 x[:] = 0.25   # so that it can be told from the film's own sound
             with mock.patch.object(stream.voice, "alone", voice):
-                for first in (0, 1, 2, 3, 4):
+                for first in (0, 1, 2, 3, 4, 5, 6):
                     s = stream.Show(m)
                     try:
                         v, a = s.tracks["v"], s.tracks["a"]

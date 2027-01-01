@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import joins as finer, lines, media, models, plan as planner, scan, veil, voice
+from . import flash, joins as finer, lines, media, models, plan as planner, scan, tongues, veil, voice
 from .media import RATE
 
 
@@ -115,7 +115,7 @@ def clean_words(audio, lifts, words, settings, cues=(), language="en", stop=lamb
             raise Stopped()
         if b <= 0 or a >= long:
             continue
-        tiers = {h["what"] for h in scan.match([[0, 0, w, 1] for w in x["text"].split()], own)} if x["text"] else None
+        tiers = {h["what"] for way in {"en", language} for h in scan.match([[0, 0, w, 1] for w in x["text"].split()], own, language=way)} if x["text"] else None
 
         plain = lambda w: "".join(c for c in w.lower() if c.isalnum())
 
@@ -126,7 +126,7 @@ def clean_words(audio, lifts, words, settings, cues=(), language="en", stop=lamb
                 got = models.words(mono16(np.array(audio[int(p * RATE):int(q * RATE)])), language, offset=p)
             if tiers is None:   # a stretch the person marked: any word in it counts, but not its neighbours
                 return [(w[0], w[1], plain(w[2]), w[3]) for w in got if a < (w[0] + w[1]) / 2 < b and plain(w[2])]
-            return [(got[h["first"]][0], got[h["last"]][1]) for h in scan.match(got, own) if h["what"] in tiers]
+            return [(got[h["first"]][0], got[h["last"]][1]) for h in scan.match(got, own, language=language) if h["what"] in tiers]
         guess, line = x.get("sure", 1) < 0.5 and tiers, _line(x, cues)
         line = (line[0] - offset - 1, line[1] - offset + 1)
         if guess:   # only the subtitles say so: look for the right moment first
@@ -173,7 +173,7 @@ class Lifts:
         f = float(media.fps(info))
         kept = [{"a": c["a"] / f, "b": c["b"] / f, "voice": True, "text": ""} for c in plan.get("covers", [])]   # lines whose scene is gone
         for x in sorted([*plan["lifts"], *kept], key=lambda x: x["a"]):
-            a, b = _line(x, data["cues"])
+            a, b = _line(x, scan.lines(data))
             a, b = int(max(0, a - self.SIDE)), b + self.SIDE
             if self.spans and a <= self.spans[-1][1]:
                 self.spans[-1][1] = max(b, self.spans[-1][1])
@@ -181,7 +181,7 @@ class Lifts:
             else:
                 self.spans.append([a, b, [x]])
         self.ready, self.done, self.tick = queue.Queue(6), 0, tick
-        self.args = data["words"], settings, data["cues"], data["language"]
+        self.args = data["words"], settings, scan.lines(data), data["language"]
         self.info, self.softs, self.count = info, softer(plan), max(1, len(plan["lifts"]) + len(kept))
         self.crew = ThreadPoolExecutor(min(4, models.CORES))
         self.t = threading.Thread(target=self._read, daemon=True)
@@ -350,9 +350,12 @@ def _hdr10(info):
     return ":".join(["hdr-opt=1", "repeat-headers=1", *name, *p])
 
 
+def deep(info):
+    return "10" in info["pix"] or "12" in info["pix"] or info["hdr"]
+
+
 def video_args(info, quality, height, have):
-    deep = "10" in info["pix"] or "12" in info["pix"] or info["hdr"]
-    codec = "hevc" if deep or height > 1100 else "h264"
+    codec = "hevc" if deep(info) or height > 1100 else "h264"
     crf = {"best": 16, "good": 19, "small": 23}[quality] if codec == "h264" else {"best": 17, "good": 20, "small": 24}[quality]
     fast = have.get(codec + "_fast") if quality != "best" else None
     if fast:
@@ -360,10 +363,10 @@ def video_args(info, quality, height, have):
     else:
         a = ["-preset", {"best": "slow", "good": "medium", "small": "medium"}[quality], "-crf", str(crf)]
         a += ["-x265-params", "log-level=error" + (":" + _hdr10(info) if info["color"]["color_transfer"] == "smpte2084" else "")] if codec == "hevc" else []
-    return ["-c:v", fast or ("libx265" if codec == "hevc" else "libx264"), *a, *media.colour(info), *(["-tag:v", "hvc1"] if codec == "hevc" else [])], "yuv420p10le" if deep else "yuv420p"
+    return ["-c:v", fast or ("libx265" if codec == "hevc" else "libx264"), *a, *media.colour(info), *(["-tag:v", "hvc1"] if codec == "hevc" else [])], "yuv420p10le" if deep(info) else "yuv420p"
 
 
-def frames(info, w, h, pix, first=0, last=None):
+def frames(info, w, h, pix, first=0, last=None, flags="lanczos"):
     """Raw frames on the same grid the scan used."""
     f = media.fps(info)
     # Seek a little early, then count from the grid, so frame 1234 is always the same picture
@@ -371,7 +374,7 @@ def frames(info, w, h, pix, first=0, last=None):
     if first > 200:
         k = first - 100
         seek, skip = ["-ss", f"{float(k / f):.6f}"], 100
-    vf = f"{media.grid(info)}" + (f",trim=start_frame={skip},setpts=PTS-STARTPTS" if skip else "") + f",scale={w}:{h}:flags=lanczos{':out_range=tv:out_color_matrix=bt709' if media.rgb(info) else ''},format={pix}"
+    vf = f"{media.grid(info)}" + (f",trim=start_frame={skip},setpts=PTS-STARTPTS" if skip else "") + f",scale={w}:{h}:flags={flags}{':out_range=tv:out_color_matrix=bt709' if media.rgb(info) else ''},format={pix}"
     p = media.popen([media.tool("ffmpeg"), "-nostdin", "-v", "error", *seek, "-i", info["path"], "-map", f"0:{info['vindex']}", "-vf", vf, *(["-frames:v", last - first] if last else []), "-f", "rawvideo", "-"], stdout=-1, stderr=subprocess.DEVNULL, bufsize=0, pipesize=1 << 20)
     size = w * h * 3 // 2 * (2 if "10" in pix else 1)
     return p, size
@@ -379,6 +382,7 @@ def frames(info, w, h, pix, first=0, last=None):
 
 def picture_out(info, plan, n, w, h, pix, sink, tick, stop, first=0, last=None):
     """Sends the kept frames to `sink`, blending the few joins that need it. Counts, never guesses."""
+    even = flash.Calm(info, [(x["a"] + first, x["b"] + first) for x in plan.get("evened", [])], w, h, pix, last or first + n)
     parts, total = layout_of(plan, n)
     p, size = frames(info, w, h, pix, first, last)
     kind, sent, held, src, lost = np.dtype("<u2") if "10" in pix else np.uint8, 0, [], 0, 0   # the plan counts from `first`
@@ -409,7 +413,7 @@ def picture_out(info, plan, n, w, h, pix, sink, tick, stop, first=0, last=None):
                 return None
             have += k
         src += 1
-        return got
+        return even(first + src - 1, got)
 
     def dim(fr, m):
         """Darkens one picture towards black (m = 0 is black)."""
@@ -475,11 +479,11 @@ def picture_out(info, plan, n, w, h, pix, sink, tick, stop, first=0, last=None):
 
 # --- subtitles and chapters ---
 
-def hush(text, kinds, own=()):
+def hush(text, kinds, own=(), language="en"):
     """Blanks every listed word of these kinds in a subtitle, however it is spelled there."""
     plain = re.sub(r"<[^>]*>|\{[^}]*\}", lambda m: " " * len(m.group()), text)
     parts = list(re.finditer(r"\S+", plain))
-    for h in reversed(scan.match([[0, 0, p.group(), 1] for p in parts], own)):
+    for h in reversed(scan.match([[0, 0, p.group(), 1] for p in parts], own, language=language)):
         if h["what"] in kinds:
             a = parts[h["first"]].start() + len(re.match(r"[^\w*]*", parts[h["first"]].group()).group())
             last = parts[h["last"]]
@@ -488,7 +492,7 @@ def hush(text, kinds, own=()):
     return text
 
 
-def subtitles(cues, plan, f, lifts=(), own=(), total=None):
+def subtitles(cues, plan, f, lifts=(), own=(), total=None, language="en"):
     """Re-timed subtitles without the removed words."""
     at, out = planner.mapper(plan, f), []
     for a, b, text in cues:
@@ -510,9 +514,10 @@ def subtitles(cues, plan, f, lifts=(), own=(), total=None):
         if any(not l["text"] and min(b, l["b"]) - max(a, l["a"]) > 0.5 * (b - a) for l in lifts):
             continue   # said where the person wants no voices
         near = [l for l in lifts if l["a"] < b + 0.6 and l["b"] > a - 0.6 and l["text"]]
-        text = hush(text, {w for l in near for w in l.get("what", [])}, own) if near else text
+        text = hush(text, {w for l in near for w in l.get("what", [])}, own, language) if near else text
         for l in near:
             text = re.sub(r"\b" + r"\W+".join(map(re.escape, l["text"].split())) + r"\b", "", text, flags=re.I)
+        text = re.sub(r"[¡¿]+\s*(?=[!?.,]|$)", "", text, flags=re.M) if near else text   # nothing left to open
         text = re.sub(r"[ \t]+([,.!?])", r"\1", re.sub(r"[ \t]{2,}", " ", text))
         text = "\n".join(q for q in (re.sub(r"^[\s,.;:!?-]+(?=\s|$)|^\s+", "", r).strip() for r in text.split("\n")) if re.search(r"\w", re.sub(r"<[^>]*>", "", q)))
         y = y if total is None else min(y, total)
@@ -619,8 +624,14 @@ def _export(folder, info, data, plan, settings, dest, progress=lambda stage, f: 
         parts, total = layout_of(plan, n)
         if not 0 < total <= n or any(not 0 <= c["a"] < c["b"] <= n for c in plan["cuts"]):
             raise RuntimeError("One of the cuts lies outside the film. Remove it and try again.")
-        srt = subtitles(data["cues"], plan, f, plan["lifts"] + plan.get("cut_words", []), settings.get("own_words", []), total / f)
-        work[1].write_text(srt, "utf8")
+        written = []   # the subtitles to keep, each in its own language
+        for said, tongue in scan.tracks(data):
+            at = work[1].with_name(f"{work[1].stem}-{tongue}.srt")
+            srt = subtitles(said, plan, f, plan["lifts"] + plan.get("cut_words", []), settings.get("own_words", []), total / f, tongue)
+            if srt:
+                at.write_text(srt, "utf8")
+                work.append(at)
+                written.append((at, tongues.TAGS[tongue]))
         work[2].write_text(chapters(info, plan, f, total / f), "utf8")
         w, h = info["width"] // 2 * 2, info["height"] // 2 * 2
         r = media.fps(info)
@@ -630,9 +641,9 @@ def _export(folder, info, data, plan, settings, dest, progress=lambda stage, f: 
             ins, maps, k = ["-i", work[0]], ["-map", "1:a"], 2
             lang = next(s["language"] for s in info["audio"] if s["index"] == info["aindex"])
             maps += ["-metadata:s:a:0", f"language={lang}"] if lang else []
-        if srt:
-            ins += ["-i", work[1]]
-            maps += ["-map", f"{k}:s", "-c:s", "mov_text" if mp4 else "srt", "-metadata:s:s:0", "language=eng"]
+        for i, (at, tag) in enumerate(written):
+            ins += ["-i", at]
+            maps += ["-map", f"{k}:s", "-c:s", "mov_text" if mp4 else "srt", f"-metadata:s:s:{i}", f"language={tag}"]
             k += 1
         ins += ["-i", work[2]]
         sar = info["sar"].replace(":", "/") if info["sar"] not in ("0:1", "N/A") else "1/1"
@@ -655,6 +666,13 @@ def _export(folder, info, data, plan, settings, dest, progress=lambda stage, f: 
                 raise RuntimeError("The film couldn't be saved. " + (folder / "encode.log").read_text("utf8", "replace")[-300:])
         progress("check", 0.2)
         report = {"words": report, **verify(part, sent, total, f, info["aindex"] is not None)}
+        at, evened = planner.mapper(plan, f), []
+        for x in plan.get("evened", []):
+            a, b = (next((t for t in map(at, np.arange(p, q, d / f)) if t is not None), None) for p, q, d in ((x["a"] / f, x["b"] / f, 1), (x["b"] / f, x["a"] / f, -1)))
+            if a is not None and b > a:
+                evened.append([round(a, 2), round(b, 2)])
+        if evened:   # the finished film itself is measured, not what was meant
+            report["evened"] = [{"at": a, "still": bad} for (a, _), bad in zip(evened, flash.again(part, evened, f))]
         dest = free_name(dest)   # something may have taken the name meanwhile
         part.replace(dest)
         progress("check", 1)
@@ -700,7 +718,7 @@ def light(folder, info):
 
 def nearby(plan, first, last):
     """The same edit for the frames first..last alone, counted from `first`. Times in seconds stay those of the film."""
-    return {"cuts": [{**c, "a": max(0, c["a"] - first), "b": min(last, c["b"]) - first} for c in plan["cuts"] if c["b"] > first and c["a"] < last], "lifts": plan["lifts"], "softs": softer(plan),
+    return {"cuts": [{**c, "a": max(0, c["a"] - first), "b": min(last, c["b"]) - first} for c in plan["cuts"] if c["b"] > first and c["a"] < last], "lifts": plan["lifts"], "softs": softer(plan), "evened": [{**c, "a": c["a"] - first, "b": c["b"] - first} for c in plan.get("evened", []) if c["b"] > first - 99 and c["a"] < last + 99],
             "veils": veil.moved(plan.get("veils", []), first), "covers": [{**c, "a": c["a"] - first, "b": c["b"] - first} for c in plan.get("covers", []) if c["b"] > first and c["a"] < last]}
 
 
@@ -721,7 +739,7 @@ def preview(folder, info, data, plan, settings, at, dest, edited=True, side=4.0)
                 whole = reel[reel.zero:reel.zero + int((m / f + 1.5) * RATE)]
             finally:
                 reel.close()
-            clean_words(whole, [x for x in near["lifts"] if x["b"] > t0 and x["a"] < last / f], data["words"], settings, data["cues"], data["language"], offset=reel.zero / RATE)
+            clean_words(whole, [x for x in near["lifts"] if x["b"] > t0 and x["a"] < last / f], data["words"], settings, scan.lines(data), data["language"], offset=reel.zero / RATE)
             for c in near["covers"]:
                 voice.alone(whole, c["a"] / f, c["b"] / f, [[w[0] - t0, w[1] - t0] for w in data["words"]])
             a = media.popen([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", "-f", "f32le", "-ar", RATE, "-ac", whole.shape[1], "-i", "-", "-c:a", "pcm_s16le", wav], stdin=-1)
@@ -745,6 +763,6 @@ def preview(folder, info, data, plan, settings, at, dest, edited=True, side=4.0)
 def edl(plan, f, way="mpv"):
     """The same edit as a list for Kodi, so the original can be watched filtered without making any copy."""
     # A player that can't blur has to skip what was to be blurred, and one that can't show another picture has to skip the line
-    gone = veil.spans([(c["a"], c["b"], []) for c in [*plan["cuts"], *plan["covers"], *(v for v in plan["veils"] if v["way"] == "blur")]], 0)
+    gone = veil.spans([(c["a"], c["b"], []) for c in [*plan["cuts"], *plan.get("evened", []), *plan["covers"], *(v for v in plan["veils"] if v["way"] == "blur")]], 0)
     rows = [(a / f, b / f, 0) for a, b, _ in gone] + [(x["a"] - 0.03, x["b"] + 0.05, 1) for x in plan["lifts"]]
     return "".join(f"{a:.3f}\t{b:.3f}\t{k}\n" for a, b, k in sorted(rows))

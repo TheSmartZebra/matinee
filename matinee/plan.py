@@ -8,7 +8,7 @@ import hashlib
 
 import numpy as np
 
-from . import catalog, joins, judge, lines, look, media, veil
+from . import catalog, fears, flash, joins, judge, lines, look, media, veil
 
 REACH = 6.0      # how far (s) a cut may stretch to reach a camera cut
 OWN_REACH = 1.0  # the same for a cut the user timed by hand
@@ -22,9 +22,9 @@ def _id(*x):
     return hashlib.sha1("|".join(map(str, x)).encode()).hexdigest()[:10]
 
 
-def findings(folder, info, data, quick, first=False):
+def findings(folder, info, data, quick, first=False, afraid=()):
     """Everything found, whatever the limits: scenes from the review (or the fast models), words, flashes, bangs.
-    `first`: put together the way version 0.1.0 did, to know what the choices made there were about."""
+    `first`: put together the way version 0.1.0 did, to know what the choices made there were about. `afraid`: the fears that were ticked."""
     f, every = float(media.fps(info)), data["every"]
     review, out, old = folder.read("review.json", {}), [], look.old(data)
     shots = data["shots"]
@@ -63,10 +63,16 @@ def findings(folder, info, data, quick, first=False):
                 if strength:
                     for a, b in frames_of(stills or [], lo, hi):
                         out.append({"kind": "scene", "what": c, "strength": strength, "a": a, "b": b, "note": note, "by": "quick look", "sure": round(s, 2)})
+    strobes = data.get("strobes", [])
+    for a, b, s, rate, red in strobes:
+        out.append({"kind": "scene", "what": "flashing", "strength": s, "a": a, "b": b, "note": flash.SAY[s].format(f"{rate:g}") + (", with strong red" if red else ""), "by": "measured", "sure": 0.9})
     for a, b in data["flashes"]:
+        if any(x[0] <= b and x[1] >= a and x[2] >= 2 for x in strobes):
+            continue
         out.append({"kind": "scene", "what": "flashing", "strength": 3, "a": a, "b": b, "note": "Rapid light and dark", "by": "measured", "sure": 0.9})
     for a, b, rise in data["bangs"]:
         out.append({"kind": "sound", "what": "loud", "strength": 3 if rise > 32 else 2 if rise > 26 else 1, "a": int(a * f), "b": int(b * f), "note": f"{rise:.0f} dB louder than just before", "by": "measured", "sure": 0.9})
+    out += fears.find(folder, info, data, afraid)
     # The same thing in neighbouring stretches is one scene
     out.sort(key=lambda x: (x["what"], x["a"]))
     merged = []
@@ -86,7 +92,7 @@ def findings(folder, info, data, quick, first=False):
     for x in merged:
         x["id"] = _id(x["kind"], x["what"], x["a"], x["b"], x.get("text", ""))
         x["a"], x["b"] = max(0, int(x["a"])), min(data["frames"], int(x["b"]))
-        x["name"] = x["what"][7:] if x["what"].startswith("custom:") else "Your words" if x["what"] == "custom" else (catalog.WORDS[x["what"]][0] if x["kind"] == "word" else catalog.SCENES[x["what"]][1])
+        x["name"] = x["what"][7:] if x["what"].startswith("custom:") else "Your words" if x["what"] == "custom" else fears.FEARS[x["what"][5:]][0] if x["what"].startswith("fear:") else (catalog.WORDS[x["what"]][0] if x["kind"] == "word" else catalog.SCENES[x["what"]][1])
     one = {}   # both looks may name the same shots: one line then, with the stronger of the two
     for x in merged:
         if x["b"] > x["a"] and (x["id"] not in one or x.get("strength", 0) > one[x["id"]].get("strength", 0)):
@@ -102,8 +108,9 @@ def notes(found, picks):
     return {x["id"]: {k: x[k] for k in MARK if k in x} for x in found if x["id"] in picks}
 
 
-# What a person can choose for one finding, the strictest first. mute: a scene stays, the voices in it are lifted out
-WAYS = ("remove", "blur-off", "blur-low", "blur", "mute", "calm", "keep")
+# What a person can choose for one finding, the strictest first. mute: a scene stays, the voices in it are lifted
+# out. soften: flashing light is evened out
+WAYS = ("remove", "soften", "blur-off", "blur-low", "blur", "mute", "calm", "keep")
 OTHER = WAYS[1:-1]   # neither cut nor left as it is
 
 
@@ -149,14 +156,21 @@ def wanted(x, settings):
         return x["what"] == "custom" or bool(settings["words"].get(x["what"]))
     if x["what"].startswith("custom:"):
         return x["what"][7:] in settings.get("own_scenes", [])
-    limit = settings["scenes"].get(x["what"], 0)
+    if x["what"].startswith("fear:"):
+        return x["what"][5:] in settings.get("fears", [])
+    limit = fears.limit(x["what"], settings)
     return limit > 0 and x["strength"] > 4 - limit
 
 
 def way(x, settings):
-    """What happens to a finding: "cut", "blur" (also "blur-low" and "blur-off": what its sound does), "mute", "calm" or "keep"."""
+    """What happens to a finding: "cut", "blur" (also "blur-low" and "blur-off": what its sound does), "mute", "calm",
+    "soften" or "keep"."""
     pick = settings.get("picks", {}).get(x["id"])
-    return pick if x["kind"] == "scene" and pick in OTHER else "cut" if wanted(x, settings) else "keep"
+    if x["kind"] == "scene" and pick in OTHER:
+        return pick if pick != "soften" or x["what"] == "flashing" else "keep"
+    if x["what"] == "flashing" and pick is None and settings.get("flash_way") == "soften" and wanted(x, settings):
+        return "soften"
+    return "cut" if wanted(x, settings) else "keep"
 
 
 # --- choosing where to cut ---
@@ -310,9 +324,10 @@ def make(folder, info, data, found, settings):
     """The edit: cuts (picture and sound), silenced words, softened bangs, and how good each join is."""
     f, n = float(media.fps(info)), data["frames"]
     seams = Seams(folder, info, data)
-    gone = [x for x in found if wanted(x, settings)]
+    gone = [x for x in found if way(x, settings) == "cut"]
     how = settings.get("word_way", "lift")
     spans = []
+    evened = [{"a": x["a"], "b": x["b"], "ids": [x["id"]]} for x in found if way(x, settings) == "soften"]
     for x in gone:
         if x["kind"] == "scene":
             spans.append([x["a"], x["b"], [x["id"]]])
@@ -373,7 +388,7 @@ def make(folder, info, data, found, settings):
     veils = veil.calm(seams, [(x["a"], x["b"], [x["id"]]) for x in found if way(x, settings) == "calm"] + hand("calm"), bangs)
     hide = [(x["a"], x["b"], [x["id"]], way(x, settings)[5:]) for x in found if way(x, settings).startswith("blur")]
     veils += veil.blur(seams, hide + [(*x, w[5:]) for w in ("blur", "blur-low", "blur-off") for x in hand(w)], folder, data, settings.get("boxes", []))
-    cuts, covers = lines.keep(seams, cuts, veils, settings, found, lambda x: wanted(x, settings), _id)
+    cuts, covers = lines.keep(seams, cuts, lines.hidden({"veils": veils, "evened": evened}), settings, found, lambda x: wanted(x, settings), _id)
     inside = lambda t0, t1: any(c["a"] / f <= t0 and t1 <= c["b"] / f + 0.05 for c in cuts)
     lifts = [{"a": x["start"], "b": x["end"], "ids": [x["id"]], "text": x["text"], "what": [x["what"]], "sure": x["sure"]} for x in gone if x["kind"] == "word" and how != "cut" and not inside(x["start"], x["end"])]
     lifts += [{"a": m["a"], "b": m["b"], "ids": [m["id"]], "text": "", "what": [], "sure": 1} for m in settings.get("mine", []) if m["way"] == "mute" and m["a"] * f < n]
@@ -389,7 +404,7 @@ def make(folder, info, data, found, settings):
     softs = [x for x in bangs if not inside(x["a"], x["b"])]
     removed = sum(c["b"] - c["a"] for c in cuts)
     cut_words = [{"a": x["start"], "b": x["end"], "text": x["text"], "what": [x["what"]]} for x in gone if x["kind"] == "word" and (how == "cut" or inside(x["start"], x["end"]))]   # a subtitle may still stand there
-    return {"cuts": cuts, "lifts": joined, "cut_words": cut_words, "softs": softs, "veils": veils, "covers": covers, "keep": round((n - removed) / f, 2), "total": round(n / f, 2), "gone": [x["id"] for x in gone]}
+    return {"cuts": cuts, "lifts": joined, "cut_words": cut_words, "softs": softs, "evened": [c for c in evened if not inside(c["a"] / f, c["b"] / f)], "veils": veils, "covers": covers, "keep": round((n - removed) / f, 2), "total": round(n / f, 2), "gone": [x["id"] for x in gone]}
 
 
 def kept(plan, n):

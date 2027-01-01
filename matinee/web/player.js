@@ -104,7 +104,8 @@ function light() {
 }
 const shine = (v, t) => { v.style.opacity = v.dark ? 0 : filtering() ? glow(t) : 1; };
 function started() {
-  const v = vid(); wake(); lead(v); if (spare()) lead(spare());
+  const v = vid(); flashAsk(v); if (v.paused) return;
+  wake(); lead(v); if (spare()) lead(spare());
   if (tone && tone.state !== "running") tone.resume().catch(() => {});
   if (filtering()) {
     const c = film.plan.cuts.at(-1);

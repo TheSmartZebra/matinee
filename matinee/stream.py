@@ -26,7 +26,7 @@ SETTLE = 3                    # seconds worked out before the first wanted pictu
 AHEAD, KEEP, IDLE = 5, 12, 40  # pieces made ahead of the last one asked for, pieces kept behind it, seconds until the encoders end
 
 
-CHANGES = ("cuts", "lifts", "softs", "veils", "covers")   # all in a plan that is seen or heard
+CHANGES = ("cuts", "lifts", "softs", "veils", "covers", "evened")   # all in a plan that is seen or heard
 
 
 class Gone(Exception):

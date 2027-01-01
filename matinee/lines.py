@@ -33,6 +33,11 @@ def clean(x, found, goes, mine):
         and not any(m["way"] == "mute" and m["a"] < x["b"] and m["b"] > x["a"] for m in mine)
 
 
+def hidden(plan):
+    """Everything in the film that isn't shown just as it is, apart from the cuts."""
+    return plan["veils"] + [{**x, "rise": 0, "fall": 0} for x in plan.get("evened", [])]
+
+
 def free(cuts, veils, a, b):
     """Are all these pictures in the film anyway, just as they are?"""
     return 0 <= a < b and not any(c["a"] < b and c["b"] > a for c in cuts) and not any(v["a"] - v["rise"] < b and v["b"] + v["fall"] > a for v in veils)
@@ -180,9 +185,9 @@ def pictures(folder, info, data, plan, seams, line, own=None):
         if m < SLOWEST * long:
             return None
         spots = [max(lo, min(hi - m, must - m // 2))] if must is not None else sorted({lo, (lo + hi - m) // 2, hi - m})
-        ok = [(plainly(p, m), p) for p in spots if free(plan["cuts"], plan["veils"], p, p + m) and quiet(p, m)]
+        ok = [(plainly(p, m), p) for p in spots if free(plan["cuts"], hidden(plan), p, p + m) and quiet(p, m)]
         return (*max(ok), m) if ok else None
-    if c["b"] + long + int(f) <= n and free(plan["cuts"], plan["veils"], c["b"], c["b"] + long + int(f)) and quiet(c["b"] + int(0.3 * f), long) and plainly(c["b"], long) >= PLAIN:
+    if c["b"] + long + int(f) <= n and free(plan["cuts"], hidden(plan), c["b"], c["b"] + long + int(f)) and quiet(c["b"] + int(0.3 * f), long) and plainly(c["b"], long) >= PLAIN:
         out.append((9.0, {"from": -1, "start": c["b"], "n": long, "still": c["b"] + long // 3, "what": "The next scene begins while the line is heard"}))
     edge = int(0.15 * f)
     for lo, hi in data["shots"]:

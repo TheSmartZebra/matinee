@@ -8,7 +8,7 @@ import re
 import time
 from pathlib import Path
 
-from . import catalog, media, plan, story
+from . import catalog, media, plan, scan, story, tongues
 
 MOST, TIMES = 12, 5   # kinds in a list, moments named for each: it has to fit on a page
 
@@ -44,7 +44,7 @@ def facts(m):
     gone = set(p["gone"])
     asked = len(m.folder.read("review.json", {}))
     ways = {x["id"]: plan.way(x, m.settings) for x in m.found}
-    other = {k: sum(w.startswith(k) for w in ways.values()) + sum(x["way"].startswith(k) for x in m.settings["mine"]) for k in ("mute", "blur", "calm")}
+    other = {k: sum(w.startswith(k) for w in ways.values()) + sum(x["way"].startswith(k) for x in m.settings["mine"]) for k in ("mute", "blur", "calm", "soften")}
     low = [x for x in m.found if x["id"] not in gone and x["kind"] != "word" and x.get("strength", 0) == 1]
     about = m.story or {}
     return {"name": m.info["name"], "limits": catalog.PRESETS.get(m.settings["preset"], {"name": "Your own mix of limits"})["name"], "total": p["total"], "keep": p["keep"], "cuts": len(p["cuts"]),
@@ -53,7 +53,7 @@ def facts(m):
             "gaps": [(x["a"], x["gone"], len(x["cuts"])) for x in story.cards(m.data, p, f)],
             # The advice may quote the film; here it doesn't
             "advice": [about.get("head", "")] + [re.sub(r" \(“[^”]*”\)", "", t) for t in about.get("text", [])] if about.get("level") else [],
-            "reviewed": asked, "language": m.data["language"], "subtitles": bool(m.data["cues"])}
+            "reviewed": asked, "language": m.data["language"], "subtitles": bool(scan.lines(m.data))}
 
 
 def page(d, now=None):
@@ -69,9 +69,9 @@ def page(d, now=None):
             kind = f" <span class=dim>({catalog.STRENGTHS[strong]}{' at most' if len(when) > 1 and strong > 1 else ''}{', not confirmed' if open_ else ''})</span>" if strong else ""
             out += f"<tr><th scope=row>{e(name)}{kind}</th><td class=n>{e(much)}</td><td>{', '.join(clock(a) for a, _ in when[:TIMES])}{f' and {len(when) - TIMES} more' if len(when) > TIMES else ''}</td></tr>"
         return out + "</tbody></table>" + (f"<p class=dim>And {pl(len(rows) - MOST, 'more kind')}.</p>" if len(rows) > MOST else "")
-    extra = (f" ({d['own']} of your own)" if d["own"] else "") + "".join(f", {pl(d['other'][k], 'scene')} {say}" for k, say in (("mute", "without voices"), ("blur", "blurred"), ("calm", "made calmer")) if d["other"][k]) + (f", {pl(d['lines'], 'line')} kept from a cut" if d["lines"] else "")
+    extra = (f" ({d['own']} of your own)" if d["own"] else "") + "".join(f", {pl(d['other'][k], 'scene')} {say}" for k, say in (("mute", "without voices"), ("blur", "blurred"), ("calm", "made calmer"), ("soften", "with flashing light evened out")) if d["other"][k]) + (f", {pl(d['lines'], 'line')} kept from a cut" if d["lines"] else "")
     trust = [f"A second look went over {d['reviewed']} moments." if d["reviewed"] else "Only the fast look has judged the pictures. It can miss scenes and name harmless ones.",
-             "" if d["language"].startswith("en") else "The film isn’t in English, so spoken words may not have been checked.", "No scan is perfect. This page only says what was found."]
+             "" if d["language"].startswith("en") else f"The film is in {tongues.ALL[d['language']]}. Its word list hasn’t been checked by a native speaker." if d["language"] in tongues.SPOKEN else "The film isn’t in English, so spoken words may not have been checked.", "No scan is perfect. This page only says what was found."]
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{e(d['name'])}: parent’s summary</title><style>{STYLE}</style></head><body>
 <h1>{e(d['name'])}</h1><p class=dim>Parent’s summary by Matinee, {time.strftime('%Y-%m-%d', time.localtime(now))}. Limits: {e(d['limits'])}.</p>
 <p><b>{clock(d['keep'])}</b> of {clock(d['total'])} stay, with {pl(d['cuts'], 'cut')}{extra}.</p>
