@@ -17,7 +17,7 @@ from fractions import Fraction
 
 import numpy as np
 
-from . import VERSION, media, render
+from . import VERSION, captions, media, render
 from .media import RATE
 
 PACKET, PIECE = 1024, 188     # AAC samples in a packet, packets in a piece: 4.01 seconds
@@ -265,6 +265,7 @@ class Show:
         _, self.total = render.layout_of(self.plan, self.n)
         if self.total < 1:
             raise RuntimeError("With these settings nothing of the film would be left.")
+        self.cues = captions.edited(m)
         self.tracks = {"v": Picture(self)}
         if self.small["aindex"] is not None:
             self.ch = render._layout(self.small)[0]
@@ -275,7 +276,7 @@ class Show:
         head = self.tracks["v"].piece(-1)
         i = head.index(b"avcC") + 5
         kind = {"v": f'video/mp4; codecs="avc1.{head[i:i + 3].hex()}"', "a": 'audio/mp4; codecs="mp4a.40.2"'}
-        return {"key": self.key, "long": round(float(self.total / self.fps), 3), "altered": bool(self.plan["cuts"] or self.plan["lifts"] or self.plan["softs"]), "width": self.w, "height": self.h,
+        return {"key": self.key, "long": round(float(self.total / self.fps), 3), "altered": bool(self.plan["cuts"] or self.plan["lifts"] or self.plan["softs"]), "width": self.w, "height": self.h, "cues": self.cues,
                 "tracks": {k: {"type": kind[k], "count": t.count, "long": t.long} for k, t in self.tracks.items()}}
 
     def playlist(self, name, query=""):
@@ -300,7 +301,7 @@ class Show:
 
 def key_of(m):
     p = m.edit()
-    return hashlib.sha1(json.dumps([VERSION, m.id, m.info["aindex"], m.data["frames"], p["cuts"], p["lifts"], p["softs"]]).encode()).hexdigest()[:12] if p else ""
+    return hashlib.sha1(json.dumps([VERSION, m.id, m.info["aindex"], m.data["frames"], p["cuts"], p["lifts"], p["softs"], p.get("cut_words")]).encode()).hexdigest()[:12] if p else ""
 
 
 class Hall:

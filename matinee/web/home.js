@@ -33,7 +33,7 @@ function watching() {
   const place = el("div", { class: "theatre" }), row = el("div", { class: "row under" });
   main.replaceChildren(place, row); const p = streamPlayer(place, "/watch/", "");
   p.refused = () => back({ code: 401 });
-  row.append(el("button", { onclick: () => { p.stop(); back(); } }, T.home.stop)); p.video.focus();
+  row.append(el("button", { onclick: () => { p.stop(); back(); } }, T.home.stop), captionButton(p)); p.video.focus();
 }
 async function scenes() {
   const d = await ask("/found"), at = (x, what) => `/scene/${x.ids.slice(0, 40).join(".")}/${what}`;

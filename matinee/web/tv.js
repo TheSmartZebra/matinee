@@ -83,3 +83,9 @@ function streamPlayer(root, base, query) {
   setTimeout(() => start().catch(again));
   return player;
 }
+// Shown once it is known that the film has subtitles
+function captionButton(p) {
+  const b = el("button", { hidden: true, "aria-pressed": "false", onclick: () => { p.captions = !p.captions; b.setAttribute("aria-pressed", String(p.captions)); p.redraw(); } }, T.captions.show);
+  p.ready = d => { b.hidden = !(d.cues || []).length; };
+  return b;
+}

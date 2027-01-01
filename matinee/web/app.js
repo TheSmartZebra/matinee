@@ -150,19 +150,20 @@ function editor() {
     el("div", { class: "sum", id: "sum" }),
     el("div", { class: "stagebox" },
       el("div", {}, screen_(),
-        el("div", { class: "under" }, el("div", { class: "seg", id: "how" }), el("span", { class: "dim small", id: "clipnote" }))),
+        el("div", { class: "under" }, el("div", { class: "seg", id: "how" }), el("div", { class: "seg", id: "cc" }), el("span", { class: "dim small", id: "clipnote" }))),
       el("div", { class: "side", id: "side" })),
     el("div", { class: "strip", id: "strip", tabIndex: 0, role: "slider", "aria-label": "Place in the film", "aria-valuemin": 0, "aria-valuemax": Math.round(film.duration), onpointerdown: scrub, onpointermove: e => e.buttons && scrub(e) }),
     el("div", { class: "key" }, el("span", {}, el("b", { style: { background: "var(--cut)" } }), "Taken out"), el("span", {}, el("b", { style: { background: "var(--word)" } }), LIFT.key), el("span", {}, el("b", { style: { background: "var(--soft)" } }), "Bang softened"), el("span", { class: "num", id: "pos" })),
     el("div", { class: "tabs", id: "tabs" }), el("div", { id: "list" }))));
-  limits(); results(); how();
+  limits(); results(); how(); guard(loadCues)();
 }
 let watch = "edited";
 function how() {
-  $("#how").replaceChildren(...[["edited", "Watch edited"], ["original", "Watch original"]].map(([k, t]) => el("button", { "aria-pressed": String(watch === k && !clipMode), onclick: () => { watch = k; if (clipMode) leaveClip(); how(); snap(); } }, t)));
+  $("#how").replaceChildren(...[["edited", "Watch edited"], ["original", "Watch original"]].map(([k, t]) => el("button", { "aria-pressed": String(watch === k && !clipMode), onclick: () => { watch = k; if (clipMode) leaveClip(); how(); snap(); caption(); } }, t)));
+  $("#cc").replaceChildren(...film.subtitles ? [el("button", { "aria-pressed": String(about.app.captions), onclick: guard(async () => { about.app = (await api("switch", { name: "captions", on: !about.app.captions })).app; how(); await loadCues(); }) }, T.captions.show)] : []);
   $("#clipnote").textContent = clipMode ? clipMode : watch === "edited" ? "Skips and silences as it plays, in a light copy of the picture. Bangs aren’t softened. To judge a join, use “Preview join”." : "";
 }
-async function change(ch) { film = await api("settings", { id: film.id, ...ch }); if (clipMode) { clipMode = "This preview is from before your last change."; how(); } results(); snap(); }
+async function change(ch) { film = await api("settings", { id: film.id, ...ch }); if (clipMode) { clipMode = "This preview is from before your last change."; how(); } results(); snap(); loadCues(); }
 function limits() {
   const s = film.settings, C = about.catalog, open = new Set([...document.querySelectorAll("#limits details[open]")].map(d => d.dataset.g));
   const set = guard(async ch => { await change({ settings: ch }); limits(); });
@@ -204,7 +205,7 @@ function results() {
     el("p", { class: "dim small" }, film.reviewed ? `The second look covered ${film.reviewed} of ${film.beats} moments.` : LOOK.note), film.subtitles ? null : el("p", { class: "dim small" }, "No text subtitles were found, so words come from listening alone."), film.left_behind ? el("p", { class: "dim small" }, film.left_behind) : null,
     el("p", { class: "dim small" }, "No scan is perfect. Look through the lists before showing this to a child."),
     el("div", { class: "row", style: { flexWrap: "wrap" } }, film.reviewed >= film.beats ? null : el("button", { onclick: guard(async () => { if (about.app.provider === "none") return helperDialog(about.can_run_local ? "local" : null); film = await api("scan", { id: film.id, only_review: true }); show(); }) }, film.reviewed ? "Continue second look" : "Run second look"),
-      el("button", { title: "A skip list Kodi can use with your original, so no copy is made", onclick: guard(async () => { let r = await api("edl", { id: film.id }); if (r.exists) { if (!await ask("Replace the skip list?", `There already is one beside the film: ${r.exists}`, "Replace", "Cancel")) return; r = await api("edl", { id: film.id, replace: true }); } await ask("Skip list saved", r.file + "\n\nKodi uses it by itself when it plays the original film. It skips and silences, but it can’t soften bangs, and words known only from the subtitles are silenced at a guessed moment."); }) }, "Save Kodi skip list"), el("button", { onclick: () => { stopPlayer(); before(); } }, "Scan again"))).childNodes);
+      el("button", { title: "A skip list Kodi can use with your original, so no copy is made", onclick: guard(async () => { let r = await api("edl", { id: film.id }); if (r.exists) { if (!await ask("Replace the skip list?", `There already is one beside the film: ${r.exists}`, "Replace", "Cancel")) return; r = await api("edl", { id: film.id, replace: true }); } await ask("Skip list saved", r.file + "\n\nKodi uses it by itself when it plays the original film. It skips and silences, but it can’t soften bangs, and words known only from the subtitles are silenced at a guessed moment."); }) }, "Save Kodi skip list"), film.subtitles ? el("button", { title: T.captions.what, onclick: guard(saveSubtitles) }, T.captions.save) : null, el("button", { onclick: () => { stopPlayer(); before(); } }, "Scan again"))).childNodes);
   strip(); lists(); follow();
 }
 const advice = () => { const s = film.story; return s && s.level ? el("div", { class: "advice" }, el("b", {}, s.head), s.text.map(t => el("p", { class: "small" }, t))) : null; };

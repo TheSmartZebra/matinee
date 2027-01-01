@@ -24,6 +24,11 @@ const T = {
     film: "The edited film", full: "Full screen", altered: "This film is altered from what its director or copyright holder intended.",
     failed: "The film can’t be shown right now.", cant: "This browser can’t play the film. Try another one, such as Chrome, Firefox or Safari.", lost: "Lost the connection to Matinee. Trying again…",
   },
+  captions: {
+    show: "Subtitles", save: "Save subtitles", what: "The film’s own English subtitles, without the removed words and timed for the edited film",
+    saved: "Subtitles saved", fits: "They fit the edited film with the choices you have now. A film Matinee saves already has them inside.",
+    again: "Replace the subtitles?", there: f => `There already is a file with this name: ${f}`, replace: "Replace", cancel: "Cancel",
+  },
   lock: {
     title: "Locked", head: "Parent lock", pin: "PIN", open: "Unlock", parents: "For parents",
     film: "Only the edited film can be watched while Matinee is locked.", none: "Enter the PIN to use Matinee.", watch: "Watch edited",

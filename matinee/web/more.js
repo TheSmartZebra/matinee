@@ -14,7 +14,7 @@ function lockedPage(d) {
   const open = async () => { try { await api("pin", { do: "open", pin: input.value }); leave(); guard(home)(); } catch (e) { out.textContent = e.message; input.value = ""; input.focus(); } };
   const leave = () => { if (player) player.stop(); shown = null; };
   input.addEventListener("keydown", e => { if (e.key === "Enter") open(); });
-  const watch = d.film ? el("button", { class: "go", onclick: () => { player = streamPlayer(place, `/watch/${d.film.id}/`, "k=" + encodeURIComponent(key)); player.refused = () => { leave(); guard(home)(); }; watch.hidden = true; player.video.focus(); } }, T.lock.watch) : null;
+  const watch = d.film ? el("button", { class: "go", onclick: () => { player = streamPlayer(place, `/watch/${d.film.id}/`, "k=" + encodeURIComponent(key)); player.refused = () => { leave(); guard(home)(); }; watch.hidden = true; place.append(captionButton(player)); player.video.focus(); } }, T.lock.watch) : null;
   page.append(el("h1", { tabIndex: -1 }, d.film ? d.film.name : T.lock.title), el("p", { class: "dim" }, d.film ? T.lock.film : T.lock.none), watch || "", place,
     el("div", { class: "unlock" }, el("h2", {}, T.lock.parents), row, el("button", { onclick: open }, T.lock.open), out));
   shown = { page };
@@ -22,6 +22,12 @@ function lockedPage(d) {
   $("#main").replaceChildren(page); (d.film ? watch : input).focus();
 }
 async function lockNow() { await api("pin", { do: "close", film: film && film.scanned ? film.id : "" }); lockedPage(await api("about")); }
+
+async function saveSubtitles() {
+  let r = await api("subtitles", { id: film.id });
+  if (r.exists) { if (!await ask(T.captions.again, T.captions.there(r.exists), T.captions.replace, T.captions.cancel)) return; r = await api("subtitles", { id: film.id, replace: true }); }
+  await ask(T.captions.saved, r.file + "\n\n" + T.captions.fits);
+}
 
 // --- settings ---
 function moreDialog() {

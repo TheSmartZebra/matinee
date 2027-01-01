@@ -14,7 +14,7 @@ function screen_() {
   deck = (TWO ? [0, 1] : [0]).map(k => {
     const v = el("video", { src: media("proxy.mp4"), preload: k ? "auto" : "metadata", disablePictureInPicture: true });
     v.setAttribute("controlslist", "nofullscreen");   // the button below shows both players
-    v.addEventListener("timeupdate", () => v === vid() && follow());
+    v.addEventListener("timeupdate", () => { if (v === vid()) { follow(); caption(); } });
     v.addEventListener("loadedmetadata", () => v === vid() && snap());
     v.addEventListener("seeking", () => { if (v !== vid()) return; drop(); if (filtering()) { hush(v, true); snap(); } });
     v.addEventListener("seeked", () => { if (v === vid()) { hold(v); tick(); setTimeout(light, window.chrome ? 0 : 120); if (v.paused) rest(v); } });   // WebKit still shows the old picture for a moment
@@ -28,9 +28,17 @@ function screen_() {
   });
   live = 0; cross = null; held = -1; told = false;
   front();
-  const box = el("div", { class: "screen", id: "screen" }, deck, el("div", { id: "altered", role: "status" }));
+  const box = el("div", { class: "screen", id: "screen" }, deck, el("div", { id: "altered", role: "status" }), el("div", { class: "captions", id: "captions", "aria-hidden": "true" }));
   if (document.fullscreenEnabled || document.webkitFullscreenEnabled) box.append(el("button", { id: "full", "aria-label": "Full screen", title: "Full screen", onclick: () => full(box) }, "⛶"));
   return box;
+}
+// The film's own subtitles, without the removed words
+let cues = [];
+async function loadCues() { cues = film && film.subtitles && about.app.captions ? await api("captions?id=" + film.id) : []; caption(); }
+function caption() {
+  const box = $("#captions"), v = vid(); if (!box || !v) return;
+  const t = v.currentTime, c = filtering() && !v.dark && cues.find(c => c[0] <= t && t < c[1]), text = c ? c[2] : "";
+  if (box.textContent !== text) box.textContent = text;
 }
 function full(box) {
   if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);

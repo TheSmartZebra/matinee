@@ -374,7 +374,8 @@ def make(folder, info, data, found, settings):
             joined.append(dict(x))
     softs = [{"a": x["a"] / f, "b": x["b"] / f, "ids": [x["id"]]} for x in gone if x["kind"] == "sound" and not inside(x["a"] / f, x["b"] / f)]
     removed = sum(c["b"] - c["a"] for c in cuts)
-    return {"cuts": cuts, "lifts": joined, "softs": softs, "keep": round((n - removed) / f, 2), "total": round(n / f, 2), "gone": [x["id"] for x in gone]}
+    cut_words = [{"a": x["start"], "b": x["end"], "text": x["text"], "what": [x["what"]]} for x in gone if x["kind"] == "word" and (way == "cut" or inside(x["start"], x["end"]))]   # a subtitle may still stand there
+    return {"cuts": cuts, "lifts": joined, "cut_words": cut_words, "softs": softs, "keep": round((n - removed) / f, 2), "total": round(n / f, 2), "gone": [x["id"] for x in gone]}
 
 
 def kept(plan, n):

@@ -22,7 +22,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, catalog, judge, lock, look, media, models, plan, render, scan, share, story, stream, window
+from . import VERSION, captions, catalog, judge, lock, look, media, models, plan, render, scan, share, story, stream, window
 
 WEB = Path(__file__).parent / "web"
 LIB = media.ROOT / "library"
@@ -344,8 +344,11 @@ def plain(e):
     return "Something went wrong inside Matinee. Try again; the details are in its log."
 
 
+SWITCHES = {"captions": False}   # what the page may switch on and off
+
+
 def load_app():
-    first = {"provider": "local" if judge.local_files() else "none", "models": {}, "url": "", "depth": "balanced", "seen_note": False}
+    first = {"provider": "local" if judge.local_files() else "none", "models": {}, "url": "", "depth": "balanced", "seen_note": False, **SWITCHES}
     try:
         return {**first, **json.loads((media.ROOT / "app.json").read_text("utf8"))}
     except (OSError, ValueError, TypeError):
@@ -678,6 +681,12 @@ def post(path, b):
         APP["seen_note"] = bool(b.get("seen_note", APP.get("seen_note")))
         save_app()
         return about()
+    if path == "switch":
+        if b.get("name") not in SWITCHES:
+            raise KeyError(path)
+        APP[b["name"]] = b.get("on") is True
+        save_app()
+        return {"app": APP}
     if path == "test":
         k = b.get("provider")   # what is on the screen, saved or not
         if k not in judge.PROVIDERS:
@@ -719,6 +728,8 @@ def post(path, b):
             return {"exists": d.name}
         d.write_text(render.edl(m.edit(), float(media.fps(m.info))), "utf8")
         return {"file": str(d)}
+    elif path == "subtitles":
+        return captions.save(m, b.get("replace") is True)
     elif path == "forget":
         if JOBS.busy() and JOBS.now["movie"] == m.id:
             raise RuntimeError("Stop the work on this film first.")
@@ -872,6 +883,8 @@ class Handler(Answers):
                 return self._json(about())
             if path == "/api/browse":
                 return self._json(browse(q.get("dir", [""])[0]))
+            if path == "/api/captions":
+                return self._json(captions.original(movie(q["id"][0])))
             if path == "/api/movie":
                 return self._json(movie(q["id"][0]).view())
             if path.startswith("/media/"):
