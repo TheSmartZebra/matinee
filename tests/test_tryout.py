@@ -17,7 +17,7 @@ class Try(unittest.TestCase):
         self.addCleanup(d.cleanup)
         self.lib = Path(d.name)
         self.info = {"path": str(self.lib / "a.mkv"), "name": "A", "duration": 5400.0, "fps": [24000, 1001], "aindex": 1, "vindex": 0, "chapters": [1], "interlaced": False}
-        self.m = types.SimpleNamespace(id="ab", info=self.info, data=None, plan=1, lock=threading.RLock(), settings={**app.fresh_settings(), "picks": {"z": "keep"}}, folder=scan.Folder(self.lib / "ab"))
+        self.m = types.SimpleNamespace(id="ab", info=self.info, data=None, plan=1, lock=threading.RLock(), found=1, settings={**app.fresh_settings(), "picks": {"z": "keep"}}, folder=scan.Folder(self.lib / "ab"))
 
     def test_stretch(self):
         for at in (0, 7, 1800, 5399):
@@ -67,6 +67,61 @@ class Try(unittest.TestCase):
         self.assertEqual(len(self.m.settings["mine"]), 1)
         tryout.drop("ab", self.lib)
         self.assertFalse((self.lib / id).exists())
+
+    def tried(self, **change):
+        """A change on the stretch, as the window makes it."""
+        d = scan.Folder(self.lib / tryout.id_of("ab"))
+        if not (d / "scan.json").exists():
+            d.write("scan.json", {})
+        d.write("settings.json", {**d.read("settings.json"), **change})
+        return d
+
+    def test_back_to_the_stretch_after_a_stop(self):
+        """The whole scan was started and stopped; then more is changed on the same ten minutes."""
+        tryout.begin(self.m, 1800, self.lib)
+        one, two = {"id": "m1", "way": "cut", "a": 3, "b": 5}, {"id": "m2", "way": "mute", "a": 9, "b": 10}
+        mark = {"kind": "scene", "what": "blood", "a": 24, "b": 72, "start": 1.0, "end": 3.0, "name": "x"}
+        self.tried(mine=[one], picks={"q": "remove"}).write("marks.json", {"q": mark})
+        tryout.bring(self.m, self.lib)
+        self.assertEqual(tryout.begin(self.m, 1800, self.lib), tryout.id_of("ab"))
+        late = self.m.settings["mine"][0]["a"] - 3
+        self.m.settings["word_way"] = "cut"   # changed in the whole film meanwhile: stays
+        self.tried(mine=[{**one, "b": 6}, two], picks={"q": "keep"}, own_words=["clown"])
+        tryout.bring(self.m, self.lib)
+        s = self.m.settings
+        self.assertEqual([(x["id"], round(x["b"] - late, 3)) for x in s["mine"]], [("m1", 6), ("m2", 10)])
+        self.assertEqual((s["picks"], s["own_words"], s["word_way"]), ({"z": "keep", "ten-q": "keep"}, ["clown"], "cut"))
+        self.tried(mine=[two], picks={})
+        tryout.bring(self.m, self.lib)
+        self.assertEqual(([x["id"] for x in self.m.settings["mine"]], self.m.settings["picks"]), (["m2"], {"z": "keep"}))
+
+    def test_a_film_that_was_scanned_before(self):
+        """Limits, fears and own words come along too; what was chosen for the whole film stays where the try says nothing."""
+        self.m.data = {"frames": 9}
+        self.m.settings.update(own_words=["old"], scenes={**self.m.settings["scenes"], "blood": 1, "war": 2})
+        self.m.folder.write("marks.json", {"z": {"kind": "scene", "what": "blood", "a": 0, "b": 9}, "r": {}})
+        tryout.begin(self.m, 1800, self.lib)
+        self.m.settings["scenes"] = {**self.m.settings["scenes"], "war": 3}
+        self.tried(scenes={**self.m.settings["scenes"], "war": 2, "blood": 4}, fears=["spiders"], own_words=["new"], preset="custom")
+        tryout.bring(self.m, self.lib)
+        s = self.m.settings
+        self.assertEqual((s["scenes"]["blood"], s["scenes"]["war"], s["fears"], s["own_words"], s["preset"], s["picks"]), (4, 3, ["spiders"], ["new"], "custom", {"z": "keep"}))
+
+    def test_an_earlier_choice_about_the_same_moment_gives_way(self):
+        self.m.data = {"frames": 9}
+        tryout.begin(self.m, 0, self.lib)
+        mark = {"kind": "scene", "what": "blood", "a": 24, "b": 72}
+        self.m.folder.write("marks.json", {"z": mark})
+        self.tried(picks={"q": "remove"}).write("marks.json", {"q": mark})
+        tryout.bring(self.m, self.lib)
+        self.assertEqual(self.m.settings["picks"], {"ten-q": "remove"})
+
+    def test_another_stretch_keeps_what_the_last_one_said(self):
+        tryout.begin(self.m, 0, self.lib)
+        self.tried(fears=["spiders"])
+        tryout.begin(self.m, 3000, self.lib)
+        self.assertEqual(self.m.settings["fears"], ["spiders"])
+        self.assertEqual(scan.Folder(self.lib / tryout.id_of("ab")).read("settings.json")["fears"], ["spiders"])
 
 
 if __name__ == "__main__":

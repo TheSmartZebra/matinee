@@ -34,10 +34,13 @@ def begin(m, at, lib):
     id, info = id_of(m.id), {**stretch(m.info, at), "of": m.id}
     folder = lib / id
     if (scan.Folder(folder).read("info.json") or {}).get("first") != info["first"]:
+        bring(m, lib)   # another stretch: what was chosen on the last one isn't lost
         shutil.rmtree(folder, ignore_errors=True)
     d = scan.Folder(folder)
     if not (folder / "info.json").exists():
-        d.write("settings.json", {**m.settings, "picks": {}, "mine": [], "boxes": [], "lines": []})
+        start = {**m.settings, "picks": {}, "mine": [], "boxes": [], "lines": []}
+        d.write("settings.json", start)
+        d.write("brought.json", start)   # so that only what is changed there comes along
         d.write("info.json", info)
     return id
 
@@ -46,30 +49,60 @@ def drop(id, lib):
     shutil.rmtree(lib / id_of(id), ignore_errors=True)
 
 
+LISTS = {"mine": "id", "lines": "id", "boxes": "at"}   # what tells the entries of each list apart
+
+
+def _after(was, now, mine):
+    """Brings what changed between `was` and `now` into `mine`, and leaves everything else there as it is."""
+    if isinstance(now, dict) and isinstance(mine, dict):
+        was = was if isinstance(was, dict) else {}
+        return {k: _after(was.get(k), now.get(k), mine.get(k)) if k in now else mine[k] for k in [*mine, *(k for k in now if k not in mine)] if k in now or k not in was}
+    if isinstance(now, list) and isinstance(mine, list):
+        was = was if isinstance(was, list) else []
+        return [x for x in mine if x in now or x not in was] + [x for x in now if x not in was and x not in mine]
+    return now if now != was else mine
+
+
 def bring(m, lib):
-    """The limits and choices made on the stretch, for the whole film. Once only: what is changed later in the whole film counts."""
+    """What was changed on the stretch since the last time, for the whole film. What is changed later in the whole film stays."""
     d = lib / id_of(m.id)
-    if not (d / "scan.json").exists() or (d / "brought").exists():
+    if not (d / "scan.json").exists():
         return
     d = scan.Folder(d)
     info, s, marks = d.read("info.json"), d.read("settings.json"), d.read("marks.json", {})
     if not info or not s:
         return
-    f = float(media.fps(info))
-    t = info["first"] / f
-    late = lambda x, id: {**x, "id": id, **{k: x[k] + (info["first"] if k in "ab" else t) for k in ("a", "b", "start", "end") if k in x}}
-    far = {i: f"ten-{i}" for i in s["picks"] if i in marks}   # an id counts within one film only; plan.carry() finds the moment by its mark
+    was = d.read("brought.json", {})
+    if s == was:
+        return
+    f, first = float(media.fps(info)), info["first"]
+    t = first / f
+    late = lambda x, id: {**x, "id": id, **{k: x[k] + (first if k in "ab" else t) for k in ("a", "b", "start", "end") if k in x}}
+    move = {"mine": lambda x: {**x, "a": x["a"] + t, "b": x["b"] + t}, "boxes": lambda x: {**x, "at": x["at"] + first},
+            "lines": lambda x: {**x, "a": x["a"] + t, "b": x["b"] + t, "from": x["from"] + first if x["from"] >= 0 else -1}}
+    old = was.get("picks", {})
+    other = [i for i in {**old, **s["picks"]} if old.get(i) != s["picks"].get(i) and i in marks]
+    far = {i: late(marks[i], f"ten-{i}") for i in other}   # an id counts within one film only; plan.carry() finds the moment by its mark
     with m.lock:
-        new = {**m.settings, "picks": {**m.settings["picks"], **{far[i]: s["picks"][i] for i in far}},
-               "mine": m.settings["mine"] + [{**x, "a": x["a"] + t, "b": x["b"] + t} for x in s["mine"]],
-               "boxes": m.settings.get("boxes", []) + [{**x, "at": x["at"] + info["first"]} for x in s.get("boxes", [])],
-               "lines": m.settings.get("lines", []) + [{**x, "a": x["a"] + t, "b": x["b"] + t, "from": x["from"] + info["first"] if x["from"] >= 0 else -1} for x in s.get("lines", [])]}
-        if not m.data:   # nothing was chosen for the whole film yet
-            new.update({k: s[k] for k in s if k not in ("picks", "mine", "boxes", "lines")})
-        m.folder.write("marks.json", {**m.folder.read("marks.json", {}), **{far[i]: late(marks[i], far[i]) for i in far}})
+        new, noted = dict(m.settings), dict(m.folder.read("marks.json", {}))
+        picks = dict(new["picks"])
+        for x in far.values():   # an earlier choice about the same moment gives way
+            same = lambda y: y.get("kind") == x.get("kind") and y.get("what") == x.get("what") and min(y["b"], x["b"]) - max(y["a"], x["a"]) >= 0.5 * min(y["b"] - y["a"], x["b"] - x["a"])
+            for id in [id for id in picks if id == x["id"] or id in noted and same(noted[id])]:
+                del picks[id]
+        new["picks"] = {**picks, **{x["id"]: s["picks"][i] for i, x in far.items() if i in s["picks"]}}
+        for k, key in LISTS.items():
+            had, now = ({x[key]: x for x in y.get(k, [])} for y in (was, s))
+            fresh = {i: move[k](now[i]) for i in now if now[i] != had.get(i)}
+            gone = {move[k](x)[key] for i, x in had.items() if i not in now} | {x[key] for x in fresh.values()}
+            new[k] = [x for x in new.get(k, []) if x[key] not in gone] + list(fresh.values())
+        for k in s:
+            if k != "picks" and k not in LISTS:
+                new[k] = _after(was.get(k), s[k], new.get(k))
+        m.folder.write("marks.json", {**noted, **{x["id"]: x for i, x in far.items() if i in s["picks"]}})
         m.folder.write("settings.json", new)
-        m.settings, m.plan = new, None
-    (d / "brought").touch()
+        m.settings, m.plan, m.found = new, None, None
+    d.write("brought.json", s)
 
 
 def lend(m, info, lib):

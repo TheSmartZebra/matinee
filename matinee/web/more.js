@@ -28,7 +28,7 @@ function tenMinutes() {
   return el("section", { class: "ten" }, el("h2", {}, T.ten.title), el("p", { class: "small" }, film.scanned ? T.ten.again : T.ten.what), el("div", { class: "row" }, el("div", {}, field(T.ten.from, at)),
     el("button", { onclick: guard(async () => { film = await api("try", { id: film.id, at: seconds(at.value) }); show(); }) }, T.ten.start)));
 }
-async function wholeFilm() { stopPlayer(); film = await api("movie?id=" + film.of); $("#crumb").textContent = film.name; before(); }
+async function wholeFilm() { stopPlayer(); film = await api("whole", { id: film.id }); $("#crumb").textContent = film.name; before(); }
 
 // --- settings ---
 function moreDialog() {

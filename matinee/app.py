@@ -417,6 +417,7 @@ def go_through(m, track, tick, stop):
         tryout.bring(m, LIB)
     scan.scan(m.folder, info, m.settings["own_words"], tick, stop, tryout.lend(m, info, LIB))
     if "of" not in info:
+        tryout.bring(m, LIB)   # it may have been changed meanwhile
         with MLOCK:
             MOVIES.pop(tryout.id_of(m.id), None)
         tryout.drop(m.id, LIB)
@@ -791,6 +792,11 @@ def post(path, b):
         start_export(m, b["dest"])
     elif path == "clip":
         return clip(m, b)
+    elif path == "whole":   # from the ten minutes on to the whole film
+        if "of" in m.info:
+            m = movie(m.info["of"])
+            if not JOBS.busy():
+                tryout.bring(m, LIB)
     elif path == "try":
         m.must_be_here()
         id = tryout.begin(m, float(b.get("at") or 0), LIB)
