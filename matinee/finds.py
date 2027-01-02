@@ -45,7 +45,11 @@ def join(found, folder, every, f, name, cleared):
         if (m and m["kind"] == x["kind"] == "scene" and m["what"] == x["what"] and m["by"] == x["by"] != "measured" and not x["what"].startswith("fear:")
                 and (m["strength"] == x["strength"] or x["what"] in BODY) and gap <= (REACH if x["what"] in BODY else SHORT) and (m["note"] == cleared) == (x["note"] == cleared)
                 and gap <= max(FREE, sum(p["b"] - p["a"] for p in m.get("parts", [m]) + [x]) / f)):
-            places = places or Places(np.load(folder / "scores.npz")["vecs"])
+            if places is None:
+                try:
+                    places = Places(np.load(folder / "scores.npz")["vecs"])
+                except (OSError, KeyError, ValueError):   # nothing to compare: every piece stays by itself
+                    return out + found[found.index(x):]
             if places.same(-(-m["b"] // every), x["a"] // every):
                 parts = m.get("parts") or [{**m, "id": name(m)}]
                 best = max(m, x, key=lambda y: (y["strength"], y["sure"]))
