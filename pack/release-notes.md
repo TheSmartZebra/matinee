@@ -20,6 +20,7 @@ Windows and macOS warn the first time because Matinee isn't signed with a paid c
 - "Not right" marks a find that was wrong. Nothing is sent by itself; you can save the list or open a report page.
 - New scans make fewer mistakes, and pieces of one scene are shown as one. **A film you scanned before keeps its finds and its cut exactly as they are.** Under the film, Matinee offers to check it again. It first shows how many finds would go and how much more of the film would stay. Nothing changes before you say yes, and you can bring everything back, also another day.
 - Your choices from earlier versions stay, and a copy of them is kept before the first change.
+- Scanning a new film is quicker on Linux when the computer has a suitable graphics chip and more than 14 GB of memory: a film of 2 hours 20 minutes took 25 minutes instead of 43 on our test laptop. Matinee first checks that the chip gives the same results, and otherwise works without it. On Windows and Mac only a smaller part is quicker, and we haven't timed it there.
 
 **New in 1.0.1**
 - On Linux, 1.0.0 sent usage data to Microsoft, although we had said that Matinee does no such thing. We are sorry. It came from a Microsoft library inside Matinee (onnxruntime). 1.0.1 switches this off. 0.1.1 has the same version of the library, so it is very likely affected too. We found no sign of it in the Windows and Mac versions.
