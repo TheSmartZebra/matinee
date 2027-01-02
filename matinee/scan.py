@@ -510,7 +510,7 @@ def bangs(env):
 
 # --- the whole scan ---
 
-STAGES = [("read", "Reading the film", 0.10), ("hear", "Listening to every word", 0.42), ("cuts", "Finding every camera cut", 0.12), ("look", "Looking at the pictures", 0.30), ("sounds", "Listening for scary sounds", 0.04), ("sort", "Sorting what was found", 0.02)]
+STAGES = [("read", "Opening the film and getting its pictures ready", 0.10), ("hear", "Listening for bad language", 0.42), ("cuts", "Finding where each shot begins and ends", 0.12), ("look", "Looking for violence, nudity and frightening scenes", 0.30), ("sounds", "Listening for screams, gunshots and other frightening sounds", 0.04), ("sort", "Making the list of what was found", 0.02)]
 
 VERSION = 3   # raise it when a model or its use changes: half-done work of an older version is not used
 

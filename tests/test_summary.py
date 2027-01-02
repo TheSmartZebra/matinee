@@ -39,7 +39,7 @@ class Page(unittest.TestCase):
             self.assertIn("Antes de verla", summary.page(d, "es"))
             for no in ("dammit", "stupid", "A model wrote", "<b>film</b>"):
                 self.assertNotIn(no, p)
-            for yes in ("A &lt;b&gt;film&lt;/b&gt;", "1 scene without voices", "1 faint hint", "Probably not the film for Age 6", "0:03", "not confirmed"):
+            for yes in ("A &lt;b&gt;film&lt;/b&gt;", "1 scene without voices", "1 very mild scene", "Probably not the film for Age 6", "0:03", "not confirmed"):
                 self.assertIn(yes, p)
             m.info["path"] = t + "/a.mkv"
             self.assertTrue(summary.save(m)["file"].endswith("a (Matinee summary).html"))

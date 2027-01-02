@@ -206,7 +206,7 @@ def advice(m, name, settings):
     scenes = m["strong"] >= STRONG and m["parts"] >= SPREAD
     words = settings["words"].get("threat") and m["grim_hour"] >= GRIM[0] and m["grim_parts"] >= GRIM[1]
     if not (scenes or words):
-        return 1, f"A lot goes for {name}" if name else "A lot goes with your settings", [f"{left}. It may be hard to follow.", UNKNOWN, "You can still go ahead."]
+        return 1, f"A lot is removed for {name}" if name else "A lot is removed with your settings", [f"{left}. It may be hard to follow.", UNKNOWN, "You can still go ahead."]
     out = [f"{left}."]
     if scenes:
         out.append(f"Strong scenes turn up in {m['parts']} of its 10 parts, so it isn’t just one or two moments. For example: " + ", ".join(f"{a[0].lower() + a[1:]} at {clock(t)}" for a, t in m["examples"]) + ".")

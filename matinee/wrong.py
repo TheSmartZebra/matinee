@@ -101,4 +101,4 @@ def page(body):
     body = str(body).strip()
     if len(body) > LONGEST:
         raise RuntimeError("This text is too long for the page. Shorten it, or save it as a file.")
-    return PAGE + "?" + urllib.parse.urlencode({"title": "Finds that were not right", "body": body}, quote_via=urllib.parse.quote)
+    return PAGE + "?" + urllib.parse.urlencode({"title": "Results that were not right", "body": body}, quote_via=urllib.parse.quote)

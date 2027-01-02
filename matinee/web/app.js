@@ -101,29 +101,29 @@ function before() {
     film.here ? null : el("p", { style: { color: "var(--cut)" } }, film.changed ? "This file has changed since you opened it. " : `It isn’t at ${film.path} any more. Put it back, or open it from its new place.`, film.changed ? el("button", { onclick: guard(() => openPath(film.path)) }, "Open the new file") : null),
     film.begun ? el("p", {}, el("b", {}, "This film is partly done. "), "Matinee carries on where it stopped.") : null, film.tried ? el("p", {}, T.ten.tried) : null,
     el("p", { class: "dim small" }, h > .5 ? "A long film can take an hour or more on a laptop. You can use the computer meanwhile." : ""),
-    el("button", { class: "go", disabled: !film.here, onclick: guard(async () => { await settled(); film = await api("scan", { id: film.id, ...(tracks ? { track: +tracks.value } : {}) }); show(); }) }, film.begun ? "Carry on" : film.of ? T.ten.go : "Go through the film"),
+    el("button", { class: "go", disabled: !film.here, onclick: guard(async () => { await settled(); film = await api("scan", { id: film.id, ...(tracks ? { track: +tracks.value } : {}) }); show(); }) }, film.begun ? "Carry on" : film.of ? T.ten.go : "Scan the film"),
     film.scanned ? el("button", { style: { marginLeft: "9px" }, onclick: show }, "Back") : null, tenMinutes()));
 }
-const name = id => id === "none" ? "Fast look only" : (about.providers.find(p => p.id === id) || {}).name;
+const name = id => id === "none" ? "Quick scan only" : (about.providers.find(p => p.id === id) || {}).name;
 // How a removed word is described. SEPARATOR: does this version carry a model that takes the voice out and leaves the music?
 const SEPARATOR = true;
 const LIFT = SEPARATOR
-  ? { way: "Lift the voice out, keep the background", own: "Lift out the voices", key: "Word lifted out", one: "word lifted out", many: "words lifted out", heard: "lifted out", note: "" }
+  ? { way: "Remove the voice, keep the background sound", own: "Remove the voices", key: "Word removed", one: "word removed", many: "words removed", heard: "removed", note: "" }
   : { way: "Silence the word", own: "Silence it", key: "Word silenced", one: "word silenced", many: "words silenced", heard: "silenced", note: "Music and other sounds under a removed word go silent with it for that moment." };
 // Everything the page says about the fast look and the second look, and how strongly it asks for one, is here.
 const LOOK = {
   needed: () => !film.reviewed && film.beats > 0,   // true: the headline says that only the fast look has judged the pictures
-  headline: "Pictures checked by the fast look only", part: "Second look not finished",
+  headline: "Pictures checked by the quick scan only", part: "Second look not finished",
   ask: "Want a second look at the pictures?",
-  why: "With the settings for young children, the fast look finds most violent and frightening scenes by itself, but it also cuts harmless ones. For older children it lets more through. A second look, by a model that understands pictures better, gives back much of that harmless film, but it also clears some scenes that should go. For a young child the fast look alone is the stricter choice. Either way, look through the list yourself.",
+  why: "With the settings for young children, the quick scan finds most violent and frightening scenes by itself, but it also cuts harmless ones. For older children it lets more through. A second look, by a model that understands pictures better, gives back much of that harmless film, but it also clears some scenes that should go. For a young child the quick scan alone is the stricter choice. Either way, look through the list yourself.",
   local: " The one that runs on this computer is free and keeps everything here; it is one download of about 3.4 GB.",
   choose: "Choose a second look",
   joins: "The joins should be well hidden. Look through the scenes yourself, or run a second look.",
-  nothing: "The fast look found nothing to cut with these limits, but it can miss scenes.",
-  note: "Only the fast look has judged the pictures. It can miss scenes and cut harmless ones, so check the list before showing this to a child.",
-  nobody: "Fast look only. It cuts more harmless scenes and can miss some.",
+  nothing: "The quick scan found nothing to cut with these limits, but it can miss scenes.",
+  note: "Only the quick scan has checked the pictures. It can miss scenes and cut harmless ones, so check the list before showing this to a child.",
+  nobody: "Quick scan only. It cuts more harmless scenes and can miss some.",
 };
-const TITLES = { scan: "Going through the film", review: "Taking a second look", export: "Making your film", download: "Downloading", update: "Downloading" };
+const TITLES = { scan: "Scanning the film", review: "Checking the scenes again", export: "Making your film", download: "Downloading", update: "Downloading" };
 function waiting(j) {
   stopPlayer(); const ending = j.kind === "scan" ? "Stopping. What is done so far is kept, so this can take a minute." : "Stopping at the next safe moment…";
   const left = el("p", { class: "dim num" }), note = el("p", { class: "dim small", style: { minHeight: "20px" } }), stop = el("button", { onclick: guard(async () => { stop.disabled = true; stop.textContent = "Stopping…"; left.textContent = ending; await api("stop", {}); }) }, "Stop");
@@ -183,7 +183,7 @@ function how() {
 const still = t => media("stills/" + String(Math.min(film.stills - 1, Math.max(0, Math.floor(t * film.fps / film.every)))).padStart(6, "0") + ".jpg");
 const grade = c => c.grade >= 80 ? ["a", "Well hidden"] : c.grade >= 55 ? ["b", "May show a little"] : ["d", "Worth checking"];
 const foreign = () => { const l = film.language; if (!l || l.startsWith("en") || l === "und") return ""; try { return new Intl.DisplayNames([document.documentElement.lang || "en"], { type: "language" }).of(l) || l; } catch { return l; } };
-const BY = { review: "second look", "quick look": "fast look, unconfirmed", heard: "heard", subtitles: "from the subtitles", measured: "measured", you: "your choice" };
+const BY = { review: "second look", "quick look": "quick scan, unconfirmed", heard: "heard", subtitles: "from the subtitles", measured: "measured", you: "your choice" };
 function results() {
   const p = film.plan, lifted = p.lifts.filter(l => l.text).length, n = p.cuts.length, [loud, text] = state();
   $("#make").disabled = film.of ? false : !film.here || !p.keep; $("#make").textContent = film.of ? T.ten.whole : "Make the film";
@@ -207,7 +207,7 @@ function side() {
     suggestion(), flashWarning(), advice(),
     film.changed ? el("div", { class: "row" }, el("button", { class: "go", onclick: guard(() => openPath(film.path)) }, "Open the new file")) : null,
     film.short ? el("p", { style: { color: "var(--cut)", fontWeight: 600 } }, `This film should last ${clock(film.short[1])}, but only ${clock(film.short[0])} could be read. The file may not have been downloaded or copied completely.`) : null,
-    film.old ? el("p", { style: { fontWeight: 600 } }, "An older Matinee went through this film. This version finds more: choose “Scan again”. Your choices stay.") : null,
+    film.old ? el("p", { style: { fontWeight: 600 } }, "An older Matinee went through this film. This version finds more. Choose “Scan again”. Your choices stay.") : null,
     film.own_words_known ? ownWords() : foreign() ? el("p", { style: { color: "var(--cut)", fontWeight: 600 } }, `This film seems to be in ${foreign()}. Matinee doesn’t know its swear words, so ${film.subtitles ? "only the English subtitles were checked for them, not what is said" : "words were not checked"}.` + (film.tracks.length > 1 ? " It has other sound tracks: “Scan again” lets you choose one." : "")) : null,
     el("p", { class: "dim small" }, "No scan is perfect. Look through the lists before showing this to a child."),
     film.reviewed >= film.beats ? null : el("div", { class: "row" }, el("button", { onclick: guard(async () => { if (about.app.provider === "none") return helperDialog(about.can_run_local ? "local" : null); close(); if (!await leave()) return; film = await api("scan", { id: film.id, only_review: true }); show(); }) }, film.reviewed ? "Continue second look" : "Run second look")),
@@ -269,7 +269,7 @@ async function exportDialog() {
     el("p", { class: "dim small", style: { marginTop: "14px" } }, "For films you own, for your own use at home; don’t share, sell or publicly show edited copies. You are responsible for having the right to make one. In the US the Family Movie Act covers skipping and muting while you watch, as long as no edited copy is saved. A saved copy falls outside it, and rules differ elsewhere. Watching edited here, or the Kodi skip list, makes no copy. This isn’t legal advice."),
     el("div", { class: "end" }, el("button", { onclick: close }, "Cancel"), el("button", { class: "go", onclick: guard(async () => { await change({ settings: { quality: q.value } }, true); await settled(); film = await api("export", { id: film.id, dest: to.value.trim() }); close(); show(); }) }, "Start")));
 }
-const places = l => el("ul", {}, l.map(x => el("li", { class: "num" }, `${clock(x.at)} ${x.text ? `“${x.text}”` : "a stretch you marked"}`)));
+const places = l => el("ul", {}, l.map(x => el("li", { class: "num" }, `${clock(x.at)} ${x.text ? `“${x.text}”` : "a part you marked"}`)));
 function finished() {
   const r = film.result, w = r.words || [], bad = w.filter(x => x.state === "check this one"), guess = w.filter(x => x !== bad.find(b => b === x) && !x.state.startsWith("removed")), good = w.length - bad.length - guess.length, own = w.filter(x => x.text === "" && x.state.startsWith("removed")).length, sure = good - own;
   dialog(el("h1", {}, "Your film is ready"), el("p", { raw: true, style: { overflowWrap: "anywhere" } }, r.file), el("p", {}, `${clock(r.seconds)} long. Picture and sound were checked and are complete.`),
@@ -291,7 +291,7 @@ function helperDialog(first) {
     const ask = () => ({ provider: cur, depth: depth.value, ...(p ? { model: m.value } : {}), ...(k.value ? { key: k.value } : {}), ...(cur === "custom" ? { url: u.value } : {}) });
     const save = async () => { if (p && ["anthropic", "openai", "gemini"].includes(cur) && !p.ready && !k.value.trim()) throw new Error("Paste your API key first."); if (cur === "custom" && !u.value.trim()) throw new Error("Type the address first."); about = await api("app", ask()); Object.assign(A, about.app); helper(); };
     const job = about.job && about.job.kind === "download" && about.job.state === "running" ? about.job : null;
-    dialog(el("h1", {}, "Who takes the second look?"), el("p", { class: "dim" }, "The fast models on this computer find candidates. A model that really understands pictures then confirms or rejects them."),
+    dialog(el("h1", {}, "Who takes the second look?"), el("p", { class: "dim" }, "First, a quick scan on this computer finds scenes that might matter. A model that really understands pictures then confirms or rejects them."),
       [{ id: "none", name: "Nobody", note: LOOK.nobody }, ...P].map(o => el("label", { class: "opt" }, el("input", { type: "radio", name: "who", checked: o.id === cur, onchange: () => { cur = o.id; rebuild($("#dlg"), draw); } }), el("span", {}, o.name, el("div", { class: "dim small" }, o.note + (o.id === "claude-code" && !o.ready ? " Not found on this computer." : ""))))),
       cur === "local" && !p.ready ? el("div", {}, el("p", {}, about.can_run_local ? "This needs one download of about 3.4 GB. After that it works without internet." : "The on-device reviewer can’t run on this computer. Another choice below may."),
         job ? el("p", { class: "num", id: "dl" }, `Downloading… ${Math.floor(job.part * 100)}%`) : el("button", { disabled: !about.can_run_local, onclick: guard(async () => { await api("download", {}); watchDownload(); }) }, "Download")) : null,

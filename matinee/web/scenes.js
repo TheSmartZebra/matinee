@@ -17,9 +17,9 @@ function sorted() {
   sortedFor = film;
   sortedAs = [
     ["yours", T.scenes.yours, list(together(x => byHand_(x.id)), mine), T.scenes.noYours],
-    ["going", "Going", list(together(here("going", x => x.on)), mine.filter(m => !soft(m))), "Nothing goes with these limits."],
+    ["going", "Removed", list(together(here("going", x => x.on)), mine.filter(m => !soft(m))), "Nothing is removed with these limits."],
     ["veiled", T.ways.tab, list((x, i, all) => together(here("veiled", x => veiled(x.way)))(x, i, all) && !(x.scene && together(y => y.on)(x, i, all)), mine.filter(soft)), ""],
-    ["staying", "Staying", list((x, i, all) => x.scene ? !together(y => y.way !== "keep" || byHand_(y.id))(x, i, all) || together(y => tab === "staying" && touched.has(y.id))(x, i, all) : here("staying", y => y.way === "keep" && !byHand_(y.id))(x), []), "Nothing else was found."],
+    ["staying", "Kept", list((x, i, all) => x.scene ? !together(y => y.way !== "keep" || byHand_(y.id))(x, i, all) || together(y => tab === "staying" && touched.has(y.id))(x, i, all) : here("staying", y => y.way === "keep" && !byHand_(y.id))(x), []), "Nothing else was found."],
     ["joins", "Joins", film.plan.cuts.map(c => ({ join: c, ids: [c.id], start: c.a / film.fps, end: c.b / film.fps })), "No cuts, so no joins."],
   ].filter(l => l[0] !== "veiled" || l[2].length || tab === "veiled");
   return sortedAs;
@@ -72,7 +72,7 @@ function rows() {
 function reach(e) { const b = e.currentTarget; if (b.scrollTop + b.clientHeight > b.scrollHeight - 900 && limit < rowsNow().length) { limit += ROWS; rows(); } }
 
 // --- a row ---
-const S = ["", "hint", "mild", "strong", "extreme"];
+const S = ["", "very mild", "mild", "moderate", "severe"];
 const STATE = { cut: "Cut", keep: "Stays", mute: "No voices", calm: "Calmer", soften: "Evened out" };
 const act = (id, t, x, what, cls) => el("button", { "data-do": id, title: `${tr(t)} (${WAYS.find(w => w.id === id).key.toUpperCase()})`, class: cls || "", "aria-label": `${tr(t)} ${what}`, "aria-pressed": String(wayId(x.way) === id), onclick: () => pick(x.ids, id) }, t);
 function face(x, at, title, under, what) {   // what one clicks to see it
@@ -85,7 +85,7 @@ function sceneRow(x, on) {
   return el("div", {}, face(x, (x.start + x.end) / 2, word ? el("b", { raw: true }, x.text) : x.names.map(([n, k], i) => [i ? ", " : "", n, el("span", { class: "dim" }, k ? ` (${S[k]})` : "")]), [clock(x.start), x.kind === "scene" ? " · " + long(x.end - x.start) : "", veiled(x.way) ? [" · ", el("b", {}, x.way.startsWith("blur") ? T.ways.blur : STATE[x.way])] : "", changes(x) ? [" · ", changes(x)] : ""], what),
     el("div", { class: "seg" }, act("keep", "Keep", x, what), act("remove", soft ? T.review.soften : word && film.settings.word_way !== "cut" ? T.scenes.mute : T.review.cut, x, what, soft ? "" : "cut")),
     on ? el("div", { class: "open" },
-      el("div", { class: "small" }, word ? el("span", { raw: true }, "“" + x.note + "”") : x.scene && x.parts.length > 1 ? null : x.note ? x.note + "." : "", " ", el("span", { class: "dim" }, x.sure < .5 && word ? "Timing is a guess, please check." : x.by === "quick look" && x.sure < .66 ? "(maybe: fast look, unconfirmed)" : BY[x.by] ? `(${BY[x.by]})` : ""), byHand(x) ? el("b", {}, CHOSEN[soft && x.on ? "calm" : x.way]) : "", stillCut(x)),
+      el("div", { class: "small" }, word ? el("span", { raw: true }, "“" + x.note + "”") : x.scene && x.parts.length > 1 ? null : x.note ? x.note + "." : "", " ", el("span", { class: "dim" }, x.sure < .5 && word ? "Timing is a guess, please check." : x.by === "quick look" && x.sure < .66 ? "(maybe: quick scan, unconfirmed)" : BY[x.by] ? `(${BY[x.by]})` : ""), byHand(x) ? el("b", {}, CHOSEN[soft && x.on ? "calm" : x.way]) : "", stillCut(x)),
       x.scene && x.parts.length > 1 ? kinds(x) : null,
       el("div", { class: "row wrap" }, more.map(w => el("button", { "data-do": w.id, title: `${tr(w.note)} (${w.key.toUpperCase()})`, "aria-pressed": String(at === w.id), "aria-label": `${tr(w.say(x))} ${what}`, onclick: () => pick(x.ids, w.id) }, w.say(x))),
         word && x.on ? el("button", { "data-do": "hear", onclick: preview({ a: x.start, b: x.end }, `“${x.text}” ${LIFT.heard}`) }, "Hear it") : null,

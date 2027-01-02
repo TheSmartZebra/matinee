@@ -13,12 +13,12 @@ from . import catalog, languages, media, plan, scan, story, tongues
 MOST, TIMES = 12, 5   # kinds in a list, moments named for each: it has to fit on a page
 
 AREAS = {   # what the scan's groups are called here, their colour, and something to talk about afterwards
-    "Violence": ("Violence", "#b3382c", "Could anyone have solved a problem without fighting? How?"),
-    "Scary": ("Scary", "#6b4aa0", "Which part felt scary, and what helped the people in the film?"),
-    "Romance": ("Romance and nudity", "#b5356f", "How did people in the film show that they care for each other?"),
-    "Words": ("Language", "#1f5fa8", "Which words wouldn’t we use at home, and what could one say instead?"),
-    "Substances": ("Alcohol and drugs", "#8a5a00", "What does the film leave out about drinking, smoking or drugs?"),
-    "Themes": ("Themes", "#1d7360", "Was something sad or unfair? What would you have done?"),
+    "Violence": ("Violence and gore", "#b3382c", "Could anyone have solved a problem without fighting? How?"),
+    "Scary": ("Frightening and intense", "#6b4aa0", "Which part felt scary, and what helped the people in the film?"),
+    "Romance": ("Sex, romance and nudity", "#b5356f", "How did people in the film show that they care for each other?"),
+    "Words": ("Bad language", "#1f5fa8", "Which words wouldn’t we use at home, and what could one say instead?"),
+    "Substances": ("Alcohol, drugs and smoking", "#8a5a00", "What does the film leave out about drinking, smoking or drugs?"),
+    "Themes": ("Mature themes", "#1d7360", "Was something sad or unfair? What would you have done?"),
 }
 WEIGHT = {"fword": 4, "slurs": 4, "strong": 3, "sexual": 3, "deity": 2, "mild": 2}   # other words count 1
 
@@ -109,7 +109,7 @@ def page(d, lang="en", now=None):
             out += f"<tr><th scope=row>{e(name)}{kind}</th><td class=n>{e(much)}</td><td>{', '.join(clock(a) for a, _ in when[:TIMES])}{f' and {len(when) - TIMES} more' if len(when) > TIMES else ''}</td></tr>"
         return out + "</tbody></table>" + (f"<p class=dim>And {pl(len(rows) - MOST, 'more kind')}.</p>" if len(rows) > MOST else "")
     extra = (f" ({d['own']} of your own)" if d["own"] else "") + "".join(f", {pl(d['other'][k], 'scene')} {say}" for k, say in (("mute", "without voices"), ("blur", "blurred"), ("calm", "made calmer"), ("soften", "with flashing light evened out")) if d["other"][k]) + (f", {pl(d['lines'], 'line')} kept from a cut" if d["lines"] else "")
-    trust = [f"A second look went over {d['reviewed']} moments." if d["reviewed"] else "Only the fast look has judged the pictures. It can miss scenes and name harmless ones.",
+    trust = [f"A second look went over {d['reviewed']} moments." if d["reviewed"] else "Only the quick scan has checked the pictures. It can miss scenes and name harmless ones.",
              "" if d["language"].startswith("en") else f"The film is in {tongues.ALL[d['language']]}. Its word list hasn’t been checked by a native speaker." if d["language"] in tongues.SPOKEN else "The film isn’t in English, so spoken words may not have been checked.", "No scan is perfect. This page only says what was found."]
     dots = lambda n: f"<td class=dots><span aria-hidden=true>{'■' * n}{'□' * (5 - n)}</span><small data-raw>{n}/5</small></td>"
     glance = "".join(f'<tr style="--c:{AREAS[k][1]}"><th scope=row class=area>{AREAS[k][0]}</th>{dots(was)}{dots(now_)}<td>{", ".join(f"<span>{e(n)}</span>" for n in names) or "Nothing was found."}</td></tr>' for k, was, now_, names in d["glance"])
@@ -122,9 +122,9 @@ def page(d, lang="en", now=None):
 <h2>At a glance</h2><table><thead><tr><th scope=col>Kind</th><th scope=col>In the film</th><th scope=col>After your edit</th><th scope=col>Mostly</th></tr></thead><tbody>{glance}</tbody></table>
 <p class=dim>More squares mean stronger or more often. Matinee works them out from its scan; nobody has reviewed the film. What it isn’t sure of isn’t counted.</p>
 <h2>Before you watch</h2>{f'<div class=note>{advice}</div>' if advice else '<p>Matinee has no advice against it with these limits. That isn’t an approval: it can’t tell what a story is really about.</p>'}
-<h2>What stays and may still need a talk</h2>{table(d['stays'], 'Where in the original')}{f"<p class=dim>Left out here: {pl(d['hints'], 'faint hint')}.</p>" if d['hints'] else ''}
+<h2>What stays and may still need a talk</h2>{table(d['stays'], 'Where in the original')}{f"<p class=dim>Left out here: {pl(d['hints'], 'very mild scene')}.</p>" if d['hints'] else ''}
 {'<h2>To talk about afterwards</h2><ul>' + ''.join(f'<li>{t}</li>' for t in talk) + '</ul>' if talk else ''}
-<h2>What goes</h2>{table(d['goes'], 'Where in the original')}
+<h2>What’s removed</h2>{table(d['goes'], 'Where in the original')}
 <h2>Biggest gaps</h2>{f'<ul>{gaps}</ul>' if gaps else '<p>No big ones.</p>'}
 <h2>How sure is this?</h2><p>{' '.join(f'<span>{e(t)}</span>' for t in trust if t)}</p>
 </body></html>""", lang)

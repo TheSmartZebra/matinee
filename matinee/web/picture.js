@@ -146,7 +146,7 @@ function partDialog(x) {
 
 // --- a line whose scene goes ---
 const kept = id => film.plan.covers.find(c => c.id === id);
-const lineNote = c => c.line && kept(c.line) ? el("div", { class: "small" }, `${kept(c.line).a === c.b ? "Goes on with a line that is kept" : "Comes after a line that is kept"}: “${kept(c.line).text}” `, kept(c.line).a === c.b ? el("button", { class: "plain link", onclick: guard(() => change({ line_drop: [c.line] })) }, "Let it go after all") : null) : null;
+const lineNote = c => c.line && kept(c.line) ? el("div", { class: "small" }, `${kept(c.line).a === c.b ? "Goes on with a line that is kept" : "Comes after a line that is kept"}: “${kept(c.line).text}” `, kept(c.line).a === c.b ? el("button", { class: "plain link", onclick: guard(() => change({ line_drop: [c.line] })) }, "Remove it after all") : null) : null;
 const lineButton = c => c.said > .5 || c.line ? el("button", { "aria-label": "Keep a line from the cut at " + clock(c.a / film.fps), onclick: guard(() => lineDialog(c)) }, "Keep a line…") : null;
 function hearLine(x) {   // plays just that line, without a picture of its scene
   const v = el("video", { src: media("proxy.mp4") }); v.currentTime = x.a; v.addEventListener("seeked", () => v.play().catch(() => {}), { once: true });

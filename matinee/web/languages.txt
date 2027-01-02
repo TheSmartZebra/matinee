@@ -85,7 +85,7 @@ fr Piste sonore à écouter et à garder
 = Want a second look at the pictures?
 es ¿Quieres una segunda revisión de las imágenes?
 fr Voulez-vous un second examen des images ?
-= With the settings for young children, the fast look finds most violent and frightening scenes by itself, but it also cuts harmless ones.
+= With the settings for young children, the quick scan finds most violent and frightening scenes by itself, but it also cuts harmless ones.
 es Con los ajustes para niños pequeños, la revisión rápida encuentra por sí sola la mayoría de las escenas violentas y de miedo, pero también corta algunas inofensivas.
 fr Avec les réglages pour jeunes enfants, l’examen rapide trouve seul la plupart des scènes violentes et effrayantes, mais il en coupe aussi d’inoffensives.
 = For older children it lets more through.
@@ -94,7 +94,7 @@ fr Pour les plus grands, il en laisse passer davantage.
 = A second look, by a model that understands pictures better, gives back much of that harmless film, but it also clears some scenes that should go.
 es Una segunda revisión, con un modelo que entiende mejor las imágenes, devuelve gran parte de lo inofensivo, pero también da por buenas algunas escenas que deberían irse.
 fr Un second examen, par un modèle qui comprend mieux les images, rend une bonne part de ces scènes inoffensives, mais il en laisse aussi passer qui devraient partir.
-= For a young child the fast look alone is the stricter choice.
+= For a young child the quick scan alone is the stricter choice.
 es Para un niño pequeño, la revisión rápida sola es la opción más estricta.
 fr Pour un jeune enfant, l’examen rapide seul est le choix le plus strict.
 = Either way, look through the list yourself.
@@ -124,16 +124,16 @@ fr Ouvrir le nouveau fichier
 = A long film can take an hour or more on a laptop. You can use the computer meanwhile.
 es Una película larga puede tardar una hora o más en un portátil. Mientras tanto puedes usar el ordenador.
 fr Un long film peut prendre une heure ou plus sur un portable. Vous pouvez utiliser l’ordinateur pendant ce temps.
-= Go through the film
+= Scan the film
 es Analizar la película
 fr Analyser le film
 = Back
 es Atrás
 fr Retour
-= Fast look only
+= Quick scan only
 es Solo la revisión rápida
 fr Examen rapide seulement
-= Fast look only. It cuts more harmless scenes and can miss some.
+= Quick scan only. It cuts more harmless scenes and can miss some.
 es Solo la revisión rápida. Corta más escenas inofensivas y puede pasar por alto otras.
 fr Examen rapide seulement. Il coupe plus de scènes inoffensives et peut en manquer.
 = Try ten minutes first
@@ -165,12 +165,12 @@ es Seguir con toda la película
 fr Passer au film entier
 
 # --- while it works ---
-= Going through the film
+= Scanning the film
 es Analizando la película
 fr Analyse du film
-= Taking a second look
-es Haciendo la segunda revisión
-fr Second examen en cours
+= Checking the scenes again
+es Revisando otra vez las escenas
+fr Nouvelle vérification des scènes
 = Making your film
 es Creando tu película
 fr Création de votre film
@@ -198,42 +198,42 @@ fr {0} s
 = Done
 es Hecho
 fr Terminé
-= Reading the film
-es Leyendo la película
-fr Lecture du film
-= Listening to every word
-es Escuchando cada palabra
-fr Écoute de chaque mot
-= Finding every camera cut
-es Buscando cada cambio de plano
-fr Recherche de chaque changement de plan
-= Looking at the pictures
-es Mirando las imágenes
-fr Examen des images
-= Listening for scary sounds
-es Escuchando sonidos que asustan
-fr Recherche de sons effrayants
-= Sorting what was found
-es Ordenando lo encontrado
-fr Tri de ce qui a été trouvé
-= A careful second look
-es Una segunda revisión cuidadosa
-fr Un second examen attentif
-= Lifting words out of the sound
-es Quitando palabras del sonido
-fr Retrait des mots du son
-= Making the picture
-es Creando la imagen
-fr Création de l’image
+= Opening the film and getting its pictures ready
+es Abrir la película y preparar las imágenes
+fr Ouverture du film et préparation des images
+= Listening for bad language
+es Escuchar si hay lenguaje ofensivo
+fr Écoute du langage grossier
+= Finding where each shot begins and ends
+es Buscar dónde empieza y termina cada plano
+fr Recherche du début et de la fin de chaque plan
+= Looking for violence, nudity and frightening scenes
+es Buscar violencia, desnudez y escenas de miedo
+fr Recherche de violence, de nudité et de scènes effrayantes
+= Listening for screams, gunshots and other frightening sounds
+es Escuchar gritos, disparos y otros sonidos de miedo
+fr Écoute des cris, des coups de feu et d’autres sons effrayants
+= Making the list of what was found
+es Hacer la lista de lo encontrado
+fr Création de la liste de ce qui a été trouvé
+= Checking each scene again, more carefully
+es Revisar otra vez cada escena, con más cuidado
+fr Nouvelle vérification de chaque scène, plus attentive
+= Removing words from the sound
+es Quitar palabras del sonido
+fr Suppression de mots dans le son
+= Making the new film
+es Crear la película nueva
+fr Création du nouveau film
 = Checking the finished film
 es Comprobando la película terminada
 fr Vérification du film terminé
-= Downloading the reviewer
-es Descargando el revisor
-fr Téléchargement du relecteur
-= Downloading its eyes
-es Descargando su visión
-fr Téléchargement de sa vision
+= Downloading the helper that checks scenes
+es Descargar el ayudante que revisa las escenas
+fr Téléchargement de l’assistant qui vérifie les scènes
+= Downloading the part that sees pictures
+es Descargar la parte que ve las imágenes
+fr Téléchargement de la partie qui voit les images
 
 # --- limits ---
 = Who is watching?
@@ -260,7 +260,7 @@ fr Seuls les moments les plus doux restent. Les films pour adultes deviennent tr
 = Cartoon-level bumps are fine. Nothing frightening, no swearing at all.
 es Los golpes de dibujos animados están bien. Nada que asuste y ninguna palabrota.
 fr Les chocs de dessin animé passent. Rien d’effrayant, aucun gros mot.
-= Adventure stays. Gore, terror, bedrooms and swearing go.
+= Adventure stays. Gore, terror, sex and swearing are removed.
 es La aventura se queda. Se van la sangre, el terror, las escenas de cama y las palabrotas.
 fr L’aventure reste. Le sang, la terreur, les scènes de lit et les gros mots partent.
 = Takes out graphic violence, sex, nudity and strong language.
@@ -269,9 +269,9 @@ fr Retire la violence crue, le sexe, la nudité et le langage grossier.
 = Swearing, nudity, sex and gore only.
 es Solo palabrotas, desnudos, sexo y sangre.
 fr Seulement gros mots, nudité, sexe et sang.
-= Language
-es Lenguaje
-fr Langage
+= Bad language
+es Lenguaje ofensivo
+fr Langage grossier
 = {#0} of {#1} removed
 es se quitan {0} de {1}
 fr {0} sur {1} retirés
@@ -290,33 +290,33 @@ fr Insultes discriminatoires
 = racial and other slurs
 es racistas y de otro tipo
 fr racistes et autres
-= Strong swearing
+= Strong profanity
 es Palabrotas fuertes
-fr Gros mots
+fr Gros mots forts
 = Sexual words
 es Palabras sexuales
 fr Mots sexuels
 = God’s name used in vain
 es El nombre de Dios en vano
 fr Le nom de Dieu en vain
-= Mild swearing
-es Palabrotas suaves
-fr Jurons légers
-= Killing and death talk
-es Hablar de matar y morir
-fr Propos sur tuer et mourir
+= Mild profanity
+es Palabrotas leves
+fr Gros mots légers
+= Talk of killing and death
+es Hablar de matar y de muerte
+fr Propos sur la mort et le meurtre
 = Alcohol and drug words
 es Palabras sobre alcohol y drogas
 fr Mots sur l’alcool et la drogue
-= Potty words
-es Palabras de retrete
+= Potty language
+es Palabras de baño
 fr Mots de toilettes
 = Insults and unkind words
 es Insultos y palabras hirientes
 fr Insultes et mots blessants
-= Gentle exclamations
+= Mild exclamations
 es Exclamaciones suaves
-fr Exclamations douces
+fr Exclamations légères
 = Your own words or phrases (* matches any ending)
 es Tus propias palabras o frases (* vale por cualquier final)
 fr Vos propres mots ou phrases (* remplace toute fin de mot)
@@ -335,9 +335,9 @@ fr Rien qui ressemble à « {0} » n’a été trouvé dans ce film.
 = How to remove words
 es Cómo quitar las palabras
 fr Comment retirer les mots
-= Lift the voice out, keep the background
-es Quitar la voz y dejar el fondo
-fr Retirer la voix, garder le fond sonore
+= Remove the voice, keep the background sound
+es Quitar la voz y dejar el sonido de fondo
+fr Retirer la voix, garder le son de fond
 = Cut the moment out
 es Cortar ese momento
 fr Couper ce moment
@@ -365,36 +365,36 @@ fr Tapez-le puis Entrée
 = Keep all
 es Dejar todo
 fr Tout garder
-= Remove extreme
-es Quitar lo extremo
-fr Retirer l’extrême
-= Remove strong
-es Quitar lo fuerte
-fr Retirer le fort
+= Remove severe only
+es Quitar solo lo grave
+fr Retirer seulement le sévère
+= Remove moderate and severe
+es Quitar lo moderado y lo grave
+fr Retirer le modéré et le sévère
 = Remove mild
 es Quitar lo leve
 fr Retirer le léger
-= Remove any hint
-es Quitar cualquier indicio
-fr Retirer toute allusion
+= Remove everything, even very mild
+es Quitar todo, incluso lo muy leve
+fr Tout retirer, même le très léger
 = {0} (needs a second look)
 es {0} (requiere una segunda revisión)
 fr {0} (demande un second examen)
-= Violence
-es Violencia
-fr Violence
-= Scary
-es Miedo
-fr Peur
+= Violence and gore
+es Violencia y sangre
+fr Violence et sang
+= Frightening and intense
+es Miedo y tensión
+fr Peur et tension
 = Romance
 es Romance
 fr Romance
 = Substances
 es Sustancias
 fr Substances
-= Themes
-es Temas
-fr Thèmes
+= Mature themes
+es Temas maduros
+fr Thèmes difficiles
 = Senses
 es Sentidos
 fr Sens
@@ -452,15 +452,15 @@ fr Monstres et créatures
 = Monsters, zombies, demons, dangerous beasts
 es Monstruos, zombis, demonios, bestias peligrosas
 fr Monstres, zombies, démons, bêtes dangereuses
-= Creepy mood
-es Ambiente inquietante
-fr Ambiance inquiétante
+= Creepy or tense scenes
+es Escenas inquietantes o tensas
+fr Scènes inquiétantes ou tendues
 = Dark, eerie or tense scenes built to frighten
 es Escenas oscuras, inquietantes o tensas hechas para asustar
 fr Scènes sombres, étranges ou tendues, faites pour effrayer
-= Danger and chases
-es Peligro y persecuciones
-fr Danger et poursuites
+= Danger and peril
+es Peligro
+fr Danger
 = Someone chased, trapped, falling or drowning
 es Alguien perseguido, atrapado, que cae o se ahoga
 fr Quelqu’un de poursuivi, piégé, qui tombe ou se noie
@@ -512,9 +512,9 @@ fr Baisers
 = Any kiss on the lips
 es Cualquier beso en los labios
 fr Tout baiser sur la bouche
-= Passion and bedrooms
-es Pasión y dormitorio
-fr Passion et chambre à coucher
+= Passionate scenes
+es Escenas apasionadas
+fr Scènes passionnées
 = Passionate embraces, couples in bed
 es Abrazos apasionados, parejas en la cama
 fr Étreintes passionnées, couples au lit
@@ -536,9 +536,9 @@ fr Tenues légères
 = Swimwear, underwear, low-cut or tight clothing, bare chests
 es Bañadores, ropa interior, escotes o ropa ceñida, torsos desnudos
 fr Maillots, sous-vêtements, décolletés ou habits moulants, torses nus
-= Suggestive talk
-es Conversaciones subidas de tono
-fr Propos suggestifs
+= Sexual jokes and innuendo
+es Bromas e insinuaciones sexuales
+fr Blagues et allusions sexuelles
 = Sexual jokes or remarks
 es Chistes o comentarios sexuales
 fr Blagues ou remarques sexuelles
@@ -596,9 +596,9 @@ fr Délits
 = Robbery, breaking in, police chases
 es Robos, allanamientos, persecuciones policiales
 fr Vols, effractions, poursuites policières
-= Gross-out and toilet humour
-es Humor asqueroso y de retrete
-fr Humour dégoûtant et de toilettes
+= Crude and toilet humor
+es Humor grosero
+fr Humour grossier
 = Vomit, toilets, bodily jokes
 es Vómitos, retretes, chistes corporales
 fr Vomi, toilettes, blagues corporelles
@@ -777,7 +777,7 @@ fr Matinee mesure chaque image selon les limites utilisées pour la télévision
 = This is a help only. It can miss flashes, and it doesn’t look for striped patterns. It isn’t medical advice and no guarantee that the film is safe. If someone watching has epilepsy or has ever had a seizure, ask their doctor first.
 es Esto es solo una ayuda. Puede pasar por alto destellos y no busca patrones de rayas. No es consejo médico ni garantiza que la película sea segura. Si alguien que la ve tiene epilepsia o ha tenido alguna convulsión, pregunta antes a su médico.
 fr Ceci n’est qu’une aide. Des flashs peuvent lui échapper et il ne cherche pas les motifs rayés. Ce n’est pas un avis médical ni une garantie que le film est sans danger. Si un spectateur est épileptique ou a déjà fait une crise, demandez d’abord à son médecin.
-= Flashing lights that go are
+= Flashing lights that are removed are
 es Las luces parpadeantes que se quitan
 fr Les lumières clignotantes à retirer sont
 = Softened: the light is evened out
@@ -830,10 +830,10 @@ fr coupe, {0} en tout
 = cuts, {0} in all
 es cortes, {0} en total
 fr coupes, {0} en tout
-= word lifted out
+= word removed
 es palabra quitada
 fr mot retiré
-= words lifted out
+= words removed
 es palabras quitadas
 fr mots retirés
 = subtitles only
@@ -869,7 +869,7 @@ fr Le film a été déplacé
 = The film seems incomplete
 es La película parece incompleta
 fr Le film semble incomplet
-= Pictures checked by the fast look only
+= Pictures checked by the quick scan only
 es Imágenes revisadas solo por la revisión rápida
 fr Images vues par l’examen rapide seulement
 = A few joins to look at
@@ -911,7 +911,7 @@ fr Les raccords devraient être bien cachés. Parcourez les scènes vous-même o
 = Every join should be well hidden.
 es Todas las uniones deberían quedar bien ocultas.
 fr Tous les raccords devraient être bien cachés.
-= The fast look found nothing to cut with these limits, but it can miss scenes.
+= The quick scan found nothing to cut with these limits, but it can miss scenes.
 es La revisión rápida no encontró nada que cortar con estos límites, pero puede pasar por alto escenas.
 fr L’examen rapide n’a rien trouvé à couper avec ces limites, mais des scènes peuvent lui échapper.
 = Nothing needs cutting with these limits.
@@ -920,7 +920,7 @@ fr Avec ces limites, rien n’est à couper.
 = This film should last {#0}, but only {#1} could be read. The file may not have been downloaded or copied completely.
 es Esta película debería durar {0}, pero solo se pudieron leer {1}. Puede que el archivo no se descargara o copiara completo.
 fr Ce film devrait durer {0}, mais seules {1} ont pu être lues. Le fichier n’a peut-être pas été téléchargé ou copié en entier.
-= An older Matinee went through this film. This version finds more: choose “Scan again”. Your choices stay.
+= An older Matinee went through this film. This version finds more. Choose “Scan again”. Your choices stay.
 es Un Matinee anterior analizó esta película. Esta versión encuentra más: elige “Analizar de nuevo”. Tus decisiones se conservan.
 fr Un Matinee plus ancien a analysé ce film. Cette version trouve davantage : choisissez « Analyser à nouveau ». Vos choix restent.
 = This film seems to be in {0}. Matinee doesn’t know its swear words, so only the English subtitles were checked for them, not what is said.
@@ -950,7 +950,7 @@ fr Ce qui est dit dans une autre langue peut lui échapper.
 = The second look covered {#0} of {#1} moments.
 es La segunda revisión cubrió {0} de {1} momentos.
 fr Le second examen a couvert {0} moments sur {1}.
-= Only the fast look has judged the pictures. It can miss scenes and cut harmless ones, so check the list before showing this to a child.
+= Only the quick scan has checked the pictures. It can miss scenes and cut harmless ones, so check the list before showing this to a child.
 es Solo la revisión rápida ha juzgado las imágenes. Puede pasar por alto escenas y cortar otras inofensivas, así que mira la lista antes de enseñársela a un niño.
 fr Seul l’examen rapide a jugé les images. Il peut manquer des scènes et en couper d’inoffensives : vérifiez la liste avant de montrer le film à un enfant.
 = No text subtitles were found, so words come from listening alone.
@@ -1025,10 +1025,10 @@ fr Il existe déjà un fichier de ce nom : {0}
 = Replace
 es Reemplazar
 fr Remplacer
-= A lot goes for {0}
+= A lot is removed for {0}
 es Se quita mucho para {0}
 fr Beaucoup de choses partent pour {0}
-= A lot goes with your settings
+= A lot is removed with your settings
 es Con tus ajustes se quita mucho
 fr Beaucoup de choses partent avec vos réglages
 = {0} of the film stays, in {#1} piece.
@@ -1130,13 +1130,13 @@ fr Position dans le film
 = Taken out
 es Quitado
 fr Retiré
-= Word lifted out
+= Word removed
 es Palabra quitada
 fr Mot retiré
 = Bang softened
 es Estallido suavizado
 fr Détonation adoucie
-= Blurred, calmer or evened out
+= Blurred, made calmer or flashing reduced
 es Difuminado, más calmado o igualado
 fr Flouté, calmé ou égalisé
 = Watch edited
@@ -1214,9 +1214,9 @@ fr Supprimer
 = Show more ({#0} left)
 es Mostrar más (quedan {0})
 fr Afficher plus ({0} restants)
-= Nothing goes with these limits.
+= Nothing is removed with these limits.
 es Con estos límites no se quita nada.
-fr Avec ces limites, rien ne part.
+fr Avec ces limites, rien n’est retiré.
 = Nothing else was found.
 es No se encontró nada más.
 fr Rien d’autre n’a été trouvé.
@@ -1247,40 +1247,34 @@ fr Son de {0} à {1}
 = Choose what to hide in {0} at {#1}
 es Elegir qué ocultar en {0} en {1}
 fr Choisir quoi cacher dans {0} à {1}
-= (hint)
-es (indicio)
-fr (allusion)
 = (mild)
 es (leve)
 fr (léger)
-= (strong)
-es (fuerte)
-fr (fort)
-= (extreme)
-es (extremo)
-fr (extrême)
-= Hint
-es Indicio
-fr Allusion
-= A hint
-es Un indicio
-fr Une allusion
+= (moderate)
+es (moderado)
+fr (modéré)
+= (severe)
+es (grave)
+fr (sévère)
+= Very mild
+es Muy leve
+fr Très léger
 = Mild
 es Leve
 fr Léger
-= Strong
-es Fuerte
-fr Fort
-= Extreme
-es Extremo
-fr Extrême
+= Moderate
+es Moderado
+fr Modéré
+= Severe
+es Grave
+fr Sévère
 = Timing is a guess, please check.
 es El momento es aproximado, compruébalo.
 fr Le moment est estimé, à vérifier.
-= (maybe: fast look, unconfirmed)
+= (maybe: quick scan, unconfirmed)
 es (quizá: revisión rápida, sin confirmar)
 fr (peut-être : examen rapide, non confirmé)
-= (fast look, unconfirmed)
+= (quick scan, unconfirmed)
 es (revisión rápida, sin confirmar)
 fr (examen rapide, non confirmé)
 = (second look)
@@ -1340,9 +1334,9 @@ fr Faire pareil avec ceux-là
 = Hear it
 es Escuchar
 fr Écouter
-= “{0}” lifted out
+= “{0}” removed
 es “{0}” quitado
-fr « {0} » retiré
+fr « {0} » retiré
 = Keep
 es Dejar
 fr Garder
@@ -1373,9 +1367,9 @@ fr La scène reste, un peu plus sombre et pâle, avec les bruits soudains baiss�
 = Calmer now
 es Ahora más calmado
 fr Maintenant plus calme
-= Even out the light
-es Igualar la luz
-fr Égaliser la lumière
+= Reduce the flashing
+es Reducir los destellos
+fr Réduire les flashs
 = It stays, and the flashing light is evened out
 es Se queda, y la luz parpadeante se iguala
 fr La scène reste et la lumière clignotante est égalisée
@@ -1501,7 +1495,7 @@ fr Se poursuit avec une réplique gardée : « {0} »
 = Comes after a line that is kept: “{0}”
 es Viene después de una frase que se conserva: “{0}”
 fr Vient après une réplique gardée : « {0} »
-= Let it go after all
+= Remove it after all
 es Quitarla al final
 fr La retirer finalement
 = When the story needs something that is said in this cut, its sound can stay while another picture of the film is shown. Choose the line.
@@ -1513,7 +1507,7 @@ fr (non affiché)
 = Can’t be kept: {0}.
 es No se puede conservar: {0}.
 fr Impossible à garder : {0}.
-= A word in it goes
+= A word in it is removed
 es Una de sus palabras se quita
 fr Un de ses mots est retiré
 = It is too long
@@ -1596,7 +1590,7 @@ fr Que faire
 = Cut it out
 es Cortarlo
 fr Le couper
-= Lift out the voices
+= Remove the voices
 es Quitar las voces
 fr Retirer les voix
 = Blur the picture
@@ -1650,10 +1644,10 @@ fr Pour des films qui vous appartiennent et pour votre usage à la maison ; ne 
 = Start
 es Empezar
 fr Commencer
-= A stretch you marked
+= A part you marked
 es Un tramo que marcaste
 fr Un passage que vous avez marqué
-= {#0} a stretch you marked
+= {#0} a part you marked
 es {0} un tramo que marcaste
 fr {0} un passage que vous avez marqué
 = Your film is ready
@@ -1668,7 +1662,7 @@ fr Matinee a réécouté {0} mot retiré et ne l’a plus entendu.
 = Matinee listened back to {#0} removed words and couldn’t hear them any more.
 es Matinee volvió a escuchar {0} palabras quitadas y ya no las oyó.
 fr Matinee a réécouté {0} mots retirés et ne les a plus entendus.
-= No word could be heard any more in {#0} stretch you marked.
+= No word could be heard any more in {#0} part you marked.
 es Ya no se oyó ninguna palabra en {0} tramo que marcaste.
 fr Plus aucun mot n’a été entendu dans {0} passage que vous avez marqué.
 = No word could be heard any more in {#0} stretches you marked.
@@ -1704,7 +1698,7 @@ fr Second examen : {0}
 = Who takes the second look?
 es ¿Quién hace la segunda revisión?
 fr Qui fait le second examen ?
-= The fast models on this computer find candidates. A model that really understands pictures then confirms or rejects them.
+= First, a quick scan on this computer finds scenes that might matter. A model that really understands pictures then confirms or rejects them.
 es Los modelos rápidos de este ordenador encuentran candidatos. Después, un modelo que entiende de verdad las imágenes los confirma o los descarta.
 fr Les modèles rapides de cet ordinateur trouvent des candidats. Un modèle qui comprend vraiment les images les confirme ou les écarte ensuite.
 = Nobody
@@ -1802,9 +1796,9 @@ fr Enregistrer
 = Show
 es Mostrar
 fr Afficher
-= What goes
+= What’s removed
 es Lo que se quita
-fr Ce qui part
+fr Ce qui est retiré
 = What stays
 es Lo que se queda
 fr Ce qui reste
@@ -1823,7 +1817,7 @@ fr Couper
 = Take the word out
 es Quitar la palabra
 fr Retirer le mot
-= The picture stays and the voices are lifted out. While you watch here, it is silent instead.
+= The picture stays and the voices are removed. While you watch here, it is silent instead.
 es La imagen se queda y se quitan las voces. Mientras la ves aquí, queda en silencio.
 fr L’image reste et les voix sont retirées. Ici, pendant la lecture, c’est silencieux à la place.
 = Skip
@@ -1847,9 +1841,9 @@ fr {0} sur {1}
 = at {#0}
 es en {0}
 fr à {0}
-= Goes now
+= Removed now
 es Ahora se quita
-fr Part actuellement
+fr Retiré pour l’instant
 = Stays now
 es Ahora se queda
 fr Reste actuellement
@@ -1868,12 +1862,9 @@ fr Choisissez une autre liste ci-dessus ou changez vos limites dans l’éditeur
 = You’ve been through them all
 es Ya las has repasado todas
 fr Vous avez tout parcouru
-= {#0} goes
-es {0} se quita
-fr {0} part
-= {#0} go
+= {#0} removed
 es {0} se quitan
-fr {0} partent
+fr {0} retirés
 = {#0} stays
 es {0} se queda
 fr {0} reste
@@ -1889,7 +1880,7 @@ fr {0} restent modifiés
 = {#0} skipped.
 es {0} saltadas.
 fr {0} passées.
-= Keys: C cut, K keep, B blur, M no voices, L calmer, S even out flashing, U undo, left and right arrow, space plays.
+= Keys: C cut, K keep, B blur, M no voices, L calmer, S reduce flashing, U undo, left and right arrow, space plays.
 es Teclas: C cortar, K dejar, B difuminar, M sin voces, L más calmado, S igualar la luz, U deshacer, flechas izquierda y derecha, espacio reproduce.
 fr Touches : C couper, K garder, B flouter, M sans voix, L plus calme, S égaliser la lumière, U annuler, flèches gauche et droite, espace pour lire.
 = The preview couldn’t be shown. You can still choose.
@@ -1966,7 +1957,7 @@ fr Ne plus me prévenir
 = Parent’s summary
 es Resumen para padres
 fr Résumé pour les parents
-= One page to print: what goes, what stays and may still need a talk, and the biggest gaps. No removed word is written out.
+= One page to print: what’s removed, what stays and may still need a talk, and the biggest gaps. No removed word is written out.
 es Una página para imprimir: lo que se quita, lo que se queda y quizá convenga hablar, y los huecos más grandes. Ninguna palabra quitada aparece escrita.
 fr Une page à imprimer : ce qui part, ce qui reste et mérite peut-être une discussion, et les plus grands manques. Aucun mot retiré n’y est écrit.
 = Print
@@ -2269,45 +2260,45 @@ fr {0} fois
 = {#0} times
 es {0} veces
 fr {0} fois
-= (a hint)
-es (un indicio)
-fr (une allusion)
-= (a hint, not confirmed)
-es (un indicio, sin confirmar)
-fr (une allusion, non confirmé)
+= (very mild)
+es (muy leve)
+fr (très léger)
+= (very mild, not confirmed)
+es (muy leve, sin confirmar)
+fr (très léger, non confirmé)
 = (mild at most)
 es (como mucho leve)
 fr (léger au plus)
-= (strong at most)
-es (como mucho fuerte)
-fr (fort au plus)
-= (extreme at most)
-es (como mucho extremo)
-fr (extrême au plus)
+= (moderate at most)
+es (moderado como máximo)
+fr (modéré au plus)
+= (severe at most)
+es (grave como máximo)
+fr (sévère au plus)
 = (mild, not confirmed)
 es (leve, sin confirmar)
 fr (léger, non confirmé)
-= (strong, not confirmed)
-es (fuerte, sin confirmar)
-fr (fort, non confirmé)
+= (moderate, not confirmed)
+es (moderado, sin confirmar)
+fr (modéré, non confirmé)
 = (mild at most, not confirmed)
 es (como mucho leve, sin confirmar)
 fr (léger au plus, non confirmé)
-= (strong at most, not confirmed)
-es (como mucho fuerte, sin confirmar)
-fr (fort au plus, non confirmé)
+= (moderate at most, not confirmed)
+es (moderado como máximo, sin confirmar)
+fr (modéré au plus, non confirmé)
 = And {#0} more kind.
 es Y {0} tipo más.
 fr Et {0} autre genre.
 = And {#0} more kinds.
 es Y {0} tipos más.
 fr Et {0} autres genres.
-= Left out here: {#0} faint hint.
-es Aquí no aparece: {0} leve indicio.
-fr Non listé ici : {0} légère allusion.
-= Left out here: {#0} faint hints.
-es Aquí no aparecen: {0} leves indicios.
-fr Non listées ici : {0} légères allusions.
+= Left out here: {#0} very mild scene.
+es No se muestra aquí: {0} escena muy leve.
+fr Non listée ici : {0} scène très légère.
+= Left out here: {#0} very mild scenes.
+es No se muestran aquí: {0} escenas muy leves.
+fr Non listées ici : {0} scènes très légères.
 = At {#0}: about {1}, in {#2} cuts close together
 es En {0}: unos {1}, en {2} cortes seguidos
 fr À {0} : environ {1}, en {2} coupes rapprochées
@@ -2323,7 +2314,7 @@ fr Est-ce fiable ?
 = A second look went over {#0} moments.
 es Una segunda revisión miró {0} momentos.
 fr Un second examen a revu {0} moments.
-= Only the fast look has judged the pictures. It can miss scenes and name harmless ones.
+= Only the quick scan has checked the pictures. It can miss scenes and name harmless ones.
 es Solo la revisión rápida ha juzgado las imágenes. Puede pasar por alto escenas y señalar otras inofensivas.
 fr Seul l’examen rapide a jugé les images. Il peut manquer des scènes et en signaler d’inoffensives.
 = The film is in {0}.
@@ -2455,9 +2446,9 @@ fr Erroné : noté
 = Keeps it in the film and remembers it on this computer, so that it can help to make Matinee better
 es Lo deja en la película y lo recuerda en este ordenador, para que pueda ayudar a mejorar Matinee
 fr Le garde dans le film et le retient sur cet ordinateur, pour aider à améliorer Matinee
-= Finds that were not right
-es Hallazgos que no eran correctos
-fr Trouvailles erronées
+= Results that were not right
+es Resultados equivocados
+fr Résultats erronés
 = What you marked as “Not right” is remembered on this computer: the kind, how strong and sure it was, and the time in the film. No pictures, and nothing is sent.
 es Lo que marcaste como incorrecto se recuerda en este ordenador: el tipo, su intensidad y certeza, y el momento de la película. Sin imágenes, y no se envía nada.
 fr Ce que vous avez marqué comme erroné est retenu sur cet ordinateur : le genre, son intensité et sa certitude, et le moment du film. Aucune image, et rien n’est envoyé.
@@ -2482,9 +2473,9 @@ fr Elle s’ouvre dans votre navigateur, sur GitHub. Là, vous décidez de l’e
 = Forget them all
 es Olvidarlos todos
 fr Tout oublier
-= Forget all finds you marked as not right?
-es ¿Olvidar todos los hallazgos que marcaste como incorrectos?
-fr Oublier toutes les trouvailles marquées comme erronées ?
+= Forget all results you marked as not right?
+es ¿Olvidar todos los resultados marcados como equivocados?
+fr Oublier tous les résultats marqués comme erronés ?
 = There are too many of these files already.
 es Ya hay demasiados archivos de este tipo.
 fr Il y a déjà trop de fichiers de ce genre.
@@ -2509,45 +2500,42 @@ fr Baisse les détonations et les sons qui font sursauter.
 = A short list of fears, such as spiders, clowns or the dark.
 es Una lista breve de miedos, como las arañas, los payasos o la oscuridad.
 fr Une courte liste de peurs, comme les araignées, les clowns ou le noir.
-= Romance and nudity
-es Romance y desnudez
-fr Romance et nudité
-= Alcohol and drugs
-es Alcohol y drogas
-fr Alcool et drogues
+= Sex, romance and nudity
+es Sexo, romance y desnudez
+fr Sexe, romance et nudité
+= Alcohol, drugs and smoking
+es Alcohol, drogas y tabaco
+fr Alcool, drogue et tabac
 = More
 es Más
 fr Autres
-= Only the strongest
-es Solo lo más fuerte
-fr Le plus fort seulement
+= Moderate and severe only
+es Solo moderado y grave
+fr Seulement modéré et sévère
 = Most
 es Casi todo
 fr Presque tout
 = All
 es Todo
 fr Tout
-= Only the most extreme
-es Solo lo más extremo
-fr Le plus extrême seulement
+= Severe only
+es Solo grave
+fr Seulement sévère
 = Mixed
 es Mixto
 fr Mélangé
 = As for {~0}
 es Como en {~0}
 fr Comme pour {~0}
-= How much of {~0} goes
-es Cuánto se quita de: {~0}
-fr Ce qui part de : {~0}
+= How much is removed: {~0}
+es Cuánto se quita: {0}
+fr Quantité retirée : {0}
 = None in this film
 es Nada en esta película
 fr Rien dans ce film
-= {#0} found, {#1} goes
-es {#0} encontrados, se quita {#1}
-fr {#0} trouvés, {#1} part
-= {#0} found, {#1} go
-es {#0} encontrados, se quitan {#1}
-fr {#0} trouvés, {#1} partent
+= {#0} found, {#1} removed
+es {0} encontrados, {1} se quitan
+fr {0} trouvés, {1} retirés
 = Not in this film ({#0})
 es No está en esta película ({#0})
 fr Pas dans ce film ({#0})
@@ -2599,7 +2587,7 @@ fr {#0} s, {#1} images
 = Add your own cut from here (I)
 es Añadir tu propio corte desde aquí (I)
 fr Ajouter votre propre coupe à partir d’ici (I)
-= The picture you see is the last to go (O)
+= The picture you see is the last one removed (O)
 es La imagen que ves es la última que se quita (O)
 fr L’image que vous voyez est la dernière à partir (O)
 = One picture back or on (, and .), ten with Shift
@@ -2638,7 +2626,7 @@ fr Raccord doux
 = Exactly these pictures
 es Exactamente estas imágenes
 fr Exactement ces images
-= A smooth join may take up to 2.5 seconds more on each side, where the join hides best. What you marked always goes.
+= A smooth join may take up to 2.5 seconds more on each side, where the join hides best. What you marked is always removed.
 es Una unión suave puede quitar hasta 2,5 segundos más a cada lado, donde mejor se disimula. Lo que marcaste se quita siempre.
 fr Un raccord doux peut prendre jusqu’à 2,5 secondes de plus de chaque côté, là où il se cache le mieux. Ce que vous avez marqué part toujours.
 = Keys
@@ -2710,9 +2698,9 @@ fr Raccord fini
 = Cut or mute
 es Cortar o silenciar
 fr Couper ou rendre muet
-= Even out flashing
-es Igualar los destellos
-fr Lisser les éclairs
+= Reduce flashing
+es Reducir los destellos
+fr Réduire les flashs
 = Letters such as C, K and E work without Ctrl. The question mark shows them all.
 es Las letras como C, K y E funcionan sin Ctrl. El signo de interrogación las muestra todas.
 fr Les lettres comme C, K et E marchent sans Ctrl. Le point d’interrogation les montre toutes.
@@ -2743,7 +2731,7 @@ fr {#0} s
 = About this film
 es Sobre esta película
 fr À propos de ce film
-= One page to print, with what goes and what stays
+= One page to print, with what’s removed and what stays
 es Una página para imprimir, con lo que se quita y lo que se queda
 fr Une page à imprimer, avec ce qui part et ce qui reste
 = Second look
@@ -2788,12 +2776,12 @@ fr {#0} coupe, {1} en tout
 = {#0} cuts, {1} in all
 es {#0} cortes, {1} en total
 fr {#0} coupes, {1} en tout
-= {#0} word lifted out
-es {#0} palabra quitada
-fr {#0} mot retiré
-= {#0} words lifted out
-es {#0} palabras quitadas
-fr {#0} mots retirés
+= {#0} word removed
+es {0} palabra quitada
+fr {0} mot retiré
+= {#0} words removed
+es {0} palabras quitadas
+fr {0} mots retirés
 = {#0} word silenced
 es {#0} palabra silenciada
 fr {#0} mot rendu muet
@@ -2806,15 +2794,12 @@ fr À vérifier {0}
 = Needs a look: {0}
 es Conviene revisar: {0}
 fr À vérifier : {0}
-= Matinee isn’t sure of these. They go until you say otherwise.
+= Matinee isn’t sure of these. They are removed until you say otherwise.
 es Matinee no está seguro de estas. Se quitan mientras no digas otra cosa.
 fr Matinee n’est pas sûr de celles-ci. Elles sont retirées tant que vous ne dites pas le contraire.
 = None left to check here.
 es Aquí no queda nada por revisar.
 fr Il ne reste rien à vérifier ici.
-= goes
-es se quita
-fr retirée
 = stays
 es se queda
 fr gardée
@@ -2836,15 +2821,15 @@ fr Revérifier ce film ?
 = Working out what would change. This can take a minute. Nothing is changed yet.
 es Calculando qué cambiaría. Puede tardar un minuto. Todavía no se cambia nada.
 fr Calcul de ce qui changerait. Cela peut prendre une minute. Rien n’est encore modifié.
-= {0} of {1} finds would no longer be there, or be one with another.
-es {0} de {1} hallazgos ya no estarían, o se unirían a otro.
-fr {0} éléments trouvés sur {1} disparaîtraient ou seraient réunis à un autre.
-= There would be {0} more finds than the {1} now.
-es Habría {0} hallazgos más que los {1} de ahora.
-fr Il y aurait {0} éléments trouvés de plus que les {1} actuels.
-= As many finds as now.
-es Tantos hallazgos como ahora.
-fr Autant d’éléments trouvés que maintenant.
+= {0} of {1} results would be gone or joined with another.
+es {0} de {1} resultados desaparecerían o se unirían a otro.
+fr {0} résultats sur {1} disparaîtraient ou seraient réunis avec un autre.
+= There would be {0} more results than the {1} now.
+es Habría {0} resultados más que los {1} de ahora.
+fr Il y aurait {0} résultats de plus que les {1} actuels.
+= As many results as now.
+es Tantos resultados como ahora.
+fr Autant de résultats que maintenant.
 = {0} more of the film would stay.
 es Se quedarían {0} más de la película.
 fr {0} de plus du film resteraient.
@@ -2952,7 +2937,7 @@ fr Les changements s’affichent tout de suite, même dans un long film.
 = The scenes stand in a list beside the film, and you can undo and redo. Press ? to see the keys.
 es Las escenas están en una lista junto a la película, y puedes deshacer y rehacer. Pulsa ? para ver las teclas.
 fr Les scènes sont dans une liste à côté du film, et vous pouvez annuler et rétablir. Appuyez sur ? pour voir les touches.
-= Fewer wrong finds. Films you scanned before stay as they are; open one and choose “See what would change” to check it again.
+= Fewer wrong results. Films you scanned before stay as they are; open one and choose “See what would change” to check it again.
 es Menos hallazgos equivocados. Las películas ya analizadas quedan como están; abre una y elige «Ver qué cambiaría» para volver a comprobarla.
 fr Moins d’erreurs. Les films déjà analysés restent tels quels ; ouvrez-en un et choisissez « Voir ce qui changerait » pour le vérifier à nouveau.
 = In new films, flashing lights and sudden loud sounds are off until you switch them on in Settings. Switch flashing lights on if someone watching has epilepsy.
@@ -2988,3 +2973,24 @@ fr Matinee se ferme et installe la nouvelle version. Il s’ouvrira tout seul da
 = The new version couldn’t be installed. Try again, or get it from the website.
 es No se pudo instalar la nueva versión. Inténtalo de nuevo o descárgala del sitio web.
 fr La nouvelle version n’a pas pu être installée. Réessayez ou prenez-la sur le site web.
+= removed
+es quitado
+fr retiré
+= moderate
+es moderado
+fr modéré
+= severe
+es grave
+fr sévère
+= very mild
+es muy leve
+fr très léger
+= Language
+es Idioma
+fr Langue
+= Mild and up
+es Desde leve
+fr À partir de léger
+= Removed
+es Se quita
+fr Retiré

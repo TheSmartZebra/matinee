@@ -16,7 +16,7 @@ function flashWarning() {
     el("div", { class: "row", style: { flexWrap: "wrap" } }, el("button", { "aria-pressed": String(cut === all.length), onclick: go(3, "cut") }, "Cut out"), el("button", { "aria-pressed": String(soft === all.length), title: "Evens out the light in those moments. The film keeps its length.", onclick: go(3, "soften") }, "Soften"), el("button", { onclick: go(0, film.settings.flash_way) }, "Leave in")),
     el("details", {}, el("summary", { class: "small" }, "What this can and can’t do"), el("p", { class: "small" }, "Matinee measures every picture against the limits used for television: more than three flashes in a second over at least a quarter of the picture, or strong red. Sitting close to a large screen makes smaller flashes count too. " + T.flash.care)));
 }
-const flashWay = (s, set) => field("Flashing lights that go are", el("select", { onchange: e => set({ flash_way: e.target.value }) }, [["cut", "Cut out"], ["soften", "Softened: the light is evened out"]].map(([v, t]) => el("option", { value: v, selected: s.flash_way === v }, t))));
+const flashWay = (s, set) => field("Flashing lights that are removed are", el("select", { onchange: e => set({ flash_way: e.target.value }) }, [["cut", "Cut out"], ["soften", "Softened: the light is evened out"]].map(([v, t]) => el("option", { value: v, selected: s.flash_way === v }, t))));
 
 // Asked once for each film and way of watching, before the first picture of it moves
 let flashTold = "";

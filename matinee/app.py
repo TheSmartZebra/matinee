@@ -675,7 +675,7 @@ def start_scan(m, only_review=False, track=None):
     if not only_review:
         m.must_be_here()
     using = APP["provider"] != "none"
-    stages = ([] if only_review else list(scan.STAGES)) + ([("review", "A careful second look", 1.0)] if using else [])
+    stages = ([] if only_review else list(scan.STAGES)) + ([("review", "Checking each scene again, more carefully", 1.0)] if using else [])
     if only_review and not using:
         raise RuntimeError("Choose who does the second look first.")
 
@@ -742,7 +742,7 @@ def start_export(m, dest):
     def work(job):
         r = render.export(m.folder, m.info, m.data, p, s, dest, job.tick, job.halt.is_set)
         m.folder.write("result.json", r)
-    JOBS.start(m.id, "export", [("sound", "Lifting words out of the sound", 0.25), ("picture", "Making the picture", 1.0), ("check", "Checking the finished film", 0.03)], work)
+    JOBS.start(m.id, "export", [("sound", "Removing words from the sound", 0.25), ("picture", "Making the new film", 1.0), ("check", "Checking the finished film", 0.03)], work)
 
 
 def fetch(url, to, size, sha, tick=lambda f: None, stop=lambda: False):
@@ -792,7 +792,7 @@ def start_download():
                 fetch(url, d / name, size, sha, lambda f: job.tick(name, f), job.halt.is_set)
         APP["provider"] = "local"
         save_app()
-    JOBS.start("", "download", [("model.gguf", "Downloading the reviewer", 0.8), ("eyes.gguf", "Downloading its eyes", 0.2)], work)
+    JOBS.start("", "download", [("model.gguf", "Downloading the helper that checks scenes", 0.8), ("eyes.gguf", "Downloading the part that sees pictures", 0.2)], work)
 
 
 # --- the window's questions ---

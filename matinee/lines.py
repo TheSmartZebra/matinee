@@ -154,7 +154,7 @@ def offer(folder, info, data, plan, seams, found, settings, goes, at):
         x, (p, q) = {"a": a, "b": b}, room(seams, a, b)
         if p <= c["a"] or q >= c["b"]:
             continue
-        why = "A word in it goes" if not fine(text) or not clean(x, found, goes, settings.get("mine", [])) else "It is too long" if b - a > LONGEST \
+        why = "A word in it is removed" if not fine(text) or not clean(x, found, goes, settings.get("mine", [])) else "It is too long" if b - a > LONGEST \
             else "A loud bang is heard with it" if any(p < b and q > a for p, q, _ in data["bangs"]) else ""
         out.append({**x, "text": text if fine(text) else "", "why": why})
     return {"a": c["a"], "b": c["b"], "said": out}

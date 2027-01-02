@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import unittest
 
-from matinee import catalog, fears, judge, languages, scan
+from matinee import catalog, fears, judge, languages, scan, summary
 
 WEB = languages.FILE.parent
 SAID = ["3 cuts", "15 cuts, 4 min in all", "About 4 minutes, in 11 cuts close together. You lose: “Keep it. Stop.”", "45% of the film stays, in 16 pieces.", "“stop” at 1:02", "Keep “stop” at 1:02",
@@ -28,7 +28,7 @@ class Languages(unittest.TestCase):
         self.assertEqual(len(keys), len(set(keys)))
 
     def test_everything_that_can_be_chosen_has_words(self):
-        said = [x for v in catalog.SCENES.values() for x in v[:3]] + [v[0] for v in catalog.WORDS.values()] + [x for p in catalog.PRESETS.values() for x in (p["name"], p["note"])] \
+        said = [x for v in catalog.SCENES.values() for x in v[1:3]] + [v[0] for v in summary.AREAS.values()] + [v[0] for v in catalog.WORDS.values()] + [x for p in catalog.PRESETS.values() for x in (p["name"], p["note"])] \
             + [x for v in fears.listed().values() for x in (v["name"], v["hint"])] + [s[1] for s in scan.STAGES]
         for lang in ("es", "fr"):
             same = set(languages.words(lang).items())
