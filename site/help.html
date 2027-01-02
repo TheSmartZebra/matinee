@@ -47,14 +47,14 @@
 <ul>
 <li><b>Blur</b>, <b>No voices</b> and <b>Calmer</b> stand under a scene once you click it. They let it stay, but blurred, without voices, or calmer: a little darker and paler, with sudden loud sounds turned down. A blur can cover only a part that you mark with a box. Wherever Matinee can’t follow the box safely, it blurs all of the picture.</li>
 <li><b>Keep a line…</b> beside a cut keeps something the story needs: its sound stays while another picture of the film is shown. Choose one in which nobody’s mouth can be seen.</li>
-<li><b>Phrases like “oh my God”</b> can keep their “oh my”, in the actor’s own voice. Only the last word is lifted out. If Matinee still hears it, the whole phrase goes. Our test films hardly say it, so this is little tested: listen to the finished film.</li>
+<li><b>Phrases like “oh my God”</b> can keep their “oh my”, in the actor’s own voice. Only the last word is removed. If Matinee still hears it, the whole phrase goes. Our test films hardly say it, so this is little tested: listen to the finished film.</li>
 <li><b>My child is scared of…</b>, once switched on in Settings, takes out spiders, snakes, clowns, fire, the dark and more, on top of your other limits. Entries marked “Rough help” miss a good part of these scenes.</li>
-<li><b>Flashing lights</b> are only looked at once you switch them on in Settings, under Extra checks. They are then measured against the limits used for television. Matinee warns you before you watch, and can cut them or even out the light. It can miss flashes and doesn’t look for striped patterns. It isn’t medical advice: if someone watching has epilepsy or has ever had a seizure, ask their doctor first.</li>
+<li><b>Flashing lights</b> are only looked at once you switch them on in Settings, under Extra checks. They are then measured against the limits used for television. Matinee warns you before you watch, and can cut them or reduce the flashing. It can miss flashes and doesn’t look for striped patterns. It isn’t medical advice: if someone watching has epilepsy or has ever had a seizure, ask their doctor first.</li>
 </ul>
 
 <h2 id="extras">For parents</h2>
 <ul>
-<li><b>Parent’s summary</b> is one page to print: what goes, what stays and may still need a talk, and the biggest gaps. No removed word is written out.</li>
+<li><b>Parent’s summary</b> is one page to print: how much violence, bad language and so on is in the film and left after your edit, what’s removed, what stays and may still need a talk, and the biggest gaps. No removed word is written out.</li>
 <li><b>Save subtitles</b> writes the film’s own subtitles without the removed words, timed for the edited film.</li>
 <li><b>Phone and TV at home</b>, in Settings, lets a phone go through the scenes and a TV or tablet play the edited film in its browser, while Matinee is open. Pair each device once with a code. A phone that is paired for going through scenes does show what was found.</li>
 <li><b>Learning from your choices</b> can be switched on in Settings. When you keep deciding the same way in several films, Matinee asks whether that should be the rule. It never changes anything by itself.</li>
@@ -119,7 +119,7 @@
 <tr><td><a href="https://github.com/kwatcharasupat/bandit-v2">Bandit v2</a> by K. N. Watcharasupat, C.-W. Wu and I. Orife, <a href="https://zenodo.org/records/12701995">weights</a></td><td>Lifting voices out of the sound</td><td><a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. Changed: only the speech part, converted to ONNX, stored in half precision. The changed file has the same licence</td></tr>
 <tr><td><a href="https://github.com/openai/whisper">Whisper large-v3-turbo</a>, <a href="https://huggingface.co/Zoont/faster-whisper-large-v3-turbo-int8-ct2">int8 copy</a>, <a href="https://github.com/SYSTRAN/faster-whisper">faster-whisper</a></td><td>Hearing every word</td><td>MIT</td></tr>
 <tr><td><a href="https://github.com/snakers4/silero-vad">Silero VAD</a></td><td>Finding where someone talks</td><td>MIT</td></tr>
-<tr><td><a href="https://huggingface.co/google/siglip2-base-patch16-224">SigLIP 2</a>, <a href="https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX">ONNX export</a></td><td>The fast look at pictures</td><td>Apache 2.0. Changed: stored in 8 bits by our own conversion, and only the words it needs were kept</td></tr>
+<tr><td><a href="https://huggingface.co/google/siglip2-base-patch16-224">SigLIP 2</a>, <a href="https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX">ONNX export</a></td><td>The quick scan of the pictures</td><td>Apache 2.0. Changed: stored in 8 bits by our own conversion, and only the words it needs were kept</td></tr>
 <tr><td><a href="https://github.com/soCzech/TransNetV2">TransNet V2</a>, <a href="https://huggingface.co/elya5/transnetv2">ONNX export</a></td><td>Finding camera cuts</td><td>MIT</td></tr>
 <tr><td><a href="https://huggingface.co/mispeech/ced-small">CED small</a>, <a href="https://huggingface.co/k2-fsa/sherpa-onnx-ced-small-audio-tagging-2024-04-19">ONNX export</a></td><td>Recognising sounds</td><td>Apache 2.0</td></tr>
 <tr><td><a href="https://huggingface.co/unsloth/Qwen3.5-4B-GGUF">Qwen3.5 4B</a> (optional download)</td><td>The on-device second look</td><td>Apache 2.0</td></tr>
