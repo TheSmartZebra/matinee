@@ -353,13 +353,18 @@ MISTAKEN = {"nudity": _SEAT + _SPORT + _SHIRT + _FACE + ["a person in a nightgow
             "passion": _SEAT[1:] + _SPORT + _SHIRT[1:2] + _FACE + _ALONE + ["a person's arm"], "kissing": _SEAT + _SPORT + _FACE + _ALONE, "affection": _SEAT + _SPORT + _FACE, "revealing": _SEAT + _FACE[:-1]}
 UNSURE = _SEAT[:1] + _SHIRT + ["a person asleep under a blanket", "a sick man resting in bed", "a close-up of a sweaty face"]
 CLEAR = 0.01
+# Wordings so wide that they fit many dim or busy pictures. Undressing counts only as far as the picture is nearly as close to
+# the other wordings of its kind; drugs seen by these alone are marked as unsure. Blurs and bowed heads were taken for drugs.
+VAGUE = {"passion": ["a person undressing"], "drugs": ["a person using drugs", "a person snorting powder"]}
+NEARLY = 0.03
+DIM = ["a blurry picture", "a person looking down"]
 # Offices, control rooms and machines, which the other kinds are mistaken for. Kinds with more than thirty marked scenes in the
 # test films leave out whatever is closer to these; the rest only by the margin; drinks are too often on such tables.
 PLAIN = ["an instrument panel with switches", "a control room with consoles", "men in white shirts and ties", "papers on a desk", "people sitting at a table in a meeting",
          "a person talking on a telephone", "a man wearing a headset", "a television screen"]
 PLAIN_MARGIN = {"fighting": 0, "blood": 0, "disaster": 0, "horror": 0, "peril": 0, "alcohol": None}
 TWICE = {"kissing", "passion"}   # a second picture of the same stretch must come close too; no marked scene was lost by it
-WORDING = 2   # raise it when the descriptions change: older scans are then judged again from what they kept, without the film
+WORDING = 3   # raise it when the descriptions change: older scans are then judged again from what they kept, without the film
 
 
 def look(path):
@@ -373,20 +378,25 @@ def picture_scores(vecs, custom=(), doubts=None):
     ids = [c for c in catalog.SCENES if catalog.SCENES[c][3]]
     # Averaging the wording of each idea makes the match steadier
     ways = lambda t: [t, f"a photo of {t}", f"a movie scene showing {t}"]
-    models.read([w for t in NEUTRAL + sum(NOT_QUITE.values(), []) + sum(MISTAKEN.values(), []) + UNSURE + PLAIN + sum((catalog.SCENES[c][3] for c in ids), []) + list(custom) for w in ways(t)])
+    models.read([w for t in NEUTRAL + sum(NOT_QUITE.values(), []) + sum(MISTAKEN.values(), []) + UNSURE + PLAIN + DIM + sum((catalog.SCENES[c][3] for c in ids), []) + list(custom) for w in ways(t)])
     say = lambda t: models.read(ways(t)).mean(0)
     unit = lambda m: m / np.linalg.norm(m, axis=1, keepdims=True)
     base = vecs @ unit(np.array([say(t) for t in NEUTRAL])).T
     near = {c: vecs @ unit(np.array([say(t) for t in MISTAKEN[c]])).T for c in MISTAKEN}
     plain = (vecs @ unit(np.array([say(t) for t in PLAIN])).T).max(1)
+    dim = (vecs @ unit(np.array([say(t) for t in DIM])).T).max(1)
     unsure = (vecs @ unit(np.array([say(t) for t in UNSURE])).T).max(1)
     out = {}
     for c in ids:
-        mine = (vecs @ unit(np.array([say(t) for t in catalog.SCENES[c][3]])).T).max(1)
-        rest = base.max(1)
+        match = lambda texts: (vecs @ unit(np.array([say(t) for t in texts])).T).max(1)
+        mine, clear, rest = match(catalog.SCENES[c][3]), None, base.max(1)
+        if c in VAGUE:
+            clear = match([t for t in catalog.SCENES[c][3] if t not in VAGUE[c]])
+        if c == "passion":
+            mine = np.minimum(mine, clear + NEARLY)
         if c in NOT_QUITE:
             rest = np.maximum(rest, (vecs @ unit(np.array([say(t) for t in NOT_QUITE[c]])).T).max(1))
-        chance = lambda rest: 1 / (1 + np.exp(-110 * (mine - rest) + 0.4))
+        chance = lambda rest, mine=mine: 1 / (1 + np.exp(-110 * (mine - rest) + 0.4))
         if c in MISTAKEN:
             other = near[c].max(1)
             if doubts is not None:
@@ -394,6 +404,10 @@ def picture_scores(vecs, custom=(), doubts=None):
             rest = np.maximum(rest, other - CLEAR)
         elif c in catalog.SCENES and PLAIN_MARGIN.get(c, CLEAR) is not None:
             rest = np.maximum(rest, plain - PLAIN_MARGIN.get(c, CLEAR))
+        if c == "drugs":
+            rest = np.maximum(rest, dim - CLEAR)
+            if doubts is not None:
+                doubts[c] = chance(rest, clear)
         out[c] = chance(rest)
     for t in custom:
         out["custom:" + t] = 1 / (1 + np.exp(-110 * ((vecs @ unit(np.array([say(t)])).T)[:, 0] - base.max(1)) + 0.4))

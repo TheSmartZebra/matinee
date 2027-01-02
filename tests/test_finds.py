@@ -6,7 +6,7 @@ from unittest import mock
 
 import numpy as np
 
-from matinee import finds, look, plan, scan, wrong
+from matinee import catalog, finds, look, plan, scan, wrong
 
 F, EVERY = 24, 12
 
@@ -98,6 +98,26 @@ class Mistaken(unittest.TestCase):
         for c in scan.MISTAKEN:
             self.assertIn(c, finds.BODY)
         self.assertEqual(set(scan.MISTAKEN), finds.BODY)
+
+    def test_vague_wordings(self):
+        for c, texts in scan.VAGUE.items():
+            self.assertTrue(set(texts) < set(catalog.SCENES[c][3]))   # never the only ones
+        say = lambda texts: np.array([axis(t) for t in texts])
+        every, seen = {}, np.zeros((3, 400), np.float32)
+        def axis(t):
+            plain = t.removeprefix("a photo of ").removeprefix("a movie scene showing ")
+            return np.eye(400)[every.setdefault(plain, len(every))]
+        with mock.patch.object(scan.models, "read", say):
+            scan.picture_scores(seen)   # every wording gets its own direction
+            seen[0, every["a person undressing"]] = 1
+            seen[1, every["a person using drugs"]] = 1
+            seen[2, every["a syringe"]] = 1
+            doubts = {}
+            got = scan.picture_scores(seen, (), doubts)
+        self.assertLess(got["passion"][0], .97)           # held back: nothing else about it fits
+        self.assertGreater(got["drugs"][1], .97)          # kept, as unsure
+        self.assertLess(doubts["drugs"][1], look.FLOORS["drugs"][0])
+        self.assertGreater(doubts["drugs"][2], .97)
 
     def test_certainty_is_one_scale(self):
         for c in ("nudity", "weapons", "kissing"):
