@@ -29,18 +29,50 @@ const count = l => l[0] === "yours" || l[0] === "joins" ? l[2].length : l[2].fil
 const toCheck = x => x.unsure && !byHand(x);   // the ones Matinee isn't sure of, until the person has said something
 let part = "all", leading = false;   // only what is seen or heard; the sliders for the time before
 const heard = x => x.mine ? x.way === "mute" : x.kind === "word" || x.kind === "sound";
-const rowsNow = () => { const l = (sorted().find(l => l[0] === tab) || sorted()[1])[2]; return l.filter(x => (part === "all" || tab === "joins" || (part === "unsure" ? toCheck(x) || x.unsure && x.ids.some(i => touched.has(i)) : heard(x) === (part === "sound"))) && !(hiding && looked(x) && keyOf(x) !== chosen)); };
+// Only some kinds or strengths, and another order. A scene counts with each of its parts
+const TYPES = ["Violence", "Scary", "Romance", "words", "Substances", "Themes", "More"];
+let only = new Set(), strong = new Set(), order = "time", sifting = false, siftOf = "";   // only: types, and single kinds as "type/kind"
+const typeOf = p => p.kind === "word" ? "words" : TYPES.includes((about.catalog.scenes[p.what] || [])[0]) ? about.catalog.scenes[p.what][0] : "More";
+const strengthOf = p => p.kind === "word" ? about.catalog.weight[p.what] || 1 : p.strength || 1;
+const partsOf = x => x.join || x.mine ? [] : x.parts || [x];
+const typed = p => !only.size || only.has(typeOf(p)) || only.has(typeOf(p) + "/" + p.what);
+const fitting = x => partsOf(x).filter(p => typed(p) && (!strong.size || strong.has(strengthOf(p))));
+const sifts = () => tab !== "joins" && (only.size || strong.size);
+const first_ = x => Math.min(TYPES.length, ...(sifts() ? fitting(x) : partsOf(x)).map(p => TYPES.indexOf(typeOf(p))));   // where it stands when grouped; one's own cuts come last
+const top_ = x => Math.max(0, ...(sifts() ? fitting(x) : partsOf(x)).map(strengthOf));
+const doubt = x => byHand(x) || x.mine ? 2 : x.unsure ? x.sure - 1 : x.sure;
+const ORDERS = { time: () => 0, strong: (a, b) => top_(b) - top_(a), long: (a, b) => (b.end - b.start) - (a.end - a.start), doubt: (a, b) => doubt(a) - doubt(b), type: (a, b) => first_(a) - first_(b) };
+const inOrder = l => { if (siftOf !== film.id) { siftOf = film.id; only = new Set(); strong = new Set(); } if (tab === "joins") return l; if (sifts()) l = l.filter(x => fitting(x).length); return order === "time" ? l : [...l].sort((a, b) => ORDERS[order](a, b) || a.start - b.start); };
+const rowsNow = () => inOrder(listed());
+const listed = () => { const l = (sorted().find(l => l[0] === tab) || sorted()[1])[2]; return l.filter(x => (part === "all" || tab === "joins" || (part === "unsure" ? toCheck(x) || x.unsure && x.ids.some(i => touched.has(i)) : heard(x) === (part === "sound"))) && !(hiding && looked(x) && keyOf(x) !== chosen)); };
 // What was looked at keeps a small mark, so that one can stop and go on another day
 let hiding = false, seen = new Set(), seenIn = "";
 const looked = x => { if (seenIn !== film.id) { seenIn = film.id; seen = new Set(film.seen); } return x.ids.every(i => seen.has(i)); };
 function look_(x) { if (looked(x)) return; for (const i of x.ids) seen.add(i); film.seen = [...seen]; clearTimeout(look_.soon); const these = seen; look_.now = () => { clearTimeout(look_.soon); look_.now = null; request("seen", { ids: [...these] }).catch(e => say(e.message)); }; look_.soon = setTimeout(() => look_.now && look_.now(), 400); }
 // What is changed of it: the picture, the sound or both
 const changes = x => x.way === "keep" || x.join ? "" : x.kind === "word" && film.settings.word_way !== "cut" || x.kind === "sound" || x.way === "mute" ? T.scenes.sound : ["blur", "soften"].includes(x.way) ? T.scenes.picture : "";
+function again_() { limit = ROWS; $("#list").scrollTop = 0; lists(); }
+function toggle(set, k) { if (!set.delete(k)) set.add(k); }
+// What can be shown, each with how often it is in this list
+function sieve() {
+  const parts = listed().flatMap(partsOf), n = (f) => parts.filter(f).length, box = (on, name, count, f, cls) => el("label", { class: "tick " + (cls || "") }, el("input", { type: "checkbox", checked: on, onchange: f }), el("span", {}, name, el("span", { class: "dim small num" }, " ", count)));
+  const kindName = (t, k) => t === "words" ? (about.catalog.words[k] || [T.goes.own])[0] : (about.catalog.scenes[k] || [0, k.replace(/^custom:/, "")])[1];
+  const now = rowsNow(), ids = f => [...new Set(now.flatMap(fitting).filter(f).map(p => p.id))], all = v => guard(async () => { const l = ids(p => v === "keep" ? p.way !== "keep" : !p.on); if (!l.length) return; pick(l, v); later(T.sift.did(l.length)); });
+  return el("div", { class: "sieve", role: "group", "aria-label": T.sift.show },
+    el("b", { class: "small" }, T.sift.type), TYPES.map(t => {
+      const c = n(p => typeOf(p) === t); if (!c && ![...only].some(k => k.split("/")[0] === t)) return null;
+      const kinds = [...new Set(parts.filter(p => typeOf(p) === t).map(p => p.what))], open = [...only].some(k => k.startsWith(t + "/"));
+      return el("div", {}, box(only.has(t), T.sift.types[t], c, () => { for (const k of [...only]) if (k.startsWith(t + "/")) only.delete(k); toggle(only, t); again_(); }),
+        kinds.length > 1 ? el("details", { open }, el("summary", { class: "small", "aria-label": T.sift.in(tr(T.sift.types[t])) }, T.sift.finer), kinds.map(k => box(only.has(t + "/" + k), kindName(t, k), n(p => typeOf(p) === t && p.what === k), () => { only.delete(t); toggle(only, t + "/" + k); again_(); }, "small"))) : null);
+    }),
+    el("b", { class: "small" }, T.sift.strength), el("div", { class: "seg", role: "group", "aria-label": T.sift.strength }, [1, 2, 3, 4].map(k => el("button", { "aria-pressed": String(strong.has(k)), onclick: () => { toggle(strong, k); again_(); } }, T.strength[k]))),
+    sifts() ? el("div", { class: "row wrap" }, el("button", { onclick: all("keep") }, T.sift.keep(ids(() => true).length)), el("button", { onclick: all("remove") }, T.sift.cut(ids(() => true).length)), el("button", { class: "plain link small", onclick: () => { only = new Set(); strong = new Set(); again_(); } }, T.sift.clear)) : null);
+}
 function sift() {
   const L = about.app.lead, here = (sorted().find(l => l[0] === tab) || sorted()[1])[2], n = here.filter(looked).length, open = here.filter(toCheck).length;
   rebuild($("#sift"), () => $("#sift").replaceChildren(tab === "joins" ? "" : el("div", { class: "seg", role: "group", "aria-label": T.scenes.part }, [["all", T.scenes.all], ["picture", T.scenes.picture], ["sound", T.scenes.sound], ...(open || part === "unsure" ? [["unsure", T.scenes.unsure(open)]] : [])].map(([k, t]) => el("button", { ...(k === "unsure" ? { title: T.scenes.unsureWhy, "aria-label": T.scenes.unsureWhat(open) } : {}), "aria-pressed": String(part === k), onclick: () => { part = k; limit = ROWS; $("#list").scrollTop = 0; lists(); } }, t))),
     el("span", { class: "row" }, n || hiding ? el("button", { class: "small", "aria-pressed": String(hiding), title: T.scenes.hideWhat, "aria-label": T.scenes.hide(n), onclick: () => { hiding = !hiding; limit = ROWS; lists(); } }, T.scenes.hid(n)) : null,
-      tab === "joins" ? null : el("button", { class: "small num", "aria-expanded": String(leading), title: T.lead.what, onclick: () => { leading = !leading; sift(); } }, T.lead.open(L.picture, L.sound))), ...(leading && tab !== "joins" ? [el("div", { class: "leads" }, leadSliders())] : [])));
+      tab === "joins" ? null : el("button", { class: "small num", "aria-expanded": String(leading), title: T.lead.what, onclick: () => { leading = !leading; sift(); } }, T.lead.open(L.picture, L.sound))), ...(tab === "joins" ? [] : [el("div", { class: "row orders" }, el("button", { class: "small", "aria-expanded": String(sifting), onclick: () => { sifting = !sifting; sift(); } }, sifts() ? T.sift.some(only.size + strong.size) : T.sift.show), el("label", { class: "small" }, T.sift.sort, " ", el("select", { onchange: e => { order = e.target.value; again_(); } }, Object.keys(ORDERS).map(k => el("option", { value: k, selected: order === k }, T.sift.orders[k])))))]), ...(sifting && tab !== "joins" ? [sieve()] : []), ...(leading && tab !== "joins" ? [el("div", { class: "leads" }, leadSliders())] : [])));
 }
 
 function turnTo(k) { tab = k; limit = ROWS; chosen = ""; touched.clear(); sortedFor = null; $("#list").scrollTop = 0; lists(); }
@@ -62,8 +94,12 @@ function rows() {
     if (!first) for (const b of n.querySelectorAll("button,select")) b.tabIndex = -1;   // one stop for the Tab key; the arrows do the rest
     return n;
   });
+  if (order === "type" && tab !== "joins") for (let i = next.length - 1; i >= 0; i--) {   // a heading over each group
+    const t = first_(all[i]); if (i && first_(all[i - 1]) === t) continue;
+    const k = "head-" + t; next.splice(i, 0, had.get(k) || el("div", { "data-k": k, class: "headed" }, TYPES[t] ? T.sift.types[TYPES[t]] : T.scenes.yours));
+  }
   if (tab === "yours" && Object.keys(film.settings.picks).length) next.unshift(had.get("clear") || el("div", { "data-k": "clear", class: "clear" }, el("button", { class: "plain link small", onclick: guard(() => change({ picks: Object.fromEntries(Object.keys(film.settings.picks).map(k => [k, null])) })) }, "Clear my choices")));
-  if (!all.length) next.push(el("p", { class: "dim none" }, part === "unsure" ? T.scenes.allSure : (sorted().find(l => l[0] === tab) || [])[3]));
+  if (!all.length) next.push(el("p", { class: "dim none" }, sifts() ? T.sift.none : part === "unsure" ? T.scenes.allSure : (sorted().find(l => l[0] === tab) || [])[3]));
   next.forEach((e, i) => { if (box.children[i] !== e) box.insertBefore(e, box.children[i] || null); });
   while (box.children.length > next.length) box.lastChild.remove();
   if (was && !was.isConnected) { const n = [...box.children].find(e => e.dataset.k === was.dataset.k) || box.querySelector(".scene"); if (n) ([...n.querySelectorAll("button,select")].find(b => who(b) === who(a)) || n.querySelector("button")).focus({ preventScroll: true }); }

@@ -849,7 +849,7 @@ def about():
     return {"version": VERSION, "fresh": APP["told"] != VERSION, "ask_language": not (lib or APP["language"] or APP["language_asked"] or installed_language()), "movies": sorted(lib, key=lambda m: -m["when"]), "job": JOBS.view(), "app": APP, "used": used, "space": gb(LIB),
             "providers": [{"id": k, "name": v["name"], "note": v["note"], "ready": bool(judge.local_files()) if k == "local" else bool(judge.claude_path()) if k == "claude-code" else bool(load_key(k)) or k == "custom", "model": APP["models"].get(k) or v["model"]} for k, v in judge.PROVIDERS.items()],
             "learned": LEARN.count(), "update": news.newer() if APP["updates"] else None, "can_update": bool(update.here()), "update_failed": update.FAILED, "ending": media.ENDING, "can_run_local": judge.engine_works(), "picker": bool(window.CHOOSE), "window": window.KIND,
-            "catalog": {"blind": [k for k, v in catalog.SCENES.items() if k not in ("flashing", "loud") and not v[3] and not v[4]], "scenes": {k: v[:3] for k, v in catalog.SCENES.items()}, "words": {k: v[:2] for k, v in catalog.WORDS.items()}, "presets": catalog.PRESETS, "fears": fears.listed(), "examples": tongues.EXAMPLES}}
+            "catalog": {"blind": [k for k, v in catalog.SCENES.items() if k not in ("flashing", "loud") and not v[3] and not v[4]], "scenes": {k: v[:3] for k, v in catalog.SCENES.items()}, "words": {k: v[:2] for k, v in catalog.WORDS.items()}, "weight": catalog.WEIGHT, "presets": catalog.PRESETS, "fears": fears.listed(), "examples": tongues.EXAMPLES}}
 
 
 HALL = stream.Hall()

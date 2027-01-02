@@ -50,6 +50,7 @@ SCENES = {
     "flashing": ("Senses", "Flashing lights", "Rapid flashes or strobes (a help, not a medical test)", [], []),
     "loud": ("Senses", "Sudden loud noises", "Bangs and jump-scare stings. These are softened, not cut", [], []),
 }
+WEIGHT = {"fword": 4, "slurs": 4, "strong": 3, "sexual": 3, "deity": 2, "mild": 2}   # other words count 1
 STRENGTHS = {1: "very mild", 2: "mild", 3: "moderate", 4: "severe"}
 
 E1, V = r"\w*", r"[aeiou*@#$!-]"

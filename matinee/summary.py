@@ -20,7 +20,6 @@ AREAS = {   # what the scan's groups are called here, their colour, and somethin
     "Substances": ("Alcohol, drugs and smoking", "#8a5a00", "What does the film leave out about drinking, smoking or drugs?"),
     "Themes": ("Mature themes", "#1d7360", "Was something sad or unfair? What would you have done?"),
 }
-WEIGHT = {"fword": 4, "slurs": 4, "strong": 3, "sexual": 3, "deity": 2, "mild": 2}   # other words count 1
 
 # Colour is for the screen and for the dots. On paper nothing is filled, so a black and white print takes little ink.
 STYLE = """@page{size:auto;margin:14mm}*{box-sizing:border-box}body{font:14px/1.45 "Segoe UI",system-ui,-apple-system,"Noto Sans",sans-serif;color:#16202c;background:#fff;max-width:800px;margin:0 auto;padding:22px}
@@ -67,7 +66,7 @@ def _level(xs, f):
     if not xs:
         return 0
     words = xs[0]["kind"] == "word"
-    top = max(WEIGHT.get(x["what"], 1) if words else x.get("strength", 0) for x in xs)
+    top = max(catalog.WEIGHT.get(x["what"], 1) if words else x.get("strength", 0) for x in xs)
     much = len(xs) > 15 if words else sum(b - a for a, b in _moments(xs, f)) > 240
     return max(1, min(5, top + much))
 

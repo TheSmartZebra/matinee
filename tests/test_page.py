@@ -180,6 +180,47 @@ class Editor(unittest.TestCase):
             self.assertEqual(app.APP["told"], app.VERSION)
         app.save_app()
 
+    def test_show_and_sort(self):
+        m = app.movie(self.ids[0])
+        was = m.quick
+        m.quick = [{"frames": [k * 96, k * 96 + 96], "stills": [], "scores": {what: 0.99}, "where": {what: list(range(k * 8, k * 8 + n))}} for k, (what, n) in enumerate((("fighting", 1), ("kissing", 7), ("alcohol", 3), ("nudity", 5)))]
+        m.folder.write("quick.json", m.quick)
+        m.found = None
+        m.change({**app.fresh_settings(), "preset": "custom", "scenes": {**dict.fromkeys(app.fresh_settings()["scenes"], 0), "fighting": 4, "kissing": 4, "alcohol": 4, "nudity": 4}})
+        try:
+            self.page.ask(go=self.url)
+            self.page.until("document.querySelector('.lib')")
+            self.open(0)
+            shown = lambda: self.page.js("return [...document.querySelectorAll('#list .scene')].map(e => rowsNow().find(x => keyOf(x) === e.dataset.k).what)")
+            tick = lambda t: self.page.js(f"[...document.querySelectorAll('.sieve label')].find(l => l.textContent.startsWith({t!r})).querySelector('input').click()")
+            sort = lambda k: self.page.js(f"const s = document.querySelector('.orders select'); s.value = '{k}'; s.dispatchEvent(new Event('change'))")
+            self.assertEqual(shown(), ["fighting", "kissing", "alcohol", "nudity"])
+            sort("long")
+            self.assertEqual(shown(), ["kissing", "nudity", "fighting", "alcohol"])   # equally long ones stay in the film's order
+            sort("type")
+            self.assertEqual(shown(), ["fighting", "kissing", "nudity", "alcohol"])
+            self.assertEqual(self.page.js("return [...document.querySelectorAll('.headed')].map(e => e.textContent)"), ["Violence and gore", "Sex, romance and nudity", "Alcohol, drugs and smoking"])
+            self.page.js("document.querySelector('.orders button').click()")
+            tick("Sex, romance")
+            self.assertEqual(shown(), ["kissing", "nudity"])
+            tick("Nudity")
+            self.assertEqual(shown(), ["nudity"])
+            tick("Nudity")
+            tick("Sex, romance")
+            self.page.js("[...document.querySelectorAll('.sieve button')].find(b => b.textContent === 'Keep all 2').click()")
+            self.page.until("!lines_.size")
+            keep = {x["what"]: x["way"] for x in m.view()["found"]}
+            self.assertEqual(keep, {"fighting": "cut", "kissing": "keep", "alcohol": "cut", "nudity": "keep"})
+            self.page.js("undo()")
+            self.page.until("!lines_.size && !Object.keys(film.settings.picks).length")
+            self.page.js("[...document.querySelectorAll('.sieve button')].find(b => b.textContent === 'Show everything').click()")
+            self.assertEqual(len(shown()), 4)
+            sort("time")
+        finally:
+            m.quick = was
+            m.folder.write("quick.json", was)
+            m.found = None
+
     def test_every_kind_of_change(self):
         """One of each, asked for at once with slow answers, and then home right away."""
         x = self.found()

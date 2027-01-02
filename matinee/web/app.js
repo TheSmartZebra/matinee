@@ -19,6 +19,7 @@ const say = (t, calm) => {
   for (const x of document.querySelectorAll(".note")) x.remove();
   if (t) d.open ? d.append(note()) : n.append(note());
 };
+const later = t => say(t, true);   // good news
 // What works clears the message from before, but never one that came up meanwhile.
 const guard = f => async (...a) => { const n = said; try { const x = await f(...a); if (said === n) say(""); return x; } catch (e) { say(e.message); } };
 // A question in the window itself. Gives true or false; Escape is always the harmless answer. Without "no" it only tells something.

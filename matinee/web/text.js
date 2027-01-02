@@ -32,6 +32,12 @@ const T = {
     head: "Scenes", limits: "What’s removed", part: "Picture or sound", all: "All", picture: "Picture", sound: "Sound", which: "Which scenes", unsure: n => `Check ${n}`, unsureWhat: n => `Needs a look: ${n}`, unsureWhy: "Matinee isn’t sure of these. They are removed until you say otherwise.", allSure: "None left to check here.", goes: "removed", stays: "stays", mute: "Mute", seen: "looked at", hide: n => `Hide ${n} looked at`, hid: n => `Hide ✓ ${n}`, hideWhat: "What you looked at has a small tick. Hide it to go on where you stopped.", yours: "Yours", noYours: "What you cut, keep or change by hand is listed here.",
     back: "Leave it to the limits", peek: "This scene as it is in the film, whatever you chose", add: "Add your own cut",
   },
+  sift: {
+    show: "Show", some: n => `Show (${n})`, sort: "Sort", type: "Type of scene", strength: "How strong", finer: "Choose more exactly", in: t => `Kinds of ${t}`, clear: "Show everything", none: "No scene here fits what you chose under Show.",
+    types: { Violence: "Violence and gore", Scary: "Frightening and intense", Romance: "Sex, romance and nudity", words: "Bad language", Substances: "Alcohol, drugs and smoking", Themes: "Mature themes", More: "Other" },
+    orders: { time: "Time in the film", strong: "Strongest first", long: "Longest first", doubt: "Least sure first", type: "By type" },
+    keep: n => `Keep all ${n}`, cut: n => `Cut all ${n}`, did: n => `${n} changed. You can undo this.`,
+  },
   goes: {   // what goes, in six rows
     rows: { words: "Bad language", Romance: "Sex, romance and nudity", Violence: "Violence and gore", Scary: "Frightening and intense", Substances: "Alcohol, drugs and smoking", More: "More" },
     levels: { 0: "Keep", 2: "Moderate and severe only", 3: "Mild and up", 4: "All" }, extreme: "Severe only", mixed: "Mixed", as: age => `As for ${age}`, how: what => `How much is removed: ${what}`,
@@ -113,6 +119,7 @@ const T = {
       "The scenes stand in a list beside the film, and you can undo and redo. Press ? to see the keys.",
       "Fewer wrong results. Films you scanned before stay as they are; open one and choose “See what would change” to check it again.",
       "In new films, flashing lights and sudden loud sounds are off until you switch them on in Settings. Switch flashing lights on if someone watching has epilepsy.",
+      "Show only some types of scenes, such as violence or sexual scenes, and sort the list. Keep or cut all of a type at once.",
       "The parent’s summary shows at a glance what is in the film and what is left after your edit."],
     on: "Tell me when there is a newer version", here: v => `This is version ${v}.`, there: v => `There is a newer Matinee: version ${v}.`, site: "Open the website", off: "Don’t tell me any more",
   },

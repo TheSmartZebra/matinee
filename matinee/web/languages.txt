@@ -3003,3 +3003,57 @@ fr · en cours
 = · still to come
 es · pendiente
 fr · à venir
+= Show ({0})
+es Mostrar ({0})
+fr Afficher ({0})
+= Sort
+es Ordenar
+fr Trier
+= Type of scene
+es Tipo de escena
+fr Type de scène
+= How strong
+es Intensidad
+fr Intensité
+= Choose more exactly
+es Elegir con más detalle
+fr Choisir plus précisément
+= Kinds of {0}
+es Tipos de {0}
+fr Types de {0}
+= Show everything
+es Mostrar todo
+fr Tout afficher
+= No scene here fits what you chose under Show.
+es Ninguna escena de aquí coincide con lo elegido en Mostrar.
+fr Aucune scène ici ne correspond à votre choix sous Afficher.
+= Other
+es Otros
+fr Autres
+= Time in the film
+es Orden de la película
+fr Ordre du film
+= Strongest first
+es Más intensas primero
+fr Les plus fortes d’abord
+= Longest first
+es Más largas primero
+fr Les plus longues d’abord
+= Least sure first
+es Más dudosas primero
+fr Les moins sûres d’abord
+= By type
+es Por tipo
+fr Par type
+= Keep all {#0}
+es Dejar todas ({0})
+fr Tout garder ({0})
+= Cut all {#0}
+es Cortar todas ({0})
+fr Tout couper ({0})
+= {#0} changed. You can undo this.
+es {0} cambios. Puedes deshacerlo.
+fr {0} modifiées. Vous pouvez annuler.
+= Show only some types of scenes, such as violence or sexual scenes, and sort the list. Keep or cut all of a type at once.
+es Muestra solo algunos tipos de escenas, como violencia o escenas sexuales, y ordena la lista. Deja o corta todas las de un tipo a la vez.
+fr Affichez seulement certains types de scènes, comme la violence ou les scènes sexuelles, et triez la liste. Gardez ou coupez toutes celles d’un type en une fois.
