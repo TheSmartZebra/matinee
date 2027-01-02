@@ -136,7 +136,7 @@ class Helpers(unittest.TestCase):
                 with self.assertRaises(judge.AtHome):
                     app.post("app", {**mine, "url": "http://other:1/v1"})
                 app.APP.update(home_http="")   # as 1.0.0 left it
-                m = mock.Mock(info={"aindex": None, "audio": []}, id="x")
+                m = mock.Mock(info={"aindex": None, "audio": []}, id="x", folder=Path(t), settings={})
                 with mock.patch.object(app.JOBS, "start") as start:
                     with self.assertRaises(judge.AtHome) as e:
                         app.start_scan(m, only_review=True)

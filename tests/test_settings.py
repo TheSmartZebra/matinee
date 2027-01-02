@@ -177,7 +177,7 @@ class Settings(unittest.TestCase):
                 m.data, m.found, m.plan, m.settings = {"frames": 216}, None, None, new
                 if marks is not None:
                     m.folder.write("marks.json", marks)
-                with mock.patch.object(app.plan, "findings", lambda *a, **k: [dict(x)]), mock.patch.object(app.plan, "make", lambda *a: {"cuts": []}), mock.patch.object(app.story, "about", lambda *a: {}), mock.patch.object(app.media, "fps", lambda i: 24):
+                with mock.patch.object(app.plan, "findings", lambda *a, **k: [dict(x)]), mock.patch.object(app.plan, "make", lambda *a: {"cuts": []}), mock.patch.object(app.story, "about", lambda *a: {}), mock.patch.object(app.plan, "Seams", lambda *a: None), mock.patch.object(app.media, "fps", lambda i: 24):
                     m.edit()
                 self.assertEqual((m.settings["picks"], list(m.folder.read("marks.json"))), ({"a": "keep"}, ["a"]))
 

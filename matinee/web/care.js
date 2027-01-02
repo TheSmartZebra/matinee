@@ -8,7 +8,7 @@ function flashWarning() {
   const left = all.filter(x => !calmed(x)), soft = all.filter(x => film.plan.evened.some(c => c.ids.includes(x.id))).length, cut = all.length - left.length - soft;
   const go = (level, way) => guard(async () => {
     const s = film.settings, scenes = level && s.scenes.flashing >= 3 || s.scenes.flashing === level ? {} : { preset: "custom", scenes: { ...s.scenes, flashing: level } };
-    await change({ settings: { ...scenes, flash_way: way }, picks: Object.fromEntries(all.map(x => [x.id, null])) }); limits();
+    await change({ settings: { ...scenes, flash_way: way }, picks: Object.fromEntries(all.map(x => [x.id, null])) });
   });
   return el("div", { class: "advice" }, el("b", {}, "Flashing lights"),
     el("p", { class: "small" }, `${pl(all.length, "place in this film flashes", "places in this film flash")} in a way that can trigger seizures in people with photosensitive epilepsy: ${times(all)}.`),

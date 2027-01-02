@@ -117,6 +117,11 @@ class Learn:
         with self.lock:
             (media.ROOT / "learn.json").unlink(missing_ok=True)
 
+    def answered(self):
+        """Has a question ever been answered? Then someone uses this."""
+        d = self._read()
+        return bool(d["no"]) or any(d["always"].values())
+
     def count(self):
         d = self._read()
         return len(d["seen"]) + sum(map(len, d["always"].values()))

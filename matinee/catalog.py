@@ -35,7 +35,7 @@ SCENES = {
 
     "alcohol": ("Substances", "Alcohol", "Drinking, drunkenness, bars", ["people drinking alcohol", "a bar with bottles of liquor", "a drunk person", "a glass of wine"], []),
     "smoking": ("Substances", "Smoking", "Cigarettes, cigars, pipes, vaping", ["a person smoking a cigarette", "a person smoking a cigar or pipe"], []),
-    "drugs": ("Substances", "Drugs", "Drug use, dealing, pills", ["a person using drugs", "a person snorting powder", "a pile of pills"], []),
+    "drugs": ("Substances", "Drugs", "Drug use, dealing, pills", ["a person using drugs", "a person snorting powder", "a bottle of pills", "medicine pills close up", "pills on a table", "white tablets and capsules", "a syringe", "drug paraphernalia", "a cannabis joint", "marijuana buds", "a person smoking marijuana", "a water bong"], []),
     "gambling": ("Substances", "Gambling", "Casinos, betting, card games for money", ["people gambling in a casino", "people playing poker for money"], []),
 
     "sadness": ("Themes", "Grief and sadness", "Crying, funerals, loss of a parent or pet", ["a person crying", "a funeral", "a grieving person"], ["Crying, sobbing", "Sad music"]),
@@ -97,12 +97,13 @@ def _words(*on):
 
 
 ALL = tuple(WORDS)
+LITTLE_1_0 = _words("fword", "slurs", "strong", "sexual", "deity", "mild", "threat", "body", "insult", "substance")   # Age 6 before 1.1.0
 PRESETS = {
     "toddler": {"name": "Age 3", "note": "Only the gentlest moments stay. Grown-up films get very short.",
                 "scenes": _limits(violence=4, scary=4, romance=4, substances=4, themes=3, senses=4, sadness=3, affection=1), "words": _words(*ALL)},
     "little": {"name": "Age 6", "note": "Cartoon-level bumps are fine. Nothing frightening, no swearing at all.",
                "scenes": _limits(violence=3, scary=3, romance=3, substances=3, themes=2, senses=3, weapons=2, disaster=2, blood=4, kissing=2, affection=0, nudity=4, sex=4, passion=4, innuendo=4, selfharm=4, drugs=4),
-               "words": _words("fword", "slurs", "strong", "sexual", "deity", "mild", "threat", "body", "insult", "substance")},
+               "words": _words("fword", "slurs", "strong", "sexual", "deity", "mild")},
     "kid": {"name": "Age 9", "note": "Adventure stays. Gore, terror, bedrooms and swearing go.",
             "scenes": _limits(violence=2, scary=2, romance=3, substances=2, themes=1, senses=2, blood=3, torture=4, affection=0, kissing=1, nudity=4, sex=4, passion=4, innuendo=3, selfharm=4, drugs=3, weapons=1, war=1),
             "words": _words("fword", "slurs", "strong", "sexual", "deity", "mild")},

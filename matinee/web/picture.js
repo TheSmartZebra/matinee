@@ -83,24 +83,9 @@ const WATCHING = () => window.chrome ? "Skips, silences and softens as it plays,
   : "Skips and silences as it plays, in a light copy of the picture. Loud sounds aren’t turned down here. Words known only from the subtitles are silenced at an estimated moment. To judge a join, use “Preview join”.";
 
 // --- in the list ---
-const VEILED = T.ways.key;
 const MINE = { cut: "Your own cut", mute: "Your own silence", calm: "Made calmer by you", blur: "Blurred by you", "blur-low": "Blurred by you, sound lowered", "blur-off": "Blurred by you, without sound" };
 const CHOSEN = { cut: " Removed by you.", blur: " Blurred by you.", "blur-low": " Blurred by you.", "blur-off": " Blurred by you.", calm: " Made calmer by you.", mute: " Voices taken out by you.", soften: " Light evened out by you.", keep: " Kept by you." };
 const veiled = w => w === "calm" || w === "mute" || w === "soften" || w.startsWith("blur");
-const mineIn = k => film.settings.mine.filter(m => k === (m.way !== "mute" && veiled(m.way) ? "veiled" : "going"));
-function softened() {   // a list of its own, as long as there is something in it
-  const l = moments(film.found.filter(x => veiled(x.way))), more = mineIn("veiled").length;
-  if (l.length + more) return [["veiled", T.ways.tab, l, more]];
-  if (tab === "veiled") tab = "going";
-  return [];
-}
-function choices(x, what) {   // Keep and Remove as ever; the rarer ways are one step further
-  const at = wayId(x.way), more = WAYS.filter(w => w.look === "more" && w.fits(x)), changed = more.some(w => w.id === at), soft = x.kind === "sound";
-  const b = (id, t, cls) => el("button", { class: cls || "", "aria-label": `${t} ${what}`, "aria-pressed": String(at === id), onclick: () => pick(x.ids, id) }, t);
-  return [x.way.startsWith("blur") || at === "calm" || at === "soften" ? el("button", { "aria-label": "Preview " + what, onclick: preview({ a: x.start, b: Math.min(x.end, x.start + 20) }, "As it will be in the finished film") }, "Preview") : null,
-    more.length ? el("select", { class: changed ? "on" : "", "aria-label": T.ways.of(what), onchange: e => e.target.value && pick(x.ids, e.target.value) }, el("option", { value: "", selected: !changed }, T.ways.another), more.map(w => el("option", { value: w.id, selected: at === w.id, title: w.note }, w.say(x)))) : null,
-    el("div", { class: "seg" }, b("keep", "Keep"), b("remove", soft ? T.review.soften : "Remove", soft ? "" : "cut"))];
-}
 const options = (x, what) => x.way.startsWith("blur") ? el("div", { class: "row opts" },
   el("select", { "aria-label": "Sound of " + what, onchange: e => pick(x.ids, e.target.value) }, SOUNDS.map(([v, t]) => el("option", { value: v, selected: x.way === v }, t))),
   el("button", { "aria-label": "Choose what to hide in " + what, onclick: () => partDialog(x) }, "Only a part…")) : null;
@@ -149,7 +134,7 @@ function partDialog(x) {
   prev.onclick = () => shot(n - 1); next.onclick = () => shot(n + 1);
   const send = what => guard(async e => {
     const t = e.currentTarget, was = t.textContent, all = [go, none, prev, next]; all.forEach(y => { y.disabled = true; }); t.textContent = "Following it…"; out.textContent = "This takes about as long as the shot.";
-    try { film = await api("box", { id: film.id, at: what ? at * film.every : shots[n][0], ...(what ? { box } : {}) }); results(); snap(); }
+    try { remember("box"); film = await api("box", { id: film.id, at: what ? at * film.every : shots[n][0], ...(what ? { box } : {}) }); results(); snap(); }
     finally { const mine = box, k = at; t.textContent = was; all.forEach(y => { y.disabled = false; }); shot(n); if (what && !mark()) { box = mine; time.value = k; place(k); show(); } }
   });
   go.onclick = send(true); none.onclick = send(false);

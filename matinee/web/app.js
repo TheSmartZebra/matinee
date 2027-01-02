@@ -1,7 +1,7 @@
 "use strict";
 const key = location.hash.slice(1) || sessionStorage.key0 || "";
 sessionStorage.key0 = key;
-let about, film, tab = "going", poll, clipMode = null, limit = 150, dir = "";
+let about, film, poll, clipMode = null, dir = "";
 
 async function api(path, body, asked) {
   const r = await fetch("/api/" + path, body === undefined ? { headers: { "x-matinee": key } } : { method: "POST", headers: { "x-matinee": key, "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -52,13 +52,13 @@ async function home() {
     el("div", {}, el("h1", {}, "Pick a film to make family-friendly"),
       el("p", { class: "lead" }, "Matinee watches and listens to a film you own, shows you everything it found, and makes a new copy without the parts you don’t want. Your original is never changed, and the film is never sent online. Only an online reviewer, if you choose one, gets small stills and lines of dialogue.")),
     newer(),
-    el("div", { class: "browser", id: "browser" }),
     about.job && about.job.state === "running" && about.job.movie ? el("div", { class: "busy" }, el("span", { class: "grow" }, `${TITLES[about.job.kind]}: ${about.job.name}, ${Math.floor(about.job.part * 100)}%`), el("button", { onclick: guard(() => openId(about.job.movie)) }, "Show progress")) : null,
-    about.movies.length ? el("div", {}, el("div", { class: "row", style: { marginBottom: "10px" } }, el("h2", {}, "Films you’ve opened"), el("span", { class: "dim small" }, size(about.space) + " of working files")),
-      el("div", { class: "lib" }, about.movies.map(m => el("div", {},
+    about.movies.length ? el("div", {}, el("div", { class: "row", style: { marginBottom: "10px" } }, el("h2", {}, "Films you’ve opened"), el("span", { class: "dim small" }, size(about.space) + " of working files"), about.movies.length > 4 ? el("button", { class: "plain link small", style: { marginLeft: "auto" }, onclick: e => { $(".lib").classList.remove("few"); e.currentTarget.remove(); } }, `Show all ${about.movies.length}`) : null),
+      el("div", { class: "lib few" }, about.movies.map(m => el("div", {},
         el("button", { class: "pic", "aria-label": "Open " + m.name, style: m.scanned ? { backgroundImage: `url("/media/${m.id}/stills/${String(Math.round(m.duration * .3) * 2).padStart(6, "0")}.jpg?k=${encodeURIComponent(key)}")` } : {}, onclick: guard(() => openId(m.id)) }),
         el("div", { class: "cap" }, el("div", {}, el("span", { raw: true }, m.name), el("div", { class: "dim small" }, clock(m.duration) + (m.here ? m.scanned ? "" : ", not scanned yet" : m.changed ? ", file has changed" : ", file moved or deleted"))),
-          el("button", { class: "plain dim", title: "Forget this film and delete Matinee’s working files. The film itself stays.", "aria-label": "Forget " + m.name, onclick: guard(async () => { if (await ask(`Forget “${m.name}”?`, "Matinee’s working files and your choices for it are deleted. The film itself stays.", "Forget", "Cancel")) { await api("forget", { id: m.id }); home(); } }) }, "✕")))))) : null));
+          el("button", { class: "plain dim", title: "Forget this film and delete Matinee’s working files. The film itself stays.", "aria-label": "Forget " + m.name, onclick: guard(async () => { if (await ask(`Forget “${m.name}”?`, "Matinee’s working files and your choices for it are deleted. The film itself stays.", "Forget", "Cancel")) { await api("forget", { id: m.id }); home(); } }) }, "✕")))))) : null,
+    el("div", { class: "browser", id: "browser" })));
   guard(browse)(dir);
   if (about.job && about.job.state === "running" && about.job.kind === "download") helperDialog();
 }
@@ -74,12 +74,24 @@ async function browse(d) {
 }
 // The system's own file window. Nothing chosen gives "".
 async function choose(b, what) { b.disabled = true; try { return (await api("pick", what)).path; } finally { b.disabled = false; b.focus(); } }
-async function openPath(p) { film = await api("open", { path: p }); show(); }
-async function openId(id) { film = await api("movie?id=" + id); show(); }
+async function openPath(p) { film = await opening(api("open", { path: p })); show(); }
+async function openId(id) { film = await opening(api("movie?id=" + id)); show(); }
+// The first time an older film is opened, its scenes are judged again; that takes some seconds, so the page says so
+async function opening(asked) {
+  let done = false, told = false;
+  (async () => {
+    while (!told) {
+      await new Promise(r => setTimeout(r, 500)); if (done) return;
+      const on = (await api("judging")).on; if (done) return;
+      if (on) { told = true; stopPlayer(); $("#main").replaceChildren(el("div", { class: "wait", role: "status" }, el("h1", {}, T.again.head), el("p", {}, T.again.what), el("p", { class: "dim" }, T.again.stays), el("div", { class: "bar going" }, el("i")))); }
+    }
+  })().catch(() => {});
+  try { return await asked; } catch (e) { done = true; if (told) await home(); throw e; } finally { done = true; }
+}
 
 // --- one film ---
 function show() {
-  limit = 150; clipMode = null; $("#crumb").textContent = film.name; helper();
+  tab = "going"; limit = ROWS; clipMode = null; $("#crumb").textContent = film.name; helper();
   const j = film.job;
   if (j && j.state === "running") return waiting(j);
   film.scanned ? editor() : before();
@@ -125,7 +137,7 @@ function waiting(j) {
   stopPlayer(); const ending = j.kind === "scan" ? "Stopping. What is done so far is kept, so this can take a minute." : "Stopping at the next safe moment…";
   const left = el("p", { class: "dim num" }), note = el("p", { class: "dim small", style: { minHeight: "20px" } }), stop = el("button", { onclick: guard(async () => { stop.disabled = true; stop.textContent = "Stopping…"; left.textContent = ending; await api("stop", {}); }) }, "Stop");
   const rows = j.stages.map(s => ({ pc: el("span", { class: "dim num", style: { textAlign: "right" } }), bar: el("i") }));
-  $("#main").replaceChildren(el("div", { class: "wait" }, el("h1", {}, TITLES[j.kind]), left, j.stages.map((s, i) => el("div", { class: "stage" }, el("span", {}, s.name), rows[i].pc, el("div", { class: "bar" }, rows[i].bar))), note, stop));
+  $("#main").replaceChildren(el("div", { class: "wait" }, el("h1", {}, TITLES[j.kind]), el("p", { raw: true }, film.name), left, j.stages.map((s, i) => el("div", { class: "stage" }, el("span", {}, s.name), rows[i].pc, el("div", { class: "bar" }, rows[i].bar))), note, stop));
   const draw = j => {
     left.textContent = j.stopping || stop.disabled ? ending : j.left == null ? "Working out how long this takes…" : "About " + long(j.left) + " left";
     j.stages.forEach((s, i) => { rows[i].pc.textContent = s.part >= 1 ? "Done" : Math.floor(s.part * 100) + "%"; rows[i].bar.style.transform = `scaleX(${s.part})`; });
@@ -147,62 +159,58 @@ function waiting(j) {
 }
 
 // --- the editor ---
-const HOW = ["Keep all", "Remove extreme", "Remove strong", "Remove mild", "Remove any hint"];
-// Some kinds, and "extreme", only a second look can tell. Flashes and bangs are measured, and never extreme.
-const how_far = (id, n) => ["flashing", "loud"].includes(id) && +n === 1 ? "Keep all" : HOW[n] + (+n && !film.reviewed && (+n === 1 || about.catalog.blind.includes(id)) ? " (needs a second look)" : "");
+let face_ = "scenes";   // what stands beside the video: the scenes, or the limits
 function editor() {
-  $("#main").replaceChildren(el("div", { class: "edit" }, el("aside", { class: "limits", id: "limits" }), el("div", { class: "work" },
-    el("div", { class: "sum", id: "sum" }),
-    el("div", { class: "stagebox" },
-      el("div", {}, screen_(),
-        el("div", { class: "under" }, el("div", { class: "seg", id: "how" }), el("div", { class: "seg", id: "cc" }), el("span", { class: "dim small", id: "clipnote" }))),
-      el("div", { class: "side", id: "side" })),
-    el("div", { class: "strip", id: "strip", tabIndex: 0, role: "slider", "aria-label": "Place in the film", "aria-valuemin": 0, "aria-valuemax": Math.round(film.duration), onpointerdown: scrub, onpointermove: e => e.buttons && scrub(e) }),
-    el("div", { class: "key" }, el("span", {}, el("b", { style: { background: "var(--cut)" } }), "Taken out"), el("span", {}, el("b", { style: { background: "var(--word)" } }), LIFT.key), el("span", {}, el("b", { style: { background: "var(--soft)" } }), "Bang softened"), el("span", {}, el("b", { style: { background: "var(--veil)" } }), VEILED), el("span", { class: "num", id: "pos" })),
-    el("div", { class: "tabs", id: "tabs" }), el("div", { id: "list" }))));
-  limits(); results(); how(); loadCues().catch(e => say(e.message));
+  stopPlayer();   // a film opened over another one: the old players would go on holding their connections
+  peek = null; mark = null; gone = null; chosen = ""; touched.clear(); sortedFor = null;
+  $("#main").replaceChildren(el("div", { class: "edit" },
+    el("section", { class: "panel", id: "panel", "aria-label": T.scenes.head },
+      el("div", { class: "seg faces", id: "faces" }),
+      el("div", { class: "scenes", id: "scenes" }, el("div", { class: "tabs", id: "tabs", role: "group", "aria-label": T.scenes.which }), el("div", { class: "sift", id: "sift" }), el("div", { class: "list", id: "list", role: "list", onscroll: reach, onkeydown: listKeys })),
+      el("div", { class: "limits", id: "limits" })),
+    el("section", { class: "work", "aria-label": T.tv.film },
+      el("div", { class: "stagebox" }, screen_()),
+      el("div", { class: "under" }, el("div", { class: "seg", id: "how" }), el("div", { class: "seg", id: "cc" }), el("span", { class: "dim small", id: "clipnote" }), el("span", { class: "num", id: "pos" }), el("button", { id: "addown", title: T.own.keys.a, onclick: () => ownCut() }, T.scenes.add)),
+      el("div", { class: "strip", id: "strip", tabIndex: 0, role: "slider", "aria-label": "Place in the film", "aria-valuemin": 0, "aria-valuemax": Math.round(film.duration), onpointerdown: scrub, onpointermove: e => e.buttons && scrub(e) }),
+      el("div", { class: "ownbox", id: "ownbox", hidden: true, role: "group", "aria-label": T.own.head }),
+      el("div", { class: "sum", id: "sum" }))));
+  $(".work").style.setProperty("--ar", film.width && film.height ? Math.min(2.4, Math.max(1.2, film.width / film.height)).toFixed(3) : 1.778);   // the picture as large as it can be, without black bars
+  faces(); limits(); results(); how(); undoButtons(); loadCues().catch(e => say(e.message));
+}
+function faces() {
+  const C = about.catalog.presets[film.settings.preset], go = k => { face_ = k; faces(); limits(); };
+  rebuild($("#faces"), () => $("#faces").replaceChildren(...[["scenes", [T.scenes.head]], ["limits", C ? [T.scenes.limits, ": ", C.name] : [T.scenes.limits]]].map(([k, t]) => el("button", { "data-face": k, "aria-pressed": String(face_ === k), onclick: () => go(k) }, t))));
+  $("#scenes").hidden = face_ !== "scenes"; $("#limits").hidden = face_ !== "limits"; $("#panel").dataset.face = face_;
 }
 let watch = "edited";
 function how() {
-  $("#how").replaceChildren(...[["edited", "Watch edited"], ["original", "Watch original"]].map(([k, t]) => el("button", { "aria-pressed": String(watch === k && !clipMode), onclick: () => { watch = k; if (clipMode) leaveClip(); how(); snap(); caption(); } }, t)));
+  const sign = $("#sign"); if (sign) { sign.textContent = clipMode ? T.keys.clip : filtering() ? T.keys.edited : T.keys.original; sign.className = clipMode || filtering() ? "" : "as_"; }
+  $("#how").replaceChildren(...[["edited", "Watch edited"], ["original", "Watch original"]].map(([k, t]) => el("button", { "aria-pressed": String(watch === k && !clipMode), title: T.keys.flip + " (E)", onclick: () => { if (clipMode) leaveClip(); if (k === "original" ? filtering() : !filtering()) flip(); } }, t)));
   $("#cc").replaceChildren(...film.subtitles ? [el("button", { "aria-pressed": String(about.app.captions), onclick: guard(async () => { about.app = (await api("switch", { name: "captions", on: !about.app.captions })).app; how(); await loadCues(); }) }, T.captions.show)] : []);
-  $("#clipnote").textContent = clipMode ? clipMode : watch === "edited" ? WATCHING() : "";
+  $("#clipnote").title = $("#clipnote").textContent = clipMode ? clipMode : peek ? T.scenes.peek : watch === "edited" ? WATCHING() : "";
 }
-async function change(ch) { film = await api("settings", { id: film.id, ...ch }); if (clipMode) { clipMode = "This preview is from before your last change."; how(); } results(); snap(); loadCues(); }
-function limits() {
-  const s = film.settings, C = about.catalog, open = new Set([...document.querySelectorAll("#limits details[open]")].map(d => d.dataset.g));
-  const set = guard(async ch => { await change({ settings: ch }); limits(); });
-  const groups = {};
-  for (const [id, [g, n, d]] of Object.entries(C.scenes)) (groups[g] ||= []).push([id, n, d]);
-  const own = (kind, label, hint) => { const i = el("input", { type: "text", placeholder: hint, "aria-label": label, onkeydown: e => { if (e.key !== "Enter" || !i.value.trim()) return; const w = i.value.trim().toLowerCase(), hits = () => film.found.some(x => kind === "own_scenes" ? x.what === "custom:" + w : x.what === "custom" && x.text); set({ [kind]: [...s[kind], w] }).then(() => { const again = [...document.querySelectorAll("#limits input[type=text]")][kind === "own_words" ? 0 : 1]; if (again) again.focus(); if (!hits()) say(`Nothing like “${w}” was found in this film.`, true); }); } });
-    return el("div", { style: { marginTop: "8px" } }, i, el("div", { class: "tags" }, s[kind].map(w => el("button", { raw: true, title: "Remove from the list", onclick: () => set({ [kind]: s[kind].filter(x => x !== w) }) }, w + " ✕")))); };
-  rebuild($("#limits"), () => $("#limits").replaceChildren(el("h2", {}, "Who is watching?"),
-    el("div", { class: "chips" }, Object.entries(C.presets).map(([k, p]) => el("button", { "aria-pressed": String(s.preset === k), onclick: () => set({ preset: k, scenes: p.scenes, words: p.words }) }, p.name)), s.preset === "custom" ? el("button", { "aria-pressed": "true" }, "Your own mix") : null),
-    el("p", { class: "dim small" }, s.preset === "custom" ? "Your own mix of limits." : C.presets[s.preset].note),
-    scaredOf(s, set, open),
-    el("section", {}, el("details", { "data-g": "words", open: open.has("words") || !open.size }, el("summary", {}, "Language", el("span", { class: "dim small" }, `${Object.values(s.words).filter(Boolean).length} of ${Object.keys(s.words).length} removed`)),
-      Object.entries(C.words).map(([k, [n, ex]]) => el("label", { class: "tick" }, el("input", { type: "checkbox", checked: s.words[k], onchange: e => set({ preset: "custom", words: { ...s.words, [k]: e.target.checked } }) }), el("span", {}, n, el("div", { class: "dim small" }, (film.own_words_known && C.examples[film.language] || {})[k] || ex)))),
-      el("label", { class: "f" }, "Your own words or phrases (* matches any ending)"), own("own_words", "Add a word", "Type one and press Enter"),
-      field("How to remove words", el("select", { onchange: e => set({ word_way: e.target.value }) }, [["lift", LIFT.way], ["cut", "Cut the moment out"]].map(([v, t]) => el("option", { value: v, selected: s.word_way === v }, t)))),
-      s.word_way === "cut" || !s.words.deity && !s.words.mild ? null : field(T.half.ask, el("select", { onchange: e => set({ phrase_way: e.target.value }) }, [["all", T.half.all], ["half", T.half.half]].map(([v, t]) => el("option", { value: v, selected: s.phrase_way === v }, t)))))),
-    ...Object.entries(groups).map(([g, items]) => el("section", {}, el("details", { "data-g": g, open: open.has(g) }, el("summary", {}, g, el("span", { class: "dim small" }, (n => n ? `${n} of ${items.length} limited` : "all kept")(items.filter(([id]) => s.scenes[id]).length))),
-      items.map(([id, n, d]) => { const v = el("span", { class: "v" + (s.scenes[id] ? " on" : "") }, how_far(id, s.scenes[id]));
-        return el("div", { class: "lim", title: d }, el("div", {}, n, el("div", {}, v)), el("input", { type: "range", min: 0, max: 4, value: s.scenes[id], "aria-label": n, "aria-valuetext": how_far(id, s.scenes[id]), oninput: e => { v.textContent = how_far(id, e.target.value); v.className = "v" + (+e.target.value ? " on" : ""); }, onchange: e => set({ preset: "custom", scenes: { ...s.scenes, [id]: +e.target.value } }) })); }), g === "Senses" ? flashWay(s, set) : null))),
-    el("section", {}, el("h2", {}, "Something else"), el("p", { class: "dim small", style: { margin: "4px 0 0" } }, "Describe anything you can see, like “clowns” or “a dentist”."), own("own_scenes", "Describe something to remove", "Type it and press Enter"))));
-}
-const pick = guard((ids, v) => change({ picks: Object.fromEntries(ids.map(i => [i, v])) }));
 const still = t => media("stills/" + String(Math.min(film.stills - 1, Math.max(0, Math.floor(t * film.fps / film.every)))).padStart(6, "0") + ".jpg");
 const grade = c => c.grade >= 80 ? ["a", "Well hidden"] : c.grade >= 55 ? ["b", "May show a little"] : ["d", "Worth checking"];
 const foreign = () => { const l = film.language; if (!l || l.startsWith("en") || l === "und") return ""; try { return new Intl.DisplayNames([document.documentElement.lang || "en"], { type: "language" }).of(l) || l; } catch { return l; } };
 const BY = { review: "second look", "quick look": "fast look, unconfirmed", heard: "heard", subtitles: "from the subtitles", measured: "measured", you: "your choice" };
 function results() {
-  const p = film.plan, lifted = p.lifts.filter(l => l.text).length, gone = p.total - p.keep, weak = p.cuts.filter(c => c.grade < 55).length, some = p.cuts.filter(c => c.grade < 80).length;
-  $("#sum").replaceChildren(el("div", {}, el("div", { class: "big num" }, clock(p.keep)), el("div", { class: "dim small num" }, `was ${clock(p.total)}`)),
-    el("div", {}, el("div", { class: "big num" }, String(p.cuts.length)), el("div", { class: "dim small" }, `${p.cuts.length === 1 ? "cut" : "cuts"}, ${long(gone)} in all`)),
-    el("div", {}, el("div", { class: "big num" }, String(lifted)), el("div", { class: "dim small" }, lifted === 1 ? LIFT.one : LIFT.many), foreign() && !film.own_words_known ? el("div", { class: "small", style: { color: "var(--cut)" } }, film.subtitles ? "subtitles only" : "not checked") : null),
-    el("div", { class: "do" }, film.found.length ? el("button", { title: T.review.hint, onclick: reviewPage }, T.review.open) : null, el("button", { class: "go", disabled: !film.here || !p.keep, onclick: film.of ? guard(wholeFilm) : exportDialog }, film.of ? T.ten.whole : "Make the film")));
-  tell(T.text.now(clock(p.keep), pl(p.cuts.length, ...T.text.cut)));
-  const unseen = LOOK.needed(); if (film.old || foreign() && !film.own_words_known) unfolded.add("more");   // it speaks of "Scan again"
+  const p = film.plan, lifted = p.lifts.filter(l => l.text).length, n = p.cuts.length, [loud, text] = state();
+  $("#make").disabled = film.of ? false : !film.here || !p.keep; $("#make").textContent = film.of ? T.ten.whole : "Make the film";
+  rebuild($("#sum"), () => $("#sum").replaceChildren(...[el("span", { class: "num" }, el("b", { class: "big" }, clock(p.keep)), " ", el("span", { class: "dim small" }, `was ${clock(p.total)}`)), el("span", { class: "dim small num" }, `${n} ${n === 1 ? "cut" : "cuts"}, ${long(p.total - p.keep)} in all`),
+    lifted ? el("span", { class: "dim small num" }, `${lifted} ${lifted === 1 ? LIFT.one : LIFT.many}`) : null, el("button", { class: "state" + (loud ? " loud" : ""), onclick: filmDialog }, el("span", {}, text), el("span", { class: "dim" }, "›"))].filter(Boolean)));
+  tell(T.text.now(clock(p.keep), pl(n, ...T.text.cut)));
+  strip(); lists(); side(); follow();
+}
+// The one thing about this film that matters most now, in a few words. All of it stands behind the button.
+function state() {
+  const p = film.plan, weak = p.cuts.filter(c => c.grade < 55).length, some = p.cuts.filter(c => c.grade < 80).length, flash = strobes().filter(x => !calmed(x)).length;
+  return film.changed ? [1, "This file has changed"] : !film.here ? [1, "The film has moved"] : film.short ? [1, "The film seems incomplete"] : flash ? [1, T.film.flash(flash)] : foreign() && !film.own_words_known ? [1, T.film.foreign] : film.story && film.story.level ? [1, film.story.head]
+    : film.suggest ? [0, T.film.asks] : LOOK.needed() ? [0, LOOK.headline] : weak ? [0, "A few joins to look at"] : film.reviewed && film.reviewed < film.beats ? [0, LOOK.part] : some ? [0, T.film.some(some)] : [0, "Ready when you are"];
+}
+function side() {
+  if (!$("#side")) return;
+  const p = film.plan, weak = p.cuts.filter(c => c.grade < 55).length, some = p.cuts.filter(c => c.grade < 80).length;
+  const unseen = LOOK.needed();
   $("#side").replaceChildren(...el("div", {}, film.of ? el("div", { class: "advice" }, el("b", {}, T.ten.only), el("p", { class: "small" }, T.ten.comes)) : null, el("h2", { style: { marginBottom: "6px" } }, film.changed ? "This file has changed" : !film.here ? "The film has moved" : film.short ? "The film seems incomplete" : unseen ? LOOK.headline : weak ? "A few joins to look at" : film.reviewed && film.reviewed < film.beats ? LOOK.part : "Ready when you are"),
     el("p", {}, film.changed ? `The file at ${film.path} isn’t the one Matinee went through, so these cuts would land in the wrong places.` : !film.here ? `It was at ${film.path}. Put it back, or open it from its new place.` : weak ? `${weak} of ${pl(p.cuts.length, "join", "joins")} ${weak === 1 ? "is" : "are"} worth checking. Preview ${weak === 1 ? "it" : "them"}, or keep that moment.` : some ? `${some} of ${pl(p.cuts.length, "join", "joins")} may show a little. Preview ${some === 1 ? "it" : "them"} under Joins.` : p.cuts.length ? unseen ? LOOK.joins : "Every join should be well hidden." : unseen ? LOOK.nothing : "Nothing needs cutting with these limits."),
     suggestion(), flashWarning(), advice(),
@@ -213,61 +221,27 @@ function results() {
     el("p", { class: "dim small" }, "No scan is perfect. Look through the lists before showing this to a child."),
     film.reviewed >= film.beats ? null : el("div", { class: "row" }, el("button", { onclick: guard(async () => { if (about.app.provider === "none") return helperDialog(about.can_run_local ? "local" : null); film = await api("scan", { id: film.id, only_review: true }); show(); }) }, film.reviewed ? "Continue second look" : "Run second look")),
     gaps(),
-    fold("checked", T.side.checked, el("p", { class: "dim small" }, film.reviewed ? `The second look covered ${film.reviewed} of ${film.beats} moments.` : LOOK.note), film.subtitles ? null : el("p", { class: "dim small" }, "No text subtitles were found, so words come from listening alone."), film.left_behind ? el("p", { class: "dim small" }, film.left_behind) : null),
-    fold("more", T.side.more, el("div", { class: "row", style: { flexWrap: "wrap" } },
-      film.of ? null : el("button", { title: T.summary.hint, onclick: summaryDialog }, T.summary.title),
-      film.subtitles && !film.of ? el("button", { title: T.captions.what, onclick: guard(() => saveBeside("subtitles", T.captions)) }, T.captions.save) : null,
-      film.of ? null : el("button", { title: T.kodi.what, onclick: guard(() => saveBeside("edl", T.kodi)) }, T.kodi.save),
-      el("button", { onclick: () => { stopPlayer(); before(); } }, "Scan again")))).childNodes);
-  strip(); lists(); follow();
+    fold("checked", T.side.checked, el("p", { class: "dim small" }, film.reviewed ? `The second look covered ${film.reviewed} of ${film.beats} moments.` : LOOK.note), film.subtitles ? null : el("p", { class: "dim small" }, "No text subtitles were found, so words come from listening alone."), film.left_behind ? el("p", { class: "dim small" }, film.left_behind) : null)).childNodes);
 }
 const advice = () => { const s = film.story; return s && s.level ? el("div", { class: "advice" }, el("b", {}, s.head), s.text.map(t => el("p", { class: "small" }, t))) : null; };
 // A part that stays folded until it is wanted, and stays open once it is
 const unfolded = new Set();
 const fold = (id, title, ...kids) => el("details", { class: "fold " + id, open: unfolded.has(id), ontoggle: e => unfolded[e.target.open ? "add" : "delete"](id) }, el("summary", {}, title), ...kids);
 const gaps = () => { const g = film.story ? film.story.gaps : []; return g.length ? fold("gaps", `Biggest gaps (${g.length})`, el("p", { class: "dim small" }, "Places to check, not mistakes in the story. Click one to play the film from just before it."),
-  g.map(x => el("button", { class: "plain", onclick: () => seek(Math.max(0, x.at - 5)) }, el("b", { class: "num" }, clock(x.at)), " ", x.text))) : null; };
+  g.map(x => el("button", { class: "plain", onclick: () => { close(); seek(Math.max(0, x.at - 5)); } }, el("b", { class: "num" }, clock(x.at)), " ", x.text))) : null; };
 function strip() {
-  const p = film.plan, n = 28, pc = t => (t / p.total * 100) + "%";
-  const cut = (a, b) => el("div", { class: "c", style: { left: pc(a), width: pc(b - a) } });
-  $("#strip").replaceChildren(el("div", { class: "pics" }, Array.from({ length: n }, (_, i) => el("i", { style: { backgroundImage: `url("${still((i + .5) / n * p.total)}")` } }))),
-    ...p.cuts.map(c => cut(c.a / film.fps, c.b / film.fps)), ...p.lifts.map(l => el("div", { class: "w", style: { left: pc(l.a), width: pc(l.b - l.a) } })), ...p.softs.map(l => el("div", { class: "s", style: { left: pc(l.a) } })), ...p.veils.map(v => el("div", { class: "v", style: { left: pc(v.a / film.fps), width: pc((v.b - v.a) / film.fps) } })), ...p.evened.map(c => el("div", { class: "s", style: { left: pc(c.a / film.fps) } })), el("div", { class: "now", id: "now" }));
+  const p = film.plan, n = 28, box = $("#strip"), f = film.fps, pc = t => (t / p.total * 100).toFixed(3) + "%";
+  const mark = (k, a, b) => `<div class="${k}" style="left:${pc(a)}${b == null ? "" : ";width:" + pc(b - a)}"></div>`;
+  if (!box.firstChild) box.append(el("div", { class: "pics" }, Array.from({ length: n }, (_, i) => el("i", { style: { backgroundImage: `url("${still((i + .5) / n * p.total)}")` } }))), el("div", { class: "marks" }), el("div", { class: "now", id: "now" }));
+  box.querySelector(".marks").innerHTML = [...p.cuts.map(c => mark("c", c.a / f, c.b / f)), ...p.lifts.map(l => mark("w", l.a, l.b)), ...p.softs.map(l => mark("s", l.a)), ...p.veils.map(v => mark("v", v.a / f, v.b / f)), ...p.evened.map(c => mark("s", c.a / f))].join("");   // numbers only
 }
-function lists() { rebuild($("#tabs"), tabs); rebuild($("#list"), rows); }
-const sorted = () => [["going", "Going", moments(film.found.filter(x => x.on)), mineIn("going").length], ...softened(), ["staying", "Staying", moments(film.found.filter(x => x.way === "keep")), 0], ["joins", "Joins", film.plan.cuts, 0]];
-function tabs() {
-  const mine = Object.keys(film.settings.picks).length;
-  $("#tabs").replaceChildren(...sorted().map(([k, t, l, more]) => el("button", { "aria-pressed": String(tab === k), onclick: () => { tab = k; limit = 150; lists(); } }, `${t} (${l.length + more})`)), el("div", { class: "do" }, mine ? el("button", { title: "Forget every Keep and Remove you chose by hand", onclick: guard(() => change({ picks: Object.fromEntries(Object.keys(film.settings.picks).map(k => [k, null])) })) }, "Clear my choices") : "", el("button", { onclick: mineDialog }, "Add your own cut")));
-}
-const thumb = (at, to, label) => el("button", { class: "thumb", "aria-label": label, onclick: () => seek(to) }, el("img", { src: still(at), alt: "", loading: "lazy" }));
-function rows() {
-  const all = sorted().find(t => t[0] === tab)[2], mine = mineIn(tab);
-  $("#list").replaceChildren(...mine.map(m => el("div", { class: "item" }, thumb(m.a, m.a, "Play from " + clock(m.a)), el("span", { class: "t num" }, clock(m.a)), el("div", { class: "txt" }, MINE[m.way], el("div", { class: "dim small num" }, `${clock(m.a)} to ${clock(m.b)}`)), el("div", { class: "row" }, el("button", { "aria-label": "Delete your own cut at " + clock(m.a), onclick: guard(() => change({ mine_drop: [m.id] })) }, "Delete")))),
-    ...all.slice(0, limit).map(tab === "joins" ? join : item),
-    all.length > limit ? el("button", { style: { marginTop: "12px" }, onclick: () => { limit += 300; lists(); } }, `Show more (${all.length - limit} left)`) : "",
-    all.length + mine.length ? "" : el("p", { class: "dim", style: { padding: "14px 6px" } }, { going: "Nothing goes with these limits.", staying: "Nothing else was found.", joins: "No cuts, so no joins.", veiled: "" }[tab]));
-}
-function item(x) {
-  const S = ["", "hint", "mild", "strong", "extreme"], what = (x.kind === "word" ? "“" + x.text + "”" : tr(x.names[0][0])) + " at " + clock(x.start), chosen = x.ids.some(i => film.settings.picks[i]);
-  return el("div", { class: "item" + (x.way === "keep" ? " off" : "") }, thumb((x.start + x.end) / 2, x.start - 1.5, "Play " + what), el("span", { class: "t num" }, clock(x.start), el("br"), " ", x.kind === "scene" ? long(x.end - x.start) : ""),
-    el("div", { class: "txt" }, x.kind === "word" ? el("b", { raw: true }, x.text) : x.names.map(([n, k], i) => [i ? ", " : "", n, el("span", { class: "dim" }, k ? ` (${S[k]})` : "")]), el("div", { class: "dim small" }, x.kind === "word" ? el("span", { raw: true }, "“" + x.note + "”") : x.note ? x.note + "." : "", " ", (x.sure < .5 && x.kind === "word" ? "Timing is a guess, please check." : x.by === "quick look" && x.sure < .66 ? "(maybe: fast look, unconfirmed)" : BY[x.by] ? `(${BY[x.by]})` : ""), chosen ? el("b", {}, CHOSEN[x.kind === "sound" && x.on ? "calm" : x.way]) : "", stillCut(x)), options(x, what)),
-    el("div", { class: "row" }, x.kind === "word" && x.on ? el("button", { onclick: preview({ a: x.start, b: x.end }, `“${x.text}” ${LIFT.heard}`) }, "Hear it") : null, choices(x, what)));
-}
-function join(c) {
-  const [k, t] = grade(c), a = c.a / film.fps, b = c.b / film.fps;
-  const why = [...new Set(c.ids.map(i => (film.found.find(x => x.id === i) || { name: "Your own cut" }).name).map(tr))].join(", ");
-  return el("div", { class: "item" }, thumb(b + .3, a - 3, "Play from before " + clock(a)), el("span", { class: "t num" }, clock(a), el("br"), " ", long(b - a)),
-    el("div", { class: "txt" }, el("span", { class: "grade " + k }, t), el("div", { class: "dim small" }, why), el("div", { class: "dim small" }, c.a === 0 ? "Start of the film" : (c.clean ? "On camera cuts" : c.blend ? "Short blend inside a shot" : "Inside a shot") + `, ${c.fade >= .4 ? "slow" : "quick"} sound fade`), lineNote(c)),
-    el("div", { class: "row" }, el("button", { onclick: preview({ cut: c.id }, "The finished join, exactly as it will be") }, "Preview join"), lineButton(c), el("button", { "aria-label": `Keep the part at ${clock(a)}`, onclick: guard(() => change({ picks: Object.fromEntries(c.ids.map(i => [i, "keep"])), mine_drop: c.ids, ...(c.line ? { line_drop: [c.line] } : {}) })) }, "Keep this part")));
-}
-
 // --- one at a time ---
 function reviewPage() {
   stopPlayer(); let end = null;
   const back = () => { if (film) editor(); };
   quickReview($("#main"), {
     found: () => film.found, picks: () => film.settings.picks, still: x => still((x.start + x.end) / 2), close: back,
-    choose: async picks => { film = await api("settings", { id: film.id, picks }); },
+    choose: picks => change({ picks }),
     play(v, x) {   // the light copy is right here, so nothing has to be made
       if (!v.getAttribute("src")) { v.src = media("proxy.mp4"); v.addEventListener("timeupdate", () => { if (end != null && v.currentTime > end) { v.pause(); end = null; } }); }
       v.currentTime = Math.max(0, x.start - 1.5); end = x.end + 1; v.play().catch(() => {});
@@ -276,10 +250,9 @@ function reviewPage() {
 }
 
 // --- playing ---
-function seek(t) { if (clipMode) leaveClip(); const v = vid(); v.currentTime = Math.max(0, t); v.play().catch(() => {}); toFilm(); }
-const toFilm = () => vid().scrollIntoView({ block: "center", behavior: calmly() });
-function scrub(e) { if (clipMode) leaveClip(); const r = $("#strip").getBoundingClientRect(); vid().currentTime = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * film.plan.total; }
-function follow() { if (!film || clipMode || !$("#now")) return; const t = vid().currentTime; $("#now").style.left = t / film.plan.total * 100 + "%"; $("#pos").textContent = clock(t); $("#strip").setAttribute("aria-valuenow", Math.round(t)); $("#strip").setAttribute("aria-valuetext", clock(t)); }
+function seek(t) { peek = null; if (clipMode) leaveClip(); how(); const v = vid(); v.currentTime = Math.max(0, t); v.play().catch(() => {}); }
+function scrub(e) { if (clipMode) leaveClip(); if (peek) { peek = null; how(); } const r = $("#strip").getBoundingClientRect(); vid().currentTime = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * film.plan.total; }
+function follow() { if (!film || clipMode || !$("#now")) return; peeking(); ownNow(); const t = vid().currentTime; $("#now").style.left = t / film.plan.total * 100 + "%"; $("#pos").textContent = clock(t); $("#strip").setAttribute("aria-valuenow", Math.round(t)); $("#strip").setAttribute("aria-valuetext", clock(t)); }
 let back = 0;
 const preview = (what, note) => guard(async e => {
   const b = e.currentTarget, t = b.textContent; b.disabled = true; b.textContent = "Making…";
@@ -287,7 +260,7 @@ const preview = (what, note) => guard(async e => {
   catch (e) { film = await api("movie?id=" + film.id); limits(); results(); throw e; }
   finally { b.disabled = false; b.textContent = t; }
 });
-async function playing(what, note) { const c = what.cut && film.plan.cuts.find(c => c.id === what.cut); if (!await flashClear(c ? c.a / film.fps : what.a, c ? c.b / film.fps : what.b)) return; const r = await api("clip", { id: film.id, ...what }); if (!clipMode) back = vid().currentTime; drop(); clipMode = note; const v = vid(); hush(v, false); v.dark = false; v.style.opacity = 1; v.src = r.url + "?k=" + encodeURIComponent(key); v.play().catch(() => {}); how(); toFilm(); }
+async function playing(what, note) { const c = what.cut && film.plan.cuts.find(c => c.id === what.cut); if (!await flashClear(c ? c.a / film.fps : what.a, c ? c.b / film.fps : what.b)) return; const r = await api("clip", { id: film.id, ...what }); if (!clipMode) back = vid().currentTime; drop(); peek = null; clipMode = note; const v = vid(); hush(v, false); v.dark = false; v.style.opacity = 1; v.src = r.url + "?k=" + encodeURIComponent(key); v.play().catch(() => {}); how(); }
 function leaveClip() { clipMode = null; const v = vid(); v.src = media("proxy.mp4"); v.currentTime = back; how(); }
 
 // --- dialogs ---
@@ -295,11 +268,6 @@ function dialog(...kids) { const d = $("#dlg"); d.replaceChildren(...kids.flat(9
   if (!d.open) d.showModal(); return d; }
 const close = () => $("#dlg").close();
 const seconds = s => { const p = s.trim().split(":").map(x => x.trim() === "" ? NaN : Number(x)); if (p.some(x => !(x >= 0)) || p.length > 3) throw new Error("Write times like 1:23:45."); return p.reduce((x, y) => x * 60 + y, 0); };
-function mineDialog() {
-  const now = clipMode ? 0 : vid().currentTime, a = el("input", { type: "text", value: clock(now) }), b = el("input", { type: "text", value: clock(now + 5) }), w = el("select", {}, el("option", { value: "cut" }, "Cut it out"), el("option", { value: "mute" }, LIFT.own), ownWays());
-  dialog(el("h1", {}, "Add your own cut"), el("p", { class: "dim" }, "A cut may stretch a little to the nearest camera cut, so the join stays hidden."), field("From", a), field("To", b), field("What to do", w),
-    el("div", { class: "end" }, el("button", { onclick: close }, "Cancel"), el("button", { class: "go", onclick: guard(async () => { const x = seconds(a.value), y = seconds(b.value); if (y <= x) throw new Error("The end must be after the start."); if (x >= film.plan.total) throw new Error(`The film is only ${clock(film.plan.total)} long.`); await change({ mine_add: [{ id: "m" + Date.now().toString(36), way: w.value, a: x, b: Math.min(y, film.plan.total) }] }); close(); }) }, "Add")));
-}
 function exportDialog() {
   const sep = film.path.includes("\\") ? "\\" : "/", base = film.path.slice(0, film.path.lastIndexOf(sep) + 1);
   const to = el("input", { type: "text", value: base + film.name + " (Matinee)" + about.ending }), q = el("select", {}, [["best", "Best: closest to the original, slowest"], ["good", "Good: hard to tell apart, much faster"], ["small", "Small: for tablets and phones"]].map(([v, t]) => el("option", { value: v, selected: film.settings.quality === v }, t)));
@@ -350,7 +318,8 @@ function helperDialog(first) {
 }
 $("#dlg").onclose = () => { for (const n of document.querySelectorAll("#dlg .note")) n.remove(); };
 $("#home").onclick = guard(home); $("#helper").onclick = () => helperDialog(); $("#more").textContent = T.more.open; $("#more").onclick = guard(async () => { about = await api("about"); moreDialog(); });
-addEventListener("keydown", e => { if (!film || !film.scanned || $("#dlg").open || $("#ask").open || /INPUT|SELECT|BUTTON|VIDEO|SUMMARY/.test(e.target.tagName)) return; const v = vid(); if (!v) return; if (e.code === "Space") { e.preventDefault(); v.paused ? v.play() : v.pause(); } else if (e.key === "ArrowLeft") v.currentTime -= 5; else if (e.key === "ArrowRight") v.currentTime += 5; });
+for (const [id, f, t, k] of [["undo", undo, T.keys.back, MAC ? "⌘Z" : "Ctrl+Z"], ["redo", redo, T.keys.on, MAC ? "⇧⌘Z" : "Ctrl+Y"]]) Object.assign($("#" + id), { onclick: f, title: `${t} (${k})`, ariaLabel: t });
+$("#film").textContent = T.film.open; $("#film").onclick = filmDialog; $("#make").onclick = () => film.of ? guard(wholeFilm)() : exportDialog();
 setInterval(() => fetch("/api/job", { headers: { "x-matinee": key } }).then(r => r.json()).catch(() => say("Matinee has stopped. Close this window and open it again.")), 3000);
 
 // --- being an app ---

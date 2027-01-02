@@ -161,7 +161,7 @@ class Home(unittest.TestCase):
         k = self.paired()
         self.only_what_is_allowed(k)
         d = json.loads(self.ask("/found", cookie=k)[1])
-        self.assertEqual((set(d), set(d["found"][0])), ({"name", "picks", "found"}, KEYS))
+        self.assertEqual((set(d), set(d["found"][0]) - {"scene", "unsure"}), ({"name", "picks", "found"}, KEYS))
         self.assertNotIn(str(self.root), json.dumps(d))
         self.assertEqual(self.ask("/scene/0123456789/still.jpg", cookie=k), (200, b"jpg"))
         self.assertEqual(self.ask("/scene/0123456789/clip.mp4", cookie=k, Range="bytes=4-7"), (206, b"ftyp"))

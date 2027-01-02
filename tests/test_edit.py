@@ -168,6 +168,7 @@ class Plans(unittest.TestCase):
         new = [scene("s2", 90, 180), scene("k2", 505, 555), word("v2", 1041), word("w2", 1001)]
         found, picks2, marks2 = plan.carry(new, picks, marks, 24)
         self.assertEqual(picks2, {"s2": "remove", "k2": "keep", "w2": "keep"})
+        new[0] = {**new[0], "b": 200}   # all of what they removed stays removed
         self.assertEqual((found, set(marks2)), (new, set(picks2)))
         self.assertEqual(plan.carry([scene("big", 0, 2000)], {"k": "keep"}, marks, 24)[1], {"k": "keep"})   # one kept moment doesn't keep the whole scene
         found, picks3, marks3 = plan.carry([], picks, marks, 24)   # no longer found: what they removed still goes
