@@ -6,8 +6,9 @@ const ROWS = 40;   // drawn at first; more come with scrolling
 let tab = "going", limit = ROWS, chosen = "";   // the list that is shown, how much of it, and the chosen row
 const touched = new Set();   // changed since this list was opened: they stay in sight here, wherever they belong now
 
+const isWrong = x => x.ids && x.ids.every(i => film.wrong.includes(i));
 const byHand = x => x.ids ? x.ids.some(byHand_) : byHand_(x.id), byHand_ = i => !!film.settings.picks[i];
-const own = m => ({ ...m, mine: true, ids: [m.id], start: m.a, end: m.b });
+const own = m => ({ ...m, join: null, joined: m.join, mine: true, ids: [m.id], start: m.a, end: m.b });
 let sortedFor = null, sortedAs;   // the same until the film's answer changes
 function sorted() {
   if (sortedFor === film) return sortedAs;
@@ -27,12 +28,18 @@ const keyOf = x => x.join ? "j" + x.ids[0] : x.ids[0];
 const count = l => l[0] === "yours" || l[0] === "joins" ? l[2].length : l[2].filter(x => x.mine || !x.ids.every(i => touched.has(i)) || { going: x.on, staying: x.way === "keep" && !byHand(x), veiled: veiled(x.way || "") }[l[0]]).length;
 let part = "all", leading = false;   // only what is seen or heard; the sliders for the time before
 const heard = x => x.mine ? x.way === "mute" : x.kind === "word" || x.kind === "sound";
-const rowsNow = () => { const l = (sorted().find(l => l[0] === tab) || sorted()[1])[2]; return part === "all" || tab === "joins" ? l : l.filter(x => heard(x) === (part === "sound")); };
+const rowsNow = () => { const l = (sorted().find(l => l[0] === tab) || sorted()[1])[2]; return l.filter(x => (part === "all" || tab === "joins" || heard(x) === (part === "sound")) && !(hiding && looked(x) && keyOf(x) !== chosen)); };
+// What was looked at keeps a small mark, so that one can stop and go on another day
+let hiding = false, seen = new Set(), seenIn = "";
+const looked = x => { if (seenIn !== film.id) { seenIn = film.id; seen = new Set(film.seen); } return x.ids.every(i => seen.has(i)); };
+function look_(x) { if (looked(x)) return; for (const i of x.ids) seen.add(i); film.seen = [...seen]; clearTimeout(look_.soon); look_.soon = setTimeout(guard(() => api("seen", { id: seenIn, ids: [...seen] })), 400); }
 // What is changed of it: the picture, the sound or both
 const changes = x => x.way === "keep" || x.join ? "" : x.kind === "word" && film.settings.word_way !== "cut" || x.kind === "sound" || x.way === "mute" ? T.scenes.sound : ["blur", "soften"].includes(x.way) ? T.scenes.picture : T.scenes.both;
 function sift() {
-  rebuild($("#sift"), () => $("#sift").replaceChildren(el("div", { class: "seg", role: "group", "aria-label": T.scenes.part }, [["all", T.scenes.all], ["picture", T.scenes.picture], ["sound", T.scenes.sound]].map(([k, t]) => el("button", { "aria-pressed": String(part === k), disabled: tab === "joins", onclick: () => { part = k; limit = ROWS; $("#list").scrollTop = 0; lists(); } }, t))),
-    el("button", { class: "small", "aria-expanded": String(leading), onclick: () => { leading = !leading; sift(); } }, T.lead.open), ...(leading ? [el("div", { class: "leads" }, leadSliders())] : [])));
+  const L = about.app.lead, n = (sorted().find(l => l[0] === tab) || sorted()[1])[2].filter(looked).length;
+  rebuild($("#sift"), () => $("#sift").replaceChildren(tab === "joins" ? "" : el("div", { class: "seg", role: "group", "aria-label": T.scenes.part }, [["all", T.scenes.all], ["picture", T.scenes.picture], ["sound", T.scenes.sound]].map(([k, t]) => el("button", { "aria-pressed": String(part === k), onclick: () => { part = k; limit = ROWS; $("#list").scrollTop = 0; lists(); } }, t))),
+    el("span", { class: "row" }, n || hiding ? el("button", { class: "small", "aria-pressed": String(hiding), title: T.scenes.hideWhat, onclick: () => { hiding = !hiding; limit = ROWS; lists(); } }, T.scenes.hide(n)) : null,
+      el("button", { class: "small num", "aria-expanded": String(leading), title: T.lead.what, onclick: () => { leading = !leading; sift(); } }, T.lead.open(L.picture, L.sound))), ...(leading ? [el("div", { class: "leads" }, leadSliders())] : [])));
 }
 
 function turnTo(k) { tab = k; limit = ROWS; chosen = ""; touched.clear(); sortedFor = null; $("#list").scrollTop = 0; lists(); }
@@ -46,9 +53,10 @@ function rows() {
   const had = new Map([...box.children].map(e => [e.dataset.k, e])), a = document.activeElement, was = a && box.contains(a) && a.closest("[data-k]"), who = e => e.dataset.do || e.tagName;
   const next = all.slice(0, limit).map((x, i) => {
     const k = keyOf(x), on = k === chosen, first = on || at < 0 && !i;
-    const sign = [x.way, x.on, x.a, x.b, on, first, byHand(x), x.names && x.names.join(), x.note, on && !x.join && !x.mine ? stillSign(x) : "", x.join && [x.join.grade, x.join.a, x.join.b, x.join.line]].join("|"), e = had.get(k);
+    const sign = [x.way, x.on, x.a, x.b, on, first, byHand(x), !x.join && isWrong(x), x.joined, x.names && x.names.join(), x.note, looked(x), on && !x.join && !x.mine ? stillSign(x) : "", x.join && [x.join.grade, x.join.a, x.join.b, x.join.line]].join("|"), e = had.get(k);
     if (e && e.sign === sign) return e;
     const n = (x.join ? joinRow : x.mine ? ownRow : sceneRow)(x, on); n.dataset.k = k; n.sign = sign; n.classList.add("scene"); n.setAttribute("role", "listitem");
+    if (looked(x)) { n.classList.add("seen"); n.querySelector(".under_").append(el("span", { class: "tick_" }, " ✓", el("span", { class: "unseen" }, " ", T.scenes.seen))); }
     if (on) { n.classList.add("on"); n.setAttribute("aria-current", "true"); }
     if (!first) for (const b of n.querySelectorAll("button,select")) b.tabIndex = -1;   // one stop for the Tab key; the arrows do the rest
     return n;
@@ -65,7 +73,7 @@ function reach(e) { const b = e.currentTarget; if (b.scrollTop + b.clientHeight 
 // --- a row ---
 const S = ["", "hint", "mild", "strong", "extreme"];
 const STATE = { cut: "Cut", keep: "Stays", mute: "No voices", calm: "Calmer", soften: "Evened out" };
-const act = (id, t, x, what, cls) => el("button", { "data-do": id, class: cls || "", "aria-label": `${t} ${what}`, "aria-pressed": String(wayId(x.way) === id), onclick: () => pick(x.ids, id) }, t);
+const act = (id, t, x, what, cls) => el("button", { "data-do": id, title: `${tr(t)} (${WAYS.find(w => w.id === id).key.toUpperCase()})`, class: cls || "", "aria-label": `${tr(t)} ${what}`, "aria-pressed": String(wayId(x.way) === id), onclick: () => pick(x.ids, id) }, t);
 function face(x, at, title, under, what) {   // what one clicks to see it
   return el("button", { class: "play", "data-do": "play", "aria-label": "Play " + what, onclick: () => choose_(x) }, el("img", { src: still(at), alt: "", loading: "lazy", decoding: "async" }),
     el("span", { class: "txt" }, el("span", { class: "name" }, title), el("span", { class: "dim small num under_" }, under)));
@@ -73,22 +81,25 @@ function face(x, at, title, under, what) {   // what one clicks to see it
 function sceneRow(x, on) {
   const word = x.kind === "word", soft = x.kind === "sound", what = (word ? "“" + x.text + "”" : tr(x.names[0][0])) + " at " + clock(x.start);
   const more = WAYS.filter(w => w.look === "more" && w.fits(x)), at = wayId(x.way);
-  return el("div", {}, face(x, (x.start + x.end) / 2, word ? el("b", { raw: true }, x.text) : x.names.map(([n, k], i) => [i ? ", " : "", n, el("span", { class: "dim" }, k ? ` (${S[k]})` : "")]), [clock(x.start), x.kind === "scene" ? " · " + long(x.end - x.start) : "", veiled(x.way) ? [" · ", el("b", {}, x.way.startsWith("blur") ? T.ways.blur : STATE[x.way])] : "", changes(x) ? [" · ", changes(x)] : ""], what),
-    el("div", { class: "seg" }, act("keep", "Keep", x, what), act("remove", soft ? T.review.soften : T.review.cut, x, what, soft ? "" : "cut")),
+  return el("div", {}, face(x, (x.start + x.end) / 2, word ? el("b", { raw: true }, x.text) : x.names.map(([n, k], i) => [i ? ", " : "", n, el("span", { class: "dim" }, k ? ` (${S[k]})` : "")]), [clock(x.start), x.kind === "scene" ? " · " + long(x.end - x.start) : "", veiled(x.way) ? [" · ", el("b", {}, x.way.startsWith("blur") ? T.ways.blur : STATE[x.way])] : "", changes(x) ? [" · ", el("span", { title: changes(x) === T.scenes.both ? T.scenes.bothWhat : null }, changes(x))] : ""], what),
+    el("div", { class: "seg" }, act("keep", "Keep", x, what), act("remove", soft ? T.review.soften : word && film.settings.word_way !== "cut" ? T.scenes.mute : T.review.cut, x, what, soft ? "" : "cut")),
     on ? el("div", { class: "open" },
       el("div", { class: "small" }, word ? el("span", { raw: true }, "“" + x.note + "”") : x.note ? x.note + "." : "", " ", el("span", { class: "dim" }, x.sure < .5 && word ? "Timing is a guess, please check." : x.by === "quick look" && x.sure < .66 ? "(maybe: fast look, unconfirmed)" : BY[x.by] ? `(${BY[x.by]})` : ""), byHand(x) ? el("b", {}, CHOSEN[soft && x.on ? "calm" : x.way]) : "", stillCut(x)),
-      el("div", { class: "row wrap" }, more.map(w => el("button", { "data-do": w.id, title: w.note, "aria-pressed": String(at === w.id), "aria-label": `${tr(w.say(x))} ${what}`, onclick: () => pick(x.ids, w.id) }, w.say(x))),
+      el("div", { class: "row wrap" }, more.map(w => el("button", { "data-do": w.id, title: `${tr(w.note)} (${w.key.toUpperCase()})`, "aria-pressed": String(at === w.id), "aria-label": `${tr(w.say(x))} ${what}`, onclick: () => pick(x.ids, w.id) }, w.say(x))),
         word && x.on ? el("button", { "data-do": "hear", onclick: preview({ a: x.start, b: x.end }, `“${x.text}” ${LIFT.heard}`) }, "Hear it") : null,
         x.way.startsWith("blur") || at === "calm" || at === "soften" ? el("button", { "data-do": "see", "aria-label": "Preview " + what, onclick: preview({ a: x.start, b: Math.min(x.end, x.start + 20) }, "As it will be in the finished film") }, "Preview") : null,
+        el("button", { "data-do": "wrong", title: T.wrong.what, "aria-pressed": String(isWrong(x)), onclick: guard(async () => { const on = !isWrong(x); remember("wrong"); for (const i of x.ids) touched.add(i); film = await api("wrong", { id: film.id, ids: x.ids, on }); changed(); }) }, isWrong(x) ? T.wrong.was : T.wrong.it),
         byHand(x) ? el("button", { "data-do": "back", class: "plain link small", onclick: () => pick(x.ids, null) }, T.scenes.back) : null),
       options(x, what)) : null);
 }
 function ownRow(m, on) {
   const what = tr(MINE[m.way]) + " at " + clock(m.a);
   return el("div", {}, face(m, (m.a + m.b) / 2, MINE[m.way], `${clock(m.a)} to ${clock(m.b)}`, what),
-    el("button", { "data-do": "drop", "aria-label": "Delete " + what, onclick: guard(() => change({ mine_drop: [m.id] })) }, "Delete"), on ? ownOpen(m, what) : null);
+    el("button", { "data-do": "drop", "aria-label": tr("Delete") + " " + what, onclick: guard(() => change({ mine_drop: [m.id] })) }, "Delete"), on ? ownOpen(m, what) : null);
 }
-const ownOpen = () => null;
+const ownOpen = (m, what) => el("div", { class: "open" }, m.way === "cut" ? el("div", { class: "dim small" }, T.own.joins[m.joined] || T.own.before) : null, el("div", { class: "row wrap" },
+  el("button", { "data-do": "edit", "aria-label": T.own.edit + ": " + what, onclick: () => ownCut(film.settings.mine.find(x => x.id === m.id)) }, T.own.edit),
+  el("button", { "data-do": "see", onclick: e => { const c = film.plan.cuts.find(c => c.ids.includes(m.id)); return preview(c ? { cut: c.id } : { a: Math.max(0, m.a - 2), b: Math.min(m.b, m.a + 20) }, "The finished join, exactly as it will be")(e); } }, m.way === "cut" ? "Preview join" : "Preview")));
 function joinRow(x, on) {
   const c = x.join, [k, t] = grade(c), why = [...new Set(c.ids.map(i => (film.found.find(x => x.id === i) || { name: "Your own cut" }).name).map(tr))].join(", ");
   return el("div", {}, face(x, x.end + .3, el("span", { class: "grade " + k }, t), [clock(x.start), " · ", long(x.end - x.start)], "from before " + clock(x.start)),
@@ -100,6 +111,7 @@ const stillSign = x => { const c = x.kind === "scene" && x.way !== "cut" && film
 
 // --- choosing one ---
 function choose_(x, play = true) {
+  const old = rowsNow().find(y => keyOf(y) === chosen); if (old && keyOf(x) !== chosen) look_(old);   // one that was left again has been looked at
   const again = chosen === keyOf(x), v = vid(); chosen = keyOf(x); rows(); inView();
   if (!play) return;
   if (again && !v.paused) return v.pause();
@@ -114,12 +126,7 @@ function step(d) {
 function pick(ids, v) { for (const i of ids) touched.add(i); change({ picks: Object.fromEntries(ids.map(i => [i, v])) }).catch(e => say(e.message)); }
 function listKeys(e) {
   if (e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === "SELECT") return;
-  const k = e.key.toLowerCase();
-  if (e.key === "ArrowDown") step(1); else if (e.key === "ArrowUp") step(-1);
-  else {
-    const x = rowsNow().find(x => keyOf(x) === chosen), w = x && !x.mine && !x.join && WAYS.find(w => w.key === k && w.fits(x)); if (!w) return;
-    pick(x.ids, w.id);
-  }
+  if (e.key === "ArrowDown") step(1); else if (e.key === "ArrowUp") step(-1); else return;
   e.preventDefault(); e.stopPropagation();
 }
 

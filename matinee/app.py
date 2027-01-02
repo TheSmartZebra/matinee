@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import VERSION, captions, catalog, fears, flash, judge, languages, learn, lines, look, media, models, news, plan, render, scan, share, story, stream, summary, tongues, track, tryout, window
+from . import captions, catalog, fears, flash, judge, languages, learn, lines, look, media, models, news, plan, render, scan, share, story, stream, summary, tongues, track, tryout, VERSION, window, wrong
 
 WEB = Path(__file__).parent / "web"
 LIB = media.ROOT / "library"
@@ -142,7 +142,7 @@ def check_settings(s):
         d[k] = list(dict.fromkeys(re.sub(r"\s+", " ", str(x)).strip().lower()[:60] for x in s.get(k, []) if str(x).strip()))[:60]
     d["fears"] = [x for x in fears.FEARS if x in s.get("fears", [])]
     d["picks"] = {str(k): v for k, v in s.get("picks", {}).items() if v in plan.WAYS}
-    d["mine"] = [{"id": str(m["id"])[:20], "way": m["way"] if m.get("way") in plan.OTHER else "cut", "a": float(m["a"]), "b": float(m["b"])} for m in s.get("mine", []) if float(m["b"]) > float(m["a"]) >= 0]
+    d["mine"] = [{"id": str(m["id"])[:20], "way": m["way"] if m.get("way") in plan.OTHER else "cut", "a": float(m["a"]), "b": float(m["b"]), **({"join": m["join"]} if m.get("join") in ("smooth", "exact") else {})} for m in s.get("mine", []) if float(m["b"]) > float(m["a"]) >= 0]
     d["boxes"] = [b for b in map(check_box, s.get("boxes", [])) if b][:500]
     d["lines"] = [{"id": str(x["id"])[:20], "a": round(float(x["a"]), 2), "b": round(float(x["b"]), 2), "text": str(x.get("text", ""))[:400], "from": max(-1, int(x["from"])), "n": max(1, int(x["n"]))}
                   for x in s.get("lines", []) if 0 <= float(x["a"]) < float(x["b"]) <= float(x["a"]) + lines.LONGEST + 1][:200]
@@ -167,6 +167,7 @@ class Movie:
         self.id, self.folder, self.lock = id, scan.Folder(LIB / id), threading.RLock()
         self.info = self.folder.read("info.json")
         self.settings = earlier_settings(self.folder) or first_settings()
+        self.made = (self.folder.read("settings.json") or {}).get("made", "") if (self.folder / "settings.json").exists() else VERSION
         self._load()
         render.sweep(self.folder)
 
@@ -257,11 +258,11 @@ class Movie:
                 self.all, picks, now = plan.carry(self.all, self.settings["picks"], marks, float(media.fps(self.info)))
                 if picks != self.settings["picks"]:
                     self.settings = {**self.settings, "picks": picks}
-                    self.folder.write("settings.json", self.settings)
+                    self.store("settings.json", self.settings)
                 on = self.extras()
                 self.found = [x for x in self.all if (plan.extra(x) or "") in on]
                 if now != had:   # also when they were only worked out just now
-                    self.folder.write("marks.json", now)
+                    self.store("marks.json", now)
                 if self.seams is None:
                     for m in list(MOVIES.values()):   # some 100 MB for a long film: only for the one that is open
                         m.seams = None
@@ -277,6 +278,18 @@ class Movie:
         """What is looked at besides the usual: switched on in Settings, or used in this film before there were switches."""
         return {"", *(k for k in plan.EXTRAS if APP["extras"].get(k, k in self.settings["extras"]))}
 
+    def store(self, name, data):
+        """Writes the choices. The first time a newer version does, what the older one left is copied first."""
+        if self.made != VERSION:
+            to = self.folder / "before" / (re.sub(r"[^0-9.]", "", self.made)[:20] or "1.0")
+            to.mkdir(parents=True, exist_ok=True)
+            for n in ("settings.json", "marks.json", "seen.json"):
+                if (self.folder / n).exists() and not (to / n).exists():
+                    shutil.copy2(self.folder / n, to / (n + ".part"))
+                    (to / (n + ".part")).replace(to / n)
+            self.made = VERSION
+        self.folder.write(name, {**data, "made": VERSION} if name == "settings.json" else data)
+
     def used(self):
         """The settings as they count now: fears that are switched off change nothing."""
         return self.settings if "fears" in self.extras() or not self.settings.get("fears") else {**self.settings, "fears": []}
@@ -288,7 +301,7 @@ class Movie:
             words, scenes = s["own_words"] != self.settings["own_words"], s["own_scenes"] != self.settings["own_scenes"]
             afraid = s["fears"] != self.settings.get("fears", [])
             self.settings = s
-            self.folder.write("settings.json", s)
+            self.store("settings.json", s)
             if self.data and words:
                 keep = [w for w in self.data["found_words"] if w["what"] != "custom"]
                 mine = scan.find_words(self.data["words"], [], s["own_words"], listed=False, more=scan.tracks(self.data)) if s["own_words"] else []
@@ -331,7 +344,7 @@ class Movie:
             f, on = float(media.fps(self.info)), set(p["gone"])
             rev = self.folder.read("review.json", {})
             asked = sum(str(i) in rev or judge.worth_asking(q, self.data["found_words"], f, APP["depth"]) for i, q in enumerate(self.quick))
-            d.update(plan=p, story=self.story, suggest=LEARN.suggest(self.settings), short=self.data.get("short"), old=look.old(self.data) or self.data["language"] in tongues.SPOKEN and "cues_in" not in self.data, every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=asked, subtitles=bool(scan.lines(self.data)), own_words_known=self.data["language"] in tongues.SPOKEN and "cues_in" in self.data, own_subtitles=any(t == self.data["language"] for _, t in scan.tracks(self.data)), language=self.data["language"],
+            d.update(wrong=wrong.here(self.id), seen=self.folder.read("seen.json", []), plan=p, story=self.story, suggest=LEARN.suggest(self.settings), short=self.data.get("short"), old=look.old(self.data) or self.data["language"] in tongues.SPOKEN and "cues_in" not in self.data, every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=asked, subtitles=bool(scan.lines(self.data)), own_words_known=self.data["language"] in tongues.SPOKEN and "cues_in" in self.data, own_subtitles=any(t == self.data["language"] for _, t in scan.tracks(self.data)), language=self.data["language"],
                      found=[{**{k: x[k] for k in ("id", "kind", "what", "name", "note", "by", "sure")}, "text": x.get("text", ""), **({"key": plan.said(x["text"])} if x["kind"] == "word" else {}), "strength": x.get("strength", 0), "start": round(x["a"] / f, 2), "end": round(x["b"] / f, 2), "on": x["id"] in on, "way": plan.way(x, self.used())} for x in self.found])
         return d
 
@@ -547,7 +560,7 @@ def start_scan(m, only_review=False, track=None):
             with m.lock:
                 m.found = m.plan = None
     if not (m.folder / "settings.json").exists():   # what it begins with stays, whatever becomes usual later
-        m.folder.write("settings.json", m.settings)
+        m.store("settings.json", m.settings)
     JOBS.start(m.id, "review" if only_review else "scan", stages, work)
 
 
@@ -842,6 +855,16 @@ def post(path, b):
             with m.lock:
                 m.plan = None
         return {"app": APP}
+    if path == "wrong-list":
+        return {"list": wrong.read(), "text": wrong.text(b.get("names") is True)}
+    if path == "wrong-drop":
+        wrong.drop(b.get("film"), b.get("id"))
+        return {"list": wrong.read()}
+    if path == "wrong-save":
+        return {"file": wrong.save(b.get("text") or wrong.text())}
+    if path == "wrong-page":   # opens it in the browser; the person sends it there, or not
+        webbrowser.open(wrong.page(b.get("text", "")))
+        return {}
     if path == "usual":   # what new films begin with; nothing given: Matinee's own again
         APP["usual"] = {k: v for k, v in movie(b["id"]).settings.items() if k in USUAL} if b.get("id") else None
         save_app()
@@ -885,6 +908,15 @@ def post(path, b):
                 m.change(new)
     elif path == "lost":
         return lost(m, b)
+    elif path == "seen":   # looked at, so that one can stop and go on another day
+        with m.lock:
+            m.store("seen.json", list(dict.fromkeys(str(i)[:20] for i in b["ids"]))[:20000])
+        return {}
+    elif path == "wrong":   # not right: it stays in the film, and is remembered here
+        ids, on = [str(i)[:20] for i in b["ids"]], b.get("on") is True
+        wrong.note(m, ids, on, VERSION)
+        with m.lock:
+            m.change(merged(m.settings, {"picks": {i: "keep" if on else None for i in ids}}))
     elif path == "box":
         mark(m, b)
     elif path == "scan":
@@ -953,7 +985,7 @@ def mine_alone(peer):
     return False
 
 
-PAGE = ("/", "/base.js", "/text.js", "/access.js", "/edit.js", "/player.js", "/review.js", "/picture.js", "/limits.js", "/scenes.js", "/care.js", "/more.js", "/app.js", "/style.css", "/icon.svg")
+PAGE = ("/", "/base.js", "/text.js", "/access.js", "/edit.js", "/player.js", "/review.js", "/picture.js", "/limits.js", "/scenes.js", "/own.js", "/keys.js", "/care.js", "/more.js", "/app.js", "/style.css", "/icon.svg")
 HERE = ("127.0.0.1", "localhost", window.NAME)   # names that only ever mean this computer
 
 

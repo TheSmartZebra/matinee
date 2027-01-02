@@ -134,7 +134,7 @@ function partDialog(x) {
   prev.onclick = () => shot(n - 1); next.onclick = () => shot(n + 1);
   const send = what => guard(async e => {
     const t = e.currentTarget, was = t.textContent, all = [go, none, prev, next]; all.forEach(y => { y.disabled = true; }); t.textContent = "Following it…"; out.textContent = "This takes about as long as the shot.";
-    try { film = await api("box", { id: film.id, at: what ? at * film.every : shots[n][0], ...(what ? { box } : {}) }); results(); snap(); }
+    try { remember("box"); film = await api("box", { id: film.id, at: what ? at * film.every : shots[n][0], ...(what ? { box } : {}) }); results(); snap(); }
     finally { const mine = box, k = at; t.textContent = was; all.forEach(y => { y.disabled = false; }); shot(n); if (what && !mark()) { box = mine; time.value = k; place(k); show(); } }
   });
   go.onclick = send(true); none.onclick = send(false);

@@ -28,8 +28,8 @@ function limits() {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const as = v => !Object.keys(v.said).length && same(v.scenes, base.scenes) && same(v.words, base.words) ? s.base : "custom";
   const set = guard(ch => { const now = { ...film.settings, ...ch }; return change({ settings: { ...ch, ...(ch.scenes || ch.words || ch.said ? { preset: ch.preset || as(now) } : {}) } }); });
-  const option = (v, t, now) => el("option", { value: v, selected: now === v }, t);
-  const choice = (label, now, usual, f) => el("select", { "aria-label": T.goes.how(tr(label)), class: now ? "on" : "", onchange: e => f(e.target.value === "base" ? "base" : +e.target.value) },
+  const option = (v, t, now) => el("option", { value: v, selected: String(now) === String(v) }, t);
+  const choice = (label, now, usual, f) => el("select", { "aria-label": T.goes.how(tr(label)), class: +now === 0 ? "" : "on", onchange: e => f(e.target.value === "base" ? "base" : +e.target.value) },
     now === "mixed" ? el("option", { value: "", selected: true, disabled: true }, T.goes.mixed) : null, now === 1 ? option(1, T.goes.extreme, 1) : null,
     usual ? option("base", T.goes.as(tr(base.name)), now) : null, LEVELS.map(n => option(n, T.goes.levels[n], now)));
   const fold = (id, head, l, pick, body) => el("div", { class: "what" + (opened.has(id) ? " open_" : "") },
@@ -40,7 +40,8 @@ function limits() {
 
   // Words: groups, and under each the words that are really said
   const wordsNow = () => { const on = Object.keys(C.words).filter(k => s.words[k]), is = Object.values(WORD_LEVELS).findIndex(l => same([...l].sort(), [...on].sort()));
-    return Object.keys(s.said).length ? "mixed" : on.length === Object.keys(C.words).length ? 4 : is >= 0 ? LEVELS[is] : same(s.words, base.words) ? "base" : "mixed"; };
+    const fits = v => spoken.every(x => x.on === (v === 4 || x.what === "custom" || WORD_LEVELS[v].includes(x.what)));   // judged by what is in this film
+    return !Object.keys(s.said).length && (on.length === Object.keys(C.words).length ? 4 : is >= 0 ? String(LEVELS[is]) : same(s.words, base.words) ? "base" : null) || (spoken.length ? LEVELS.slice().reverse().find(fits) ?? "mixed" : "mixed"); };
   const wordsTo = v => set({ said: {}, words: v === "base" ? { ...base.words } : Object.fromEntries(Object.keys(C.words).map(k => [k, v === 4 || WORD_LEVELS[v].includes(k)])) });
   const group = ([k, [n, ex]]) => {
     const l = by[k] || [], each = new Map(); for (const x of l) { const e = each.get(x.key) || each.set(x.key, { x, n: 0 }).get(x.key); e.n++; }
@@ -56,9 +57,10 @@ function limits() {
     field("How to remove words", el("select", { onchange: e => set({ word_way: e.target.value }) }, [["lift", LIFT.way], ["cut", "Cut the moment out"]].map(([v, t]) => option(v, t, s.word_way)))),
     s.word_way === "cut" || !s.words.deity && !s.words.mild ? null : field(T.half.ask, el("select", { onchange: e => set({ phrase_way: e.target.value }) }, [["all", T.half.all], ["half", T.half.half]].map(([v, t]) => option(v, t, s.phrase_way))))]);
 
-  const kind = ([id, n, d]) => el("div", { class: "kind", title: d }, el("div", {}, n, el("div", { class: "dim small num" }, number(by[id] || []), s.scenes[id] && !film.reviewed && (s.scenes[id] === 4 || C.blind.includes(id)) ? T.goes.second : "")), choice(n, s.scenes[id], false, v => set({ scenes: { ...s.scenes, [id]: v } })));
+  const kind = ([id, n, d]) => el("div", { class: "kind", title: d }, el("div", {}, n, el("div", { class: "dim small num" }, number(by[id] || []), s.scenes[id] && !film.reviewed && (s.scenes[id] === 4 || C.blind.includes(id)) ? [" · ", T.goes.second] : "")), choice(n, s.scenes[id], false, v => set({ scenes: { ...s.scenes, [id]: v } })));
+  const film_ = items => { const l = items.flatMap(([id]) => by[id] || []).filter(x => !s.picks[x.id]); return l.length ? LEVELS.slice().reverse().find(v => l.every(x => x.on === (v > 0 && x.strength > 4 - v))) ?? "mixed" : "mixed"; };
   const row = ([g, head, items]) => {
-    const vals = [...new Set(items.map(([id]) => s.scenes[id]))], now = vals.length === 1 ? vals[0] : items.every(([id]) => s.scenes[id] === base.scenes[id]) ? "base" : "mixed";
+    const vals = [...new Set(items.map(([id]) => s.scenes[id]))], now = vals.length === 1 ? vals[0] : items.every(([id]) => s.scenes[id] === base.scenes[id]) ? "base" : film_(items);
     return fold(g, head, items.flatMap(([id]) => by[id] || []), choice(head, now, true, v => set({ scenes: { ...s.scenes, ...Object.fromEntries(items.map(([id]) => [id, v === "base" ? base.scenes[id] : v])) } })),
       () => [items.filter(([id]) => by[id]).map(kind), g === "More" && film.extras.includes("flashing") ? flashWay(s, set) : null, rest(g, items.filter(([id]) => !by[id]), kind)]);
   };
@@ -76,7 +78,7 @@ function limits() {
 // --- how much is played before and after a scene ---
 function leadSliders() {
   const one = (k, label) => { const out = el("output", { class: "num" }), v = about.app.lead[k], text = n => T.lead.sec(+n); out.textContent = text(v);
-    return el("label", { class: "lead" }, el("span", {}, label), el("input", { type: "range", min: 0, max: 10, step: 1, value: v, "aria-valuetext": text(v),
+    return el("label", { class: "before" }, el("span", {}, label), el("input", { type: "range", min: 0, max: 10, step: 1, value: v, "aria-valuetext": text(v),
       oninput: e => { out.textContent = text(e.target.value); e.target.setAttribute("aria-valuetext", text(e.target.value)); about.app.lead[k] = +e.target.value; },
       onchange: guard(async () => { await api("lead", about.app.lead); }) }), out); };
   return [one("picture", T.lead.picture), one("sound", T.lead.sound), one("after", T.lead.after)];

@@ -52,13 +52,13 @@ async function home() {
     el("div", {}, el("h1", {}, "Pick a film to make family-friendly"),
       el("p", { class: "lead" }, "Matinee watches and listens to a film you own, shows you everything it found, and makes a new copy without the parts you don’t want. Your original is never changed, and the film is never sent online. Only an online reviewer, if you choose one, gets small stills and lines of dialogue.")),
     newer(),
-    el("div", { class: "browser", id: "browser" }),
     about.job && about.job.state === "running" && about.job.movie ? el("div", { class: "busy" }, el("span", { class: "grow" }, `${TITLES[about.job.kind]}: ${about.job.name}, ${Math.floor(about.job.part * 100)}%`), el("button", { onclick: guard(() => openId(about.job.movie)) }, "Show progress")) : null,
-    about.movies.length ? el("div", {}, el("div", { class: "row", style: { marginBottom: "10px" } }, el("h2", {}, "Films you’ve opened"), el("span", { class: "dim small" }, size(about.space) + " of working files")),
-      el("div", { class: "lib" }, about.movies.map(m => el("div", {},
+    about.movies.length ? el("div", {}, el("div", { class: "row", style: { marginBottom: "10px" } }, el("h2", {}, "Films you’ve opened"), el("span", { class: "dim small" }, size(about.space) + " of working files"), about.movies.length > 4 ? el("button", { class: "plain link small", style: { marginLeft: "auto" }, onclick: e => { $(".lib").classList.remove("few"); e.currentTarget.remove(); } }, `Show all ${about.movies.length}`) : null),
+      el("div", { class: "lib few" }, about.movies.map(m => el("div", {},
         el("button", { class: "pic", "aria-label": "Open " + m.name, style: m.scanned ? { backgroundImage: `url("/media/${m.id}/stills/${String(Math.round(m.duration * .3) * 2).padStart(6, "0")}.jpg?k=${encodeURIComponent(key)}")` } : {}, onclick: guard(() => openId(m.id)) }),
         el("div", { class: "cap" }, el("div", {}, el("span", { raw: true }, m.name), el("div", { class: "dim small" }, clock(m.duration) + (m.here ? m.scanned ? "" : ", not scanned yet" : m.changed ? ", file has changed" : ", file moved or deleted"))),
-          el("button", { class: "plain dim", title: "Forget this film and delete Matinee’s working files. The film itself stays.", "aria-label": "Forget " + m.name, onclick: guard(async () => { if (await ask(`Forget “${m.name}”?`, "Matinee’s working files and your choices for it are deleted. The film itself stays.", "Forget", "Cancel")) { await api("forget", { id: m.id }); home(); } }) }, "✕")))))) : null));
+          el("button", { class: "plain dim", title: "Forget this film and delete Matinee’s working files. The film itself stays.", "aria-label": "Forget " + m.name, onclick: guard(async () => { if (await ask(`Forget “${m.name}”?`, "Matinee’s working files and your choices for it are deleted. The film itself stays.", "Forget", "Cancel")) { await api("forget", { id: m.id }); home(); } }) }, "✕")))))) : null,
+    el("div", { class: "browser", id: "browser" })));
   guard(browse)(dir);
   if (about.job && about.job.state === "running" && about.job.kind === "download") helperDialog();
 }
@@ -149,7 +149,7 @@ function waiting(j) {
 // --- the editor ---
 let face_ = "scenes";   // what stands beside the video: the scenes, or the limits
 function editor() {
-  peek = null; chosen = ""; touched.clear(); sortedFor = null;
+  peek = null; mark = null; gone = null; chosen = ""; touched.clear(); sortedFor = null;
   $("#main").replaceChildren(el("div", { class: "edit" },
     el("section", { class: "panel", id: "panel", "aria-label": T.scenes.head },
       el("div", { class: "seg faces", id: "faces" }),
@@ -157,10 +157,12 @@ function editor() {
       el("div", { class: "limits", id: "limits" })),
     el("section", { class: "work", "aria-label": T.tv.film },
       el("div", { class: "stagebox" }, screen_()),
-      el("div", { class: "under" }, el("div", { class: "seg", id: "how" }), el("div", { class: "seg", id: "cc" }), el("span", { class: "dim small", id: "clipnote" }), el("span", { class: "num", id: "pos" }), el("button", { onclick: mineDialog }, T.scenes.add)),
+      el("div", { class: "under" }, el("div", { class: "seg", id: "how" }), el("div", { class: "seg", id: "cc" }), el("span", { class: "dim small", id: "clipnote" }), el("span", { class: "num", id: "pos" }), el("button", { id: "addown", title: T.own.keys.a, onclick: () => ownCut() }, T.scenes.add)),
       el("div", { class: "strip", id: "strip", tabIndex: 0, role: "slider", "aria-label": "Place in the film", "aria-valuemin": 0, "aria-valuemax": Math.round(film.duration), onpointerdown: scrub, onpointermove: e => e.buttons && scrub(e) }),
+      el("div", { class: "ownbox", id: "ownbox", hidden: true, role: "group", "aria-label": T.own.head }),
       el("div", { class: "sum", id: "sum" }))));
-  faces(); limits(); results(); how(); loadCues().catch(e => say(e.message));
+  $(".work").style.setProperty("--ar", film.width && film.height ? Math.min(2.4, Math.max(1.2, film.width / film.height)).toFixed(3) : 1.778);   // the picture as large as it can be, without black bars
+  faces(); limits(); results(); how(); undoButtons(); loadCues().catch(e => say(e.message));
 }
 function faces() {
   const C = about.catalog.presets[film.settings.preset], go = k => { face_ = k; faces(); limits(); };
@@ -169,7 +171,8 @@ function faces() {
 }
 let watch = "edited";
 function how() {
-  $("#how").replaceChildren(...[["edited", "Watch edited"], ["original", "Watch original"]].map(([k, t]) => el("button", { "aria-pressed": String(watch === k && !clipMode), onclick: () => { watch = k; peek = null; if (clipMode) leaveClip(); how(); snap(); caption(); } }, t)));
+  const sign = $("#sign"); if (sign) { sign.textContent = clipMode ? T.keys.clip : filtering() ? T.keys.edited : T.keys.original; sign.className = clipMode || filtering() ? "" : "as_"; }
+  $("#how").replaceChildren(...[["edited", "Watch edited"], ["original", "Watch original"]].map(([k, t]) => el("button", { "aria-pressed": String(watch === k && !clipMode), title: T.keys.flip + " (E)", onclick: () => { if (clipMode) leaveClip(); if (k === "original" ? filtering() : !filtering()) flip(); } }, t)));
   $("#cc").replaceChildren(...film.subtitles ? [el("button", { "aria-pressed": String(about.app.captions), onclick: guard(async () => { about.app = (await api("switch", { name: "captions", on: !about.app.captions })).app; how(); await loadCues(); }) }, T.captions.show)] : []);
   $("#clipnote").title = $("#clipnote").textContent = clipMode ? clipMode : peek ? T.scenes.peek : watch === "edited" ? WATCHING() : "";
 }
@@ -180,8 +183,8 @@ const BY = { review: "second look", "quick look": "fast look, unconfirmed", hear
 function results() {
   const p = film.plan, lifted = p.lifts.filter(l => l.text).length, n = p.cuts.length, [loud, text] = state();
   $("#make").disabled = film.of ? false : !film.here || !p.keep; $("#make").textContent = film.of ? T.ten.whole : "Make the film";
-  rebuild($("#sum"), () => $("#sum").replaceChildren(el("span", { class: "num" }, el("b", { class: "big" }, clock(p.keep)), " ", el("span", { class: "dim small" }, `was ${clock(p.total)}`)), el("span", { class: "dim small num" }, `${n} ${n === 1 ? "cut" : "cuts"}, ${long(p.total - p.keep)} in all`),
-    lifted ? el("span", { class: "dim small num" }, `${lifted} ${lifted === 1 ? LIFT.one : LIFT.many}`) : null, el("button", { class: "state" + (loud ? " loud" : ""), onclick: filmDialog }, el("span", {}, text), el("span", { class: "dim" }, "›"))));
+  rebuild($("#sum"), () => $("#sum").replaceChildren(...[el("span", { class: "num" }, el("b", { class: "big" }, clock(p.keep)), " ", el("span", { class: "dim small" }, `was ${clock(p.total)}`)), el("span", { class: "dim small num" }, `${n} ${n === 1 ? "cut" : "cuts"}, ${long(p.total - p.keep)} in all`),
+    lifted ? el("span", { class: "dim small num" }, `${lifted} ${lifted === 1 ? LIFT.one : LIFT.many}`) : null, el("button", { class: "state" + (loud ? " loud" : ""), onclick: filmDialog }, el("span", {}, text), el("span", { class: "dim" }, "›"))].filter(Boolean)));
   tell(T.text.now(clock(p.keep), pl(n, ...T.text.cut)));
   strip(); lists(); side(); follow();
 }
@@ -236,7 +239,7 @@ function reviewPage() {
 // --- playing ---
 function seek(t) { peek = null; if (clipMode) leaveClip(); how(); const v = vid(); v.currentTime = Math.max(0, t); v.play().catch(() => {}); }
 function scrub(e) { if (clipMode) leaveClip(); if (peek) { peek = null; how(); } const r = $("#strip").getBoundingClientRect(); vid().currentTime = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * film.plan.total; }
-function follow() { if (!film || clipMode || !$("#now")) return; peeking(); const t = vid().currentTime; $("#now").style.left = t / film.plan.total * 100 + "%"; $("#pos").textContent = clock(t); $("#strip").setAttribute("aria-valuenow", Math.round(t)); $("#strip").setAttribute("aria-valuetext", clock(t)); }
+function follow() { if (!film || clipMode || !$("#now")) return; peeking(); ownNow(); const t = vid().currentTime; $("#now").style.left = t / film.plan.total * 100 + "%"; $("#pos").textContent = clock(t); $("#strip").setAttribute("aria-valuenow", Math.round(t)); $("#strip").setAttribute("aria-valuetext", clock(t)); }
 let back = 0;
 const preview = (what, note) => guard(async e => {
   const b = e.currentTarget, t = b.textContent; b.disabled = true; b.textContent = "Making…";
@@ -252,11 +255,6 @@ function dialog(...kids) { const d = $("#dlg"); d.replaceChildren(...kids.flat(9
   if (!d.open) d.showModal(); return d; }
 const close = () => $("#dlg").close();
 const seconds = s => { const p = s.trim().split(":").map(x => x.trim() === "" ? NaN : Number(x)); if (p.some(x => !(x >= 0)) || p.length > 3) throw new Error("Write times like 1:23:45."); return p.reduce((x, y) => x * 60 + y, 0); };
-function mineDialog() {
-  const now = clipMode ? 0 : vid().currentTime, a = el("input", { type: "text", value: clock(now) }), b = el("input", { type: "text", value: clock(now + 5) }), w = el("select", {}, el("option", { value: "cut" }, "Cut it out"), el("option", { value: "mute" }, LIFT.own), ownWays());
-  dialog(el("h1", {}, "Add your own cut"), el("p", { class: "dim" }, "A cut may stretch a little to the nearest camera cut, so the join stays hidden."), field("From", a), field("To", b), field("What to do", w),
-    el("div", { class: "end" }, el("button", { onclick: close }, "Cancel"), el("button", { class: "go", onclick: guard(async () => { const x = seconds(a.value), y = seconds(b.value); if (y <= x) throw new Error("The end must be after the start."); if (x >= film.plan.total) throw new Error(`The film is only ${clock(film.plan.total)} long.`); await change({ mine_add: [{ id: "m" + Date.now().toString(36), way: w.value, a: x, b: Math.min(y, film.plan.total) }] }); close(); }) }, "Add")));
-}
 function exportDialog() {
   const sep = film.path.includes("\\") ? "\\" : "/", base = film.path.slice(0, film.path.lastIndexOf(sep) + 1);
   const to = el("input", { type: "text", value: base + film.name + " (Matinee)" + about.ending }), q = el("select", {}, [["best", "Best: closest to the original, slowest"], ["good", "Good: hard to tell apart, much faster"], ["small", "Small: for tablets and phones"]].map(([v, t]) => el("option", { value: v, selected: film.settings.quality === v }, t)));
@@ -307,8 +305,8 @@ function helperDialog(first) {
 }
 $("#dlg").onclose = () => { for (const n of document.querySelectorAll("#dlg .note")) n.remove(); };
 $("#home").onclick = guard(home); $("#helper").onclick = () => helperDialog(); $("#more").textContent = T.more.open; $("#more").onclick = guard(async () => { about = await api("about"); moreDialog(); });
+for (const [id, f, t, k] of [["undo", undo, T.keys.back, MAC ? "⌘Z" : "Ctrl+Z"], ["redo", redo, T.keys.on, MAC ? "⇧⌘Z" : "Ctrl+Y"]]) Object.assign($("#" + id), { onclick: f, title: `${t} (${k})`, ariaLabel: t });
 $("#film").textContent = T.film.open; $("#film").onclick = filmDialog; $("#make").onclick = () => film.of ? guard(wholeFilm)() : exportDialog();
-addEventListener("keydown", e => { if (!film || !film.scanned || $("#dlg").open || $("#ask").open || /INPUT|SELECT|BUTTON|VIDEO|SUMMARY/.test(e.target.tagName)) return; const v = vid(); if (!v) return; if (e.code === "Space") { e.preventDefault(); v.paused ? v.play() : v.pause(); } else if (e.key === "ArrowLeft") v.currentTime -= 5; else if (e.key === "ArrowRight") v.currentTime += 5; });
 setInterval(() => fetch("/api/job", { headers: { "x-matinee": key } }).then(r => r.json()).catch(() => say("Matinee has stopped. Close this window and open it again.")), 3000);
 
 // --- being an app ---

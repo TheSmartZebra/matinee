@@ -14,7 +14,8 @@ import numpy as np
 from . import catalog, fears, flash, halves, joins, judge, lines, look, media, veil
 
 REACH = 6.0      # how far (s) a cut may stretch to reach a camera cut
-OWN_REACH = 1.0  # the same for a cut the user timed by hand
+OWN_REACH = 1.0  # the same for a cut the user timed by hand, before 1.1.0
+SMOOTH_REACH = 2.5  # and since: further, because most of these begin and end inside a shot
 OFFSETS, FADES = np.arange(-0.7, 0.701, 0.05), np.array([0.03, 0.08, 0.2, 0.45, 0.9, 1.4])   # where the sound may join, and how softly (s)
 SCRAP = 1.6      # a leftover shorter than this between two cuts goes too
 GRAVE = {"blood", "killing", "fighting", "weapons", "monsters", "torture", "sex", "nudity"}   # where the fast look is sure of these, a second look that saw nothing only makes them mild
@@ -415,9 +416,21 @@ def make(folder, info, data, found, settings, seams=None):
 
     mine = {m["id"] for m in settings.get("mine", [])}
     by_hand = lambda ids: set(ids) <= mine
+    joined_as = {m["id"]: m.get("join") for m in settings.get("mine", [])}
+
+    def reach(ids):
+        """How far a cut may stretch. What the person marked always goes; asked for exactly, nothing else does."""
+        if not by_hand(ids):
+            return REACH
+        ways = {joined_as[i] for i in ids}
+        return 0 if ways == {"exact"} else SMOOTH_REACH if "smooth" in ways else OWN_REACH
+
+    def widened(a, b, ids):
+        a, b, far = max(0, a), min(n, b), reach(ids)
+        return [*(edges(seams, a, b, far)[:2] if far else (a, b)), ids]
     spans = merge(spans, SCRAP * f)
     for _ in range(3):   # widening one cut can run into the next, so go round until it settles
-        wide = [[*edges(seams, max(0, a), min(n, b), OWN_REACH if by_hand(ids) else REACH)[:2], ids] for a, b, ids in spans]
+        wide = [widened(*x) for x in spans]
         again = merge(wide, SCRAP * f)
         if len(again) == len(spans):
             spans = again
@@ -432,13 +445,13 @@ def make(folder, info, data, found, settings, seams=None):
             b = n if n - b < SCRAP * f else b
         cost, clean, jump = seams.join(a, b)
         own = soft_out = soft_in = 0
-        if a > 0 and b < n:
+        if a > 0 and b < n and reach(ids):
             must = [marked[i] for i in ids if i in marked]
             a, b, own, soft_out, soft_in = seams.finer(a, b, (cuts[-1]["b"] if cuts else 0) + scrap, (spans[k + 1][0] if k + 1 < len(spans) else n) - scrap,
                                                        must and (min(x[0] for x in must), max(x[1] for x in must)))
         d, fade, sc = seams.sound(a - own // 2, b + own // 2)
         # A cut inside one continuous view would jump; a very short blend hides it
-        blend = 0 if clean and jump < 0.6 or a == 0 or b == n or seams.still(a - 1, b) else max(4, round(f * (0.25 if jump > 0.3 else 0.17)))
+        blend = 0 if clean and jump < 0.6 or a == 0 or b == n or seams.still(a - 1, b) else max(4, round(f * (0.25 if jump > 0.3 else 0.17) * (2 if reach(ids) == SMOOTH_REACH else 1)))
         blend = 0 if blend and (seams.talking(a / f - blend / f, a / f) + seams.talking(b / f, (b + blend) / f)) > 0.08 else blend
         blend = 0 if soft_out or soft_in else own or blend
         # Loud music that would stop dead rings out instead, shorter where someone speaks next

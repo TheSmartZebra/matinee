@@ -2402,3 +2402,410 @@ fr Matinee n’envoie pas de clé par une adresse http non protégée.
 = Nothing answered at {0}. Check the address and your internet connection.
 es Nada respondió en {0}. Comprueba la dirección y tu conexión a internet.
 fr Rien n’a répondu à {0}. Vérifiez l’adresse et votre connexion Internet.
+
+# --- scenes beside the video, what goes, own cuts, keys (1.1.0) ---
+= Scenes
+es Escenas
+fr Scènes
+= Which scenes
+es Qué escenas
+fr Quelles scènes
+= Mute
+es Silenciar
+fr Muet
+= Mute {0}
+es Silenciar {0}
+fr Rendre muet {0}
+= looked at
+es vista
+fr vue
+= Hide {#0} looked at
+es Ocultar {#0} ya vistas
+fr Masquer {#0} déjà vues
+= What you looked at has a small tick. Hide it to go on where you stopped.
+es Lo que ya has visto lleva una pequeña marca. Ocúltalo para seguir donde lo dejaste.
+fr Ce que vous avez déjà vu porte une petite coche. Masquez-le pour reprendre là où vous en étiez.
+= Picture or sound
+es Imagen o sonido
+fr Image ou son
+= Picture
+es Imagen
+fr Image
+= Sound
+es Sonido
+fr Son
+= Both
+es Ambos
+fr Les deux
+= Picture and sound
+es Imagen y sonido
+fr Image et son
+= Yours
+es Tuyas
+fr Les vôtres
+= What you cut, keep or change by hand is listed here.
+es Aquí aparece lo que cortas, dejas o cambias a mano.
+fr Ce que vous coupez, gardez ou changez à la main apparaît ici.
+= Leave it to the limits
+es Que decidan los límites
+fr Laisser décider les limites
+= This scene as it is in the film, whatever you chose
+es Esta escena tal como está en la película, sea cual sea tu elección
+fr Cette scène telle qu’elle est dans le film, quel que soit votre choix
+= Play {0}
+es Reproducir {0}
+fr Lire {0}
+= Not right
+es No es correcto
+fr Erroné
+= Not right: noted
+es No es correcto: anotado
+fr Erroné : noté
+= Keeps it in the film and remembers it on this computer, so that it can help to make Matinee better
+es Lo deja en la película y lo recuerda en este ordenador, para que pueda ayudar a mejorar Matinee
+fr Le garde dans le film et le retient sur cet ordinateur, pour aider à améliorer Matinee
+= Finds that were not right
+es Hallazgos que no eran correctos
+fr Trouvailles erronées
+= What you marked as “Not right” is remembered on this computer: the kind, how strong and sure it was, and the time in the film. No pictures, and nothing is sent.
+es Lo que marcaste como incorrecto se recuerda en este ordenador: el tipo, su intensidad y certeza, y el momento de la película. Sin imágenes, y no se envía nada.
+fr Ce que vous avez marqué comme erroné est retenu sur cet ordinateur : le genre, son intensité et sa certitude, et le moment du film. Aucune image, et rien n’est envoyé.
+= You haven’t marked any.
+es No has marcado ninguno.
+fr Vous n’en avez marqué aucune.
+= Look at them ({#0})
+es Verlos ({#0})
+fr Les voir ({#0})
+= Write the names of the films too
+es Escribir también los nombres de las películas
+fr Écrire aussi les noms des films
+= This is what it says. You can change it before it goes anywhere.
+es Esto es lo que dice. Puedes cambiarlo antes de que salga de aquí.
+fr Voici ce qui est écrit. Vous pouvez le changer avant que cela ne parte où que ce soit.
+= Open the project’s page with this text
+es Abrir la página del proyecto con este texto
+fr Ouvrir la page du projet avec ce texte
+= It opens in your browser, on GitHub. There you decide whether to send it. Everyone can read what is posted there.
+es Se abre en tu navegador, en GitHub. Allí decides si lo envías. Todo el mundo puede leer lo que se publica allí.
+fr Elle s’ouvre dans votre navigateur, sur GitHub. Là, vous décidez de l’envoyer ou non. Tout le monde peut lire ce qui y est publié.
+= Forget them all
+es Olvidarlos todos
+fr Tout oublier
+= Forget all finds you marked as not right?
+es ¿Olvidar todos los hallazgos que marcaste como incorrectos?
+fr Oublier toutes les trouvailles marquées comme erronées ?
+= There are too many of these files already.
+es Ya hay demasiados archivos de este tipo.
+fr Il y a déjà trop de fichiers de ce genre.
+= This text is too long for the page. Shorten it, or save it as a file.
+es Este texto es demasiado largo para la página. Acórtalo o guárdalo como archivo.
+fr Ce texte est trop long pour la page. Raccourcissez-le ou enregistrez-le dans un fichier.
+= Extra checks
+es Comprobaciones adicionales
+fr Vérifications en plus
+= These are off at first. Switched off, Matinee doesn’t show them, cut them or warn of them, in any film.
+es Al principio están desactivadas. Si están desactivadas, Matinee no las muestra, no las corta ni avisa de ellas en ninguna película.
+fr Elles sont désactivées au départ. Dans ce cas, Matinee ne les montre pas, ne les coupe pas et n’en avertit pas, dans aucun film.
+= Finds fast flashes, warns of them, and can cut or soften them. Switch this on if someone watching has epilepsy or is sensitive to light. It is a help, not a medical test.
+es Encuentra destellos rápidos, avisa de ellos y puede cortarlos o suavizarlos. Actívalo si alguien que va a verla tiene epilepsia o es sensible a la luz. Es una ayuda, no una prueba médica.
+fr Trouve les éclairs rapides, en avertit et peut les couper ou les adoucir. Activez-le si une personne qui regarde est épileptique ou sensible à la lumière. C’est une aide, pas un test médical.
+= Sudden loud sounds
+es Sonidos fuertes repentinos
+fr Bruits forts soudains
+= Turns down bangs and jump-scare sounds.
+es Baja los estallidos y los sonidos de sobresalto.
+fr Baisse les détonations et les sons qui font sursauter.
+= A short list of fears, such as spiders, clowns or the dark.
+es Una lista breve de miedos, como las arañas, los payasos o la oscuridad.
+fr Une courte liste de peurs, comme les araignées, les clowns ou le noir.
+= Romance and nudity
+es Romance y desnudez
+fr Romance et nudité
+= Alcohol and drugs
+es Alcohol y drogas
+fr Alcool et drogues
+= More
+es Más
+fr Autres
+= Only the strongest
+es Solo lo más fuerte
+fr Le plus fort seulement
+= Most
+es Casi todo
+fr Presque tout
+= All
+es Todo
+fr Tout
+= Only the most extreme
+es Solo lo más extremo
+fr Le plus extrême seulement
+= Mixed
+es Mixto
+fr Mélangé
+= As for {~0}
+es Como en {~0}
+fr Comme pour {~0}
+= How much of {~0} goes
+es Cuánto se quita de: {~0}
+fr Ce qui part de : {~0}
+= None in this film
+es Nada en esta película
+fr Rien dans ce film
+= {#0} found, {#1} goes
+es {#0} encontrados, se quita {#1}
+fr {#0} trouvés, {#1} part
+= {#0} found, {#1} go
+es {#0} encontrados, se quitan {#1}
+fr {#0} trouvés, {#1} partent
+= Not in this film ({#0})
+es No está en esta película ({#0})
+fr Pas dans ce film ({#0})
+= Your own words
+es Tus propias palabras
+fr Vos propres mots
+= needs a second look
+es necesita una segunda revisión
+fr demande un second regard
+= {~0}, with your own changes.
+es {~0}, con tus propios cambios.
+fr {~0}, avec vos propres changements.
+= Back to {~0}
+es Volver a {~0}
+fr Revenir à {~0}
+= Save as my usual settings
+es Guardar como mis ajustes habituales
+fr Enregistrer comme mes réglages habituels
+= New films begin with these. Films you already opened stay as they are.
+es Las películas nuevas empiezan con estos. Las que ya has abierto se quedan como están.
+fr Les nouveaux films commencent avec ceux-ci. Les films déjà ouverts restent comme ils sont.
+= Saved. New films begin with these settings.
+es Guardado. Las películas nuevas empiezan con estos ajustes.
+fr Enregistré. Les nouveaux films commencent avec ces réglages.
+= What new films begin with
+es Con qué empiezan las películas nuevas
+fr Le point de départ des nouveaux films
+= Begin as Matinee suggests
+es Empezar como sugiere Matinee
+fr Commencer comme Matinee le propose
+= New films begin with Matinee’s own settings again.
+es Las películas nuevas vuelven a empezar con los ajustes de Matinee.
+fr Les nouveaux films commencent de nouveau avec les réglages de Matinee.
+= End
+es Fin
+fr Fin
+= Start here
+es Empezar aquí
+fr Commencer ici
+= End here
+es Terminar aquí
+fr Finir ici
+= Show this picture
+es Mostrar esta imagen
+fr Montrer cette image
+= {#0} s, {#1} pictures
+es {#0} s, {#1} imágenes
+fr {#0} s, {#1} images
+= Add your own cut from here (I)
+es Añadir tu propio corte desde aquí (I)
+fr Ajouter votre propre coupe à partir d’ici (I)
+= The picture you see is the last to go (O)
+es La imagen que ves es la última que se quita (O)
+fr L’image que vous voyez est la dernière à partir (O)
+= One picture back or on (, and .), ten with Shift
+es Una imagen atrás o adelante (, y .), diez con Mayús
+fr Une image en arrière ou en avant (, et .), dix avec Maj
+= {#0} picture back
+es {#0} imagen atrás
+fr {#0} image en arrière
+= {#0} pictures back
+es {#0} imágenes atrás
+fr {#0} images en arrière
+= {#0} picture on
+es {#0} imagen adelante
+fr {#0} image en avant
+= {#0} pictures on
+es {#0} imágenes adelante
+fr {#0} images en avant
+= Look closer
+es Ver más de cerca
+fr Voir de plus près
+= See more around it
+es Ver más alrededor
+fr Voir plus autour
+= How it is joined
+es Cómo se une
+fr Comment c’est raccordé
+= Change: {~0}
+es Cambiar: {~0}
+fr Modifier : {~0}
+= Joined as in the version that made it
+es Unido como en la versión que lo hizo
+fr Raccordé comme dans la version d’origine
+= Smooth join
+es Unión suave
+fr Raccord doux
+= Exactly these pictures
+es Exactamente estas imágenes
+fr Exactement ces images
+= A smooth join may take up to 2.5 seconds more on each side, where the join hides best. What you marked always goes.
+es Una unión suave puede quitar hasta 2,5 segundos más a cada lado, donde mejor se disimula. Lo que marcaste se quita siempre.
+fr Un raccord doux peut prendre jusqu’à 2,5 secondes de plus de chaque côté, là où il se cache le mieux. Ce que vous avez marqué part toujours.
+= Keys
+es Teclas
+fr Touches
+= Single keys are switched off in Settings.
+es Las teclas sueltas están desactivadas en los ajustes.
+fr Les touches seules sont désactivées dans les réglages.
+= Watching
+es Al ver
+fr Pendant la lecture
+= The chosen scene
+es La escena elegida
+fr La scène choisie
+= Everywhere
+es En todas partes
+fr Partout
+= Space
+es Espacio
+fr Espace
+= Swap between edited and original
+es Cambiar entre editada y original
+fr Passer de la version éditée à l’original
+= Swap between edited and original (E)
+es Cambiar entre editada y original (E)
+fr Passer de la version éditée à l’original (E)
+= Play or stop
+es Reproducir o parar
+fr Lire ou arrêter
+= One picture back or on
+es Una imagen atrás o adelante
+fr Une image en arrière ou en avant
+= Ten pictures back or on
+es Diez imágenes atrás o adelante
+fr Dix images en arrière ou en avant
+= The next or last scene
+es La escena siguiente o anterior
+fr La scène suivante ou précédente
+= Play it again
+es Reproducirla otra vez
+fr La relire
+= Start at this picture
+es Empezar en esta imagen
+fr Commencer à cette image
+= End at this picture
+es Terminar en esta imagen
+fr Finir à cette image
+= Redo
+es Rehacer
+fr Rétablir
+= This list
+es Esta lista
+fr Cette liste
+= Undone
+es Deshecho
+fr Annulé
+= Done again
+es Rehecho
+fr Rétabli
+= Edited
+es Editada
+fr Éditée
+= Original
+es Original
+fr Original
+= Finished join
+es Unión terminada
+fr Raccord fini
+= Cut or mute
+es Cortar o silenciar
+fr Couper ou rendre muet
+= Even out flashing
+es Igualar los destellos
+fr Lisser les éclairs
+= Letters such as C, K and E work without Ctrl. The question mark shows them all.
+es Las letras como C, K y E funcionan sin Ctrl. El signo de interrogación las muestra todas.
+fr Les lettres comme C, K et E marchent sans Ctrl. Le point d’interrogation les montre toutes.
+= Use single keys
+es Usar teclas sueltas
+fr Utiliser les touches seules
+= Show the keys
+es Mostrar las teclas
+fr Montrer les touches
+= Lead {#0} s / {#1} s
+es Antes {#0} s / {#1} s
+fr Avant {#0} s / {#1} s
+= How much is played before and after a scene
+es Cuánto se reproduce antes y después de una escena
+fr Ce qui est lu avant et après une scène
+= Before a picture
+es Antes de una imagen
+fr Avant une image
+= Before a sound
+es Antes de un sonido
+fr Avant un son
+= Goes on after
+es Sigue después
+fr Continue après
+= {#0} s
+es {#0} s
+fr {#0} s
+= About this film
+es Sobre esta película
+fr À propos de ce film
+= One page to print, with what goes and what stays
+es Una página para imprimir, con lo que se quita y lo que se queda
+fr Une page à imprimer, avec ce qui part et ce qui reste
+= Second look
+es Segunda revisión
+fr Second regard
+= Off
+es Desactivado
+fr Désactivé
+= Text size, language, phone and TV, and more
+es Tamaño del texto, idioma, teléfono y tele, y más
+fr Taille du texte, langue, téléphone et télé, et plus
+= {#0} place flashes strongly
+es {#0} lugar con destellos fuertes
+fr {#0} endroit avec de forts éclairs
+= {#0} places flash strongly
+es {#0} lugares con destellos fuertes
+fr {#0} endroits avec de forts éclairs
+= Words were not all checked
+es No se revisaron todas las palabras
+fr Tous les mots n’ont pas été vérifiés
+= Matinee has a question
+es Matinee tiene una pregunta
+fr Matinee a une question
+= {#0} join may show a little
+es {#0} unión puede notarse un poco
+fr {#0} raccord peut se voir un peu
+= {#0} joins may show a little
+es {#0} uniones pueden notarse un poco
+fr {#0} raccords peuvent se voir un peu
+= Show all {#0}
+es Ver las {#0}
+fr Voir les {#0}
+= Evened out
+es Igualada
+fr Lissé
+= Saved: {0}
+es Guardado: {0}
+fr Enregistré : {0}
+= {#0} cut, {1} in all
+es {#0} corte, {1} en total
+fr {#0} coupe, {1} en tout
+= {#0} cuts, {1} in all
+es {#0} cortes, {1} en total
+fr {#0} coupes, {1} en tout
+= {#0} word lifted out
+es {#0} palabra quitada
+fr {#0} mot retiré
+= {#0} words lifted out
+es {#0} palabras quitadas
+fr {#0} mots retirés
+= {#0} word silenced
+es {#0} palabra silenciada
+fr {#0} mot rendu muet
+= {#0} words silenced
+es {#0} palabras silenciadas
+fr {#0} mots rendus muets
