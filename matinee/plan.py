@@ -169,7 +169,7 @@ def carry(found, picks, marks, f, anew=False):
                 if way != "keep":
                     extra.append({**m, "by": "you"})
     count, found = len(found), found + extra
-    for id, way in picks.items():   # all of what they chose to change stays changed, where the finds are shorter now or two choices met
+    for id, way in sorted(picks.items(), key=lambda p: WAYS.index(p[1])):   # all of what they chose to change stays changed, where the finds are shorter now or two choices met
         m = marks.get(id)
         if not m or m["kind"] == "word" or way == "keep":
             continue
