@@ -35,7 +35,7 @@ SCENES = {
 
     "alcohol": ("Substances", "Alcohol", "Drinking, drunkenness, bars", ["people drinking alcohol", "a bar with bottles of liquor", "a drunk person", "a glass of wine"], []),
     "smoking": ("Substances", "Smoking", "Cigarettes, cigars, pipes, vaping", ["a person smoking a cigarette", "a person smoking a cigar or pipe"], []),
-    "drugs": ("Substances", "Drugs", "Drug use, dealing, pills", ["a person using drugs", "a person snorting powder", "a pile of pills"], []),
+    "drugs": ("Substances", "Drugs", "Drug use, dealing, pills", ["a person using drugs", "a person snorting powder", "a bottle of pills", "medicine pills close up", "pills on a table", "white tablets and capsules", "a syringe", "drug paraphernalia", "a cannabis joint", "marijuana buds", "a person smoking marijuana", "a water bong"], []),
     "gambling": ("Substances", "Gambling", "Casinos, betting, card games for money", ["people gambling in a casino", "people playing poker for money"], []),
 
     "sadness": ("Themes", "Grief and sadness", "Crying, funerals, loss of a parent or pet", ["a person crying", "a funeral", "a grieving person"], ["Crying, sobbing", "Sad music"]),
