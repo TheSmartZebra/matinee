@@ -17,7 +17,7 @@ Windows and macOS warn the first time because Matinee isn't signed with a paid c
 - The window no longer comes up empty after you look at the summary and then change the language.
 - On Linux, "Make the film" and "Preview join" work again when your other programs hold many pipes. Before, they said you had no permission.
 - When something fails, the reason stays on the screen until you close it or the next thing works.
-- Stop works within seconds while a film is being made, also on a busy computer, and a preview that fails leaves nothing running.
+- Stop works much faster while a film is being made (usually within seconds, 37 seconds in one test of the Windows version), and a preview that fails leaves nothing running.
 - Smaller things: the Kodi message says that kept lines are skipped there too, and `Matinee.exe --help` shows its text.
 
 **New in 1.0.0**
