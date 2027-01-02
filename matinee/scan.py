@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from . import catalog, flash, media, models, reader, tongues
-from .look import MODEL, chance, floor
+from .look import MODEL, SURE, chance, floor
 
 TINY = (27, 48)
 KEEP = (9, 16)   # a thumbnail of every frame is kept, to choose cut points nobody can see
@@ -391,6 +391,11 @@ _ALONE = ["a person looking in a mirror", "two people dancing"]
 MISTAKEN = {"nudity": _SEAT + _SPORT + _SHIRT + _FACE + ["a person in a nightgown", "a person sitting on a bed talking"], "sex": _SEAT + _SPORT + _SHIRT + _FACE,
             "passion": _SEAT[1:] + _SPORT + _SHIRT[1:2] + _FACE + _ALONE + ["a person's arm"], "kissing": _SEAT + _SPORT + _FACE + _ALONE, "affection": _SEAT + _SPORT + _FACE, "revealing": _SEAT + _FACE[:-1]}
 UNSURE = _SEAT[:1] + _SHIRT + ["a person asleep under a blanket", "a sick man resting in bed", "a close-up of a sweaty face"]
+# Men's bare chests are not nudity to most: nearer to these makes it unsure. None of 63 nudes found in art was.
+BARE = ["a man with a bare chest", "a shirtless man", "a doctor examining a man's bare chest"]
+# A sound that fits makes these sure, as a second picture does.
+SIGNS = {"fighting": ["Slap, smack", "Whack, thwack", "Smash, crash", "Grunt", "Gunshot, gunfire", "Screaming"],
+         "killing": ["Gunshot, gunfire", "Machine gun", "Screaming", "Groan", "Whack, thwack", "Wail, moan"]}
 # Wordings so wide that they fit many dim or busy pictures. Undressing counts only as far as the picture is nearly as close to
 # the other wordings of its kind; drugs seen by these alone are marked as unsure.
 VAGUE = {"passion": ["a person undressing"], "drugs": ["a person using drugs", "a person snorting powder"]}
@@ -420,7 +425,7 @@ def picture_scores(vecs, custom=(), doubts=None):
     ids = [c for c in catalog.SCENES if catalog.SCENES[c][3]]
     # Averaging the wording of each idea makes the match steadier
     ways = lambda t: [t, f"a photo of {t}", f"a movie scene showing {t}"]
-    models.read([w for t in NEUTRAL + ORDINARY + sum(NOT_QUITE.values(), []) + sum(MISTAKEN.values(), []) + UNSURE + PLAIN + sum((catalog.SCENES[c][3] for c in ids), []) + list(custom) for w in ways(t)])
+    models.read([w for t in NEUTRAL + ORDINARY + sum(NOT_QUITE.values(), []) + sum(MISTAKEN.values(), []) + UNSURE + BARE + PLAIN + sum((catalog.SCENES[c][3] for c in ids), []) + list(custom) for w in ways(t)])
     unit = lambda m: m / np.linalg.norm(m, axis=1, keepdims=True)
     match = lambda texts: vecs @ unit(np.array([models.read(ways(t)).mean(0) for t in texts])).T
     base, plain = _soft(match(NEUTRAL + ORDINARY)), match(PLAIN).max(1)
@@ -438,9 +443,15 @@ def picture_scores(vecs, custom=(), doubts=None):
                 near = np.maximum(near, match(texts).max(1))
         if c not in MISTAKEN and c not in NOT_PLAIN:
             near = np.maximum(near, plain)
-        out[c] = chance(c, d - np.maximum(0, near - top))
-        if doubts is not None and c in MISTAKEN:
-            doubts[c] = np.where(np.maximum(near, unsure) > top, 0, out[c])
+        margin = d - np.maximum(0, near - top)
+        out[c] = chance(c, margin)
+        if doubts is not None and (c in MISTAKEN or c in SURE):
+            doubtful = margin < SURE.get(c, -1)
+            if c in MISTAKEN:
+                doubtful |= np.maximum(near, unsure) > top
+            if c == "nudity":
+                doubtful |= match(BARE).max(1) > top
+            doubts[c] = np.where(doubtful, 0, out[c])
         elif doubts is not None and c == "drugs":
             doubts[c] = chance(c, _soft(own[:, ~vague]) - base - np.maximum(0, near - own[:, ~vague].max(1)))
     for t in custom:
@@ -812,7 +823,8 @@ def quick_findings(folder, info, data, custom=(), at=None):
                 top = min(top, 0.99 * floor(c))
             scores[c], where[c] = float(top), [int(i0 + j) for j in np.flatnonzero(x > max(0.35, 0.6 * top))]
             if c in doubts and top >= floor(c) > np.sort(doubts[c][i0:i1])[-2:].mean():
-                unsure.append(c)
+                if not (len(near) and near[:, [names.index(s) for s in SIGNS.get(c, ()) if s in names]].max(initial=0) > 0.3):
+                    unsure.append(c)
         for c, idx in ear.items():
             if idx and len(near):
                 s = float(near[:, idx].max())

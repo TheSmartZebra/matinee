@@ -52,9 +52,9 @@ MARGINS = {   # how far a picture has to stand out for each level; only these be
     "war": (0.0531, 0.0581, 0.0764),
     "disaster": (0.0315, 0.0319, 0.0520),
     "animal_harm": (0.0333, 0.0347, 0.0588),
-    "monsters": (0.0254, 0.0260, 0.0411),
+    "monsters": (0.0184, 0.0260, 0.0411),
     "horror": (0.0301, 0.0310, 0.0485),
-    "peril": (0.0324, 0.0333, 0.0447),
+    "peril": (0.0304, 0.0333, 0.0447),
     "screaming": (0.0345, 0.0349, 0.0551),
     "supernatural": (0.0382, 0.0440, 0.0607),
     "skulls": (0.0525, 0.0539, 0.0565),
@@ -62,7 +62,7 @@ MARGINS = {   # how far a picture has to stand out for each level; only these be
     "medical": (0.0237, 0.0254, 0.0317),
     "clowns": (0.0295, 0.0310, 0.0395),
     "affection": (0.0363, 0.0480, 0.0493),
-    "kissing": (0.0300, 0.0380, 0.0440),
+    "kissing": (0.0160, 0.0380, 0.0440),
     "passion": (0.0268, 0.0342, 0.0373),
     "sex": (0.0434, 0.0515, 0.0544),
     "nudity": (0.0374, 0.0423, 0.0474),
@@ -80,6 +80,9 @@ MARGINS = {   # how far a picture has to stand out for each level; only these be
     "arguing": (0.0481, 0.0487, 0.0493),
     "racism": (0.0349, 0.0418, 0.0422),
 }
+# Below this a find is kept but marked as unsure, unless a second picture reaches it or a sound fits. Creatures, peril and kisses
+# got room below it for films unlike the marked ones, where scenes were missed without it.
+SURE = {"monsters": 0.0254, "peril": 0.0324, "kissing": 0.0300, "killing": 0.0367, "fighting": 0.0340}
 OTHER = (0.57, 0.74, 0.94)   # a parent's own descriptions, and kinds with too little material to judge
 
 

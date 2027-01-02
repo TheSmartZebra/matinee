@@ -119,6 +119,32 @@ class Mistaken(unittest.TestCase):
         self.assertLess(doubts["drugs"][1], look.FLOORS["drugs"][0])
         self.assertGreater(doubts["drugs"][2], .97)
 
+    def quick(self, margins, sound=None):
+        """What the fast look says of fighting in one stretch of four pictures that stand out this far."""
+        chances = look.chance("fighting", np.array(margins))
+        def scores(vecs, custom, doubts):
+            doubts["fighting"] = np.where(np.array(margins) < look.SURE["fighting"], 0, chances)
+            return {"fighting": chances}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(scan, "picture_scores", scores):
+            at, names = scan.Folder(Path(d)), scan.models.labels()
+            sounds = np.zeros((1, len(names)), np.float32)
+            if sound:
+                sounds[0, names.index(sound)] = 0.4
+            np.savez(at / "scores.npz", vecs=np.zeros((4, 8)), sounds=sounds)
+            q = scan.quick_findings(at, {"fps": [24, 1]}, {"every": 12, "shots": [[0, 48]], "stills": 4})[0]
+        return q["scores"].get("fighting", 0) >= look.floor("fighting"), "fighting" in q.get("unsure", ())
+
+    def test_a_second_sign(self):
+        low, sure = look.MARGINS["fighting"][0], look.SURE["fighting"]
+        self.assertEqual(self.quick([low + .001] * 4), (True, True))
+        self.assertEqual(self.quick([0, 0, sure + .001, sure + .001]), (True, False))
+        self.assertEqual(self.quick([low + .001] * 4, "Grunt"), (True, False))
+        self.assertEqual(self.quick([0] * 4), (False, False))
+
+    def test_sure_is_above_found(self):
+        for c, sure in look.SURE.items():
+            self.assertGreater(sure, look.MARGINS[c][0])
+
     def test_certainty_is_one_scale(self):
         for c in ("nudity", "weapons", "kissing"):
             low, mild, strong = look.FLOORS[c]
