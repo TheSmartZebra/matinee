@@ -350,9 +350,10 @@ _SHIRT = ["a man in a white undershirt", "a man in a sleeveless shirt", "a man i
 _FACE = ["a close-up of a man's face in the dark", "a bald head", "a baby", "a statue", "a mother holding a baby", "two people talking close together"]
 _ALONE = ["a person looking in a mirror", "two people dancing"]
 MISTAKEN = {"nudity": _SEAT + _SPORT + _SHIRT + _FACE + ["a person in a nightgown", "a person sitting on a bed talking"], "sex": _SEAT + _SPORT + _SHIRT + _FACE,
-            "passion": _SEAT + _SPORT + _SHIRT + _FACE + _ALONE + ["a person's arm"], "kissing": _SEAT + _SPORT + _FACE + _ALONE, "affection": _SEAT + _SPORT + _FACE, "revealing": _SEAT + _FACE[:-1]}
-UNSURE = ["a person asleep under a blanket", "a sick man resting in bed", "a close-up of a sweaty face"]
+            "passion": _SEAT[1:] + _SPORT + _SHIRT[1:2] + _FACE + _ALONE + ["a person's arm"], "kissing": _SEAT + _SPORT + _FACE + _ALONE, "affection": _SEAT + _SPORT + _FACE, "revealing": _SEAT + _FACE[:-1]}
+UNSURE = _SEAT[:1] + _SHIRT + ["a person asleep under a blanket", "a sick man resting in bed", "a close-up of a sweaty face"]
 CLEAR = 0.01
+TWICE = {"kissing", "passion"}   # a second picture of the same stretch must come close too; no marked scene was lost by it
 WORDING = 2   # raise it when the descriptions change: older scans are then judged again from what they kept, without the film
 
 
@@ -735,6 +736,8 @@ def quick_findings(folder, info, data, custom=()):
         for c, p in pic.items():
             x = p[i0:i1]
             top = np.sort(x)[-2:].mean() if len(x) > 1 else float(x[0])   # one odd still isn't enough
+            if c in TWICE and len(x) > 1 and np.sort(x)[-2] < 0.85 * floor(c):
+                top = min(top, 0.99 * floor(c))
             scores[c], where[c] = float(top), [int(i0 + j) for j in np.flatnonzero(x > max(0.35, 0.6 * top))]
             if c in doubts and top >= floor(c) > np.sort(doubts[c][i0:i1])[-2:].mean():
                 unsure.append(c)
