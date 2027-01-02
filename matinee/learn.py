@@ -43,7 +43,10 @@ class Learn:
                 if x and way and not x["what"].startswith("custom") and x["by"] != "you":
                     d["seen"][key] = ["word" if x["kind"] == "word" else "scene", x["what"], x.get("strength", 0) if x["kind"] != "word" else 0, way]
             d["seen"] = dict(list(d["seen"].items())[-MOST:])
-            self._write(d)
+            try:
+                self._write(d)
+            except OSError:   # the choice itself is saved; this only learns from it
+                pass
 
     def _sums(self, d):
         """{(kind, what, strength): [kept, removed, films, done in another way]}"""
@@ -84,8 +87,9 @@ class Learn:
                 best = {"kind": kind, "what": what, "strength": strength, "way": way, "times": max(kept, gone), "of": n, "films": len(films), "change": change}
         return best
 
-    def answer(self, settings, yes):
-        """Settings with the last suggestion taken, for this film and as the start for new ones; or None, and it isn't asked again soon."""
+    def answer(self, settings, yes, take=lambda new: None):
+        """Settings with the last suggestion taken, for this film and as the start for new ones; or None, and it isn't asked again soon.
+        `take` gets them first: where that fails, nothing is noted here either."""
         with self.lock:
             s, d = self.suggest(settings), self._read()
             if not s:
@@ -96,6 +100,7 @@ class Learn:
                 for k, v in s["change"].items():
                     d["always"][k].update(v)
                 new = {**settings, "preset": "custom", **{k: {**settings[k], **v} for k, v in s["change"].items()}}
+                take(new)
             self._write(d)
             return new
 

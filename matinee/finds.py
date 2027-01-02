@@ -5,6 +5,7 @@ all their pictures are, so each film sets its own bar: nearer to each other than
 """
 import numpy as np
 
+SINCE = 3       # scans judged with these wordings or later; older ones keep their pieces apart, as they were shown
 REACH = 15      # never across more than this many seconds, where it is about bodies
 SHORT = 5       # the same for everything else, where much harmless film would go along
 FREE = 3        # a gap this short needs no such length of finds around it

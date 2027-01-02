@@ -18,6 +18,7 @@ Windows and macOS warn the first time because Matinee isn't signed with a paid c
 - Flashing lights, sudden loud sounds and "My child is scared of…" are off in new films until you switch them on in Settings. **If someone watching has epilepsy, switch on Flashing lights.** It is a help only.
 - Age 6 is a little gentler with mild words in new films. Films you opened before keep their settings.
 - "Not right" marks a find that was wrong. Nothing is sent by itself; you can save the list or open a report page.
+- New scans make fewer mistakes, and pieces of one scene are shown as one. **A film you scanned before keeps its finds and its cut exactly as they are.** Under the film, Matinee offers to check it again. It first shows how many finds would go and how much more of the film would stay. Nothing changes before you say yes, and you can bring everything back, also another day.
 - Your choices from earlier versions stay, and a copy of them is kept before the first change.
 
 **New in 1.0.1**

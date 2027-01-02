@@ -2,7 +2,7 @@
 // The box behind the "Settings" button, and what goes with it.
 
 async function saveBeside(what, text) {   // asks before it replaces a file
-  let r = await api(what, { id: film.id, lang: LANGUAGE.code });
+  await settled(); let r = await api(what, { id: film.id, lang: LANGUAGE.code });
   if (r.exists) { if (!await ask(text.again, T.more.there(r.exists), T.more.replace, T.more.cancel)) return; r = await api(what, { id: film.id, lang: LANGUAGE.code, replace: true }); }
   await ask(text.saved, r.file + (text.fits ? "\n\n" + text.fits : ""));
 }
@@ -18,7 +18,7 @@ function summaryDialog() {
 function suggestion() {
   const s = film.suggest; if (!s) return null;
   const name = s.kind === "word" ? about.catalog.words[s.what][0] : about.catalog.scenes[s.what][1];
-  const say_ = yes => guard(async () => { if (yes) remember("learned"); film = await api("learned", { id: film.id, yes }); limits(); results(); snap(); loadCues(); });
+  const say_ = yes => guard(async () => { await request("learned", { yes }); });
   return el("div", { class: "advice ask", role: "status" }, el("p", {}, el("b", {}, T.learn.ask[s.way](name, T.strength[s.strength]))), el("p", { class: "small" }, T.learn.why(s.times, s.of, s.films)), el("div", { class: "row" }, el("button", { onclick: say_(true) }, T.learn.yes[s.way]), el("button", { onclick: say_(false) }, T.learn.no)));
 }
 const newer = () => about.update ? el("div", { class: "busy" }, el("span", { class: "grow" }, T.news.there(about.update)), el("button", { onclick: guard(() => api("website", {})) }, T.news.site), el("button", { class: "plain dim", onclick: guard(async () => { await api("switch", { name: "updates", on: false }); home(); }) }, T.news.off)) : null;
@@ -28,9 +28,9 @@ function tenMinutes() {
   if (!film.can_try || !film.here) return null;
   const at = el("input", { type: "text", value: clock(Math.floor(film.duration / 3 / 60) * 60), inputMode: "numeric" });
   return el("section", { class: "ten" }, el("h2", {}, T.ten.title), el("p", { class: "small" }, film.scanned ? T.ten.again : T.ten.what), el("div", { class: "row" }, el("div", {}, field(T.ten.from, at)),
-    el("button", { onclick: guard(async () => { film = await api("try", { id: film.id, at: seconds(at.value) }); show(); }) }, T.ten.start)));
+    el("button", { onclick: guard(async () => { if (!await leave()) return; film = await api("try", { id: film.id, at: seconds(at.value) }); show(); }) }, T.ten.start)));
 }
-async function wholeFilm() { stopPlayer(); film = await api("whole", { id: film.id }); $("#crumb").textContent = film.name; before(); }
+async function wholeFilm() { if (!await leave()) return; stopPlayer(); film = await api("whole", { id: film.id }); $("#crumb").textContent = film.name; before(); }
 
 // --- finds that were not right ---
 async function wrongDialog(names = false) {
@@ -45,17 +45,19 @@ function moreDialog() {
   const draw = () => moreDialog();
   const part = (title, ...kids) => el("section", {}, el("h2", {}, title), ...kids);
   const home = el("section", { id: "athome" });
-  const tick = (name, label) => el("label", { class: "tick" }, el("input", { type: "checkbox", checked: about.app[name], onchange: guard(async e => { about.app = (await api("switch", { name, on: e.target.checked })).app; if (film) { film = await api("movie?id=" + film.id); if (film.scanned && $("#side")) results(); } }) }), el("span", {}, label));
+  const tick = (name, label) => el("label", { class: "tick" }, el("input", { type: "checkbox", checked: about.app[name], onchange: guard(async e => { about.app = (await api("switch", { name, on: e.target.checked })).app; if (film) await fresh(); }) }), el("span", {}, label));
   const sizes = part(T.text.head, el("div", { class: "seg", role: "group", "aria-label": T.text.head }, Object.entries(T.text.sizes).map(([n, t]) => el("button", { "aria-pressed": String(about.app.text === +n), onclick: guard(async () => { about.app = (await api("text", { size: +n })).app; textSize(+n); draw(); [...$("#dlg").querySelectorAll(".seg button")].find(b => b.textContent === tr(t)).focus(); }) }, t))));
-  const speech = part(T.language.head, el("select", { "aria-label": T.language.head, onchange: guard(async e => { await api("language", { to: e.target.value }); location.reload(); }) }, el("option", { value: "" }, T.language.system), Object.entries(LANGUAGE.names).map(([k, n]) => el("option", { raw: true, value: k, lang: k, selected: about.app.language === k }, n))),
+  const speech = part(T.language.head, el("select", { "aria-label": T.language.head, onchange: guard(async e => { if (!await leave()) return draw(); await api("language", { to: e.target.value }); location.reload(); }) }, el("option", { value: "" }, T.language.system), Object.entries(LANGUAGE.names).map(([k, n]) => el("option", { raw: true, value: k, lang: k, selected: about.app.language === k }, n))),
     LANGUAGE.code === "en" ? null : el("p", { class: "dim small" }, T.language.unchecked));
-  const extra = k => el("label", { class: "tick" }, el("input", { type: "checkbox", checked: film && film.extras ? film.extras.includes(k) : !!about.app.extras[k], onchange: guard(async e => { about.app = (await api("extra", { name: k, on: e.target.checked })).app; if (film) { film = await api("movie?id=" + film.id); if (film.scanned && $("#sum")) changed(); } }) }), el("span", {}, T.extras[k], el("div", { class: "dim small" }, T.extras[k + "What"])));
+  const some = k => !film && !(k in about.app.extras) && about.used[k] > 0;   // off for new films, and on where it was part of an older edit
+  const extra = k => el("label", { class: "tick" }, el("input", { type: "checkbox", ...(some(k) ? { "data-some": "" } : {}), checked: film && film.extras ? film.extras.includes(k) : !!about.app.extras[k], onchange: guard(async e => { about.app = (await api("extra", { name: k, on: e.target.checked })).app; if (film) await fresh(); }) }), el("span", {}, T.extras[k], el("div", { class: "dim small" }, T.extras[k + "What"]), some(k) ? el("div", { class: "small" }, T.extras.some(about.used[k])) : null));
   const wrong = el("section", {}); const wrongs = guard(async () => { const d = await api("wrong-list", {}); wrong.replaceChildren(el("h2", {}, T.wrong.head), el("p", { class: "small" }, T.wrong.about), d.list.length ? el("button", { onclick: wrongDialog }, T.wrong.look(d.list.length)) : el("p", { class: "dim small" }, T.wrong.none)); });
   const rest = [part(T.extras.head, el("p", { class: "small" }, T.extras.what), ["flashing", "loud", "fears"].map(extra)), speech, sizes,
     part(T.lead.what, leadSliders()), part(T.keys.head, el("p", { class: "small" }, T.keys.what), tick("keys", T.keys.use), el("button", { onclick: keySheet }, T.keys.show)),
     about.app.usual ? part(T.goes.usual, el("button", { onclick: guard(async () => { about.app = (await api("usual", {})).app; draw(); later(T.goes.again); }) }, T.goes.forget)) : null, home, wrong, part(T.learn.head, el("p", { class: "small" }, T.learn.what), tick("learn", T.learn.on), about.learned ? el("button", { onclick: guard(async () => { about = await api("unlearn", {}); draw(); later(T.learn.forgotten); }) }, T.learn.forget(about.learned)) : null),
     part(T.news.head, el("p", { class: "small" }, T.news.what), tick("updates", T.news.on), el("p", { class: "dim small" }, T.news.here(about.version)))];
   dialog(el("h1", {}, T.more.title), rest, el("div", { class: "end" }, el("button", { onclick: close }, T.more.close)));
+  for (const i of document.querySelectorAll("#dlg [data-some]")) i.indeterminate = true;
   wrongs(); guard(async () => homePart(home, await api("home", {})))();
 }
 function homePart(box, h) {

@@ -134,7 +134,7 @@ function partDialog(x) {
   prev.onclick = () => shot(n - 1); next.onclick = () => shot(n + 1);
   const send = what => guard(async e => {
     const t = e.currentTarget, was = t.textContent, all = [go, none, prev, next]; all.forEach(y => { y.disabled = true; }); t.textContent = "Following it…"; out.textContent = "This takes about as long as the shot.";
-    try { remember("box"); film = await api("box", { id: film.id, at: what ? at * film.every : shots[n][0], ...(what ? { box } : {}) }); results(); snap(); }
+    try { await request("box", { at: what ? at * film.every : shots[n][0], ...(what ? { box } : {}) }); }
     finally { const mine = box, k = at; t.textContent = was; all.forEach(y => { y.disabled = false; }); shot(n); if (what && !mark()) { box = mine; time.value = k; place(k); show(); } }
   });
   go.onclick = send(true); none.onclick = send(false);
@@ -153,7 +153,7 @@ function hearLine(x) {   // plays just that line, without a picture of its scene
   v.addEventListener("timeupdate", () => { if (v.currentTime > x.b + .1) { v.pause(); v.removeAttribute("src"); v.load(); } });
 }
 async function lineDialog(c) {
-  const at = c.line ? c.a : Math.round((c.a + c.b) / 2), r = await api("lost", { id: film.id, at }), here = clipMode ? null : vid().currentTime;
+  const at = c.line ? c.a : Math.round((c.a + c.b) / 2), r = (await settled(), await api("lost", { id: film.id, at })), here = clipMode ? null : vid().currentTime;
   const list = () => dialog(el("h1", {}, "Keep a line"), el("p", { class: "dim small" }, "When the story needs something that is said in this cut, its sound can stay while another picture of the film is shown. Choose the line."),
     r.said.length ? el("div", { class: "lines" }, r.said.map(x => el("div", { class: "line" }, el("span", { class: "num dim" }, clock(x.a)), el("span", {}, x.text ? `“${x.text}”` : "(not shown)", x.why ? el("div", { class: "dim small" }, `Can’t be kept: ${x.why[0].toLowerCase() + x.why.slice(1)}.`) : null),
       x.why ? "" : el("button", { "aria-label": "Hear: " + x.text, onclick: () => hearLine(x) }, "Hear it"), x.why ? "" : el("button", { "aria-label": "Choose: " + x.text, onclick: guard(() => pictures(x)) }, film.settings.lines.some(l => l.a === x.a && kept(l.id)) ? "Kept" : "Choose")))) : el("p", {}, "No whole line is spoken in this cut."),

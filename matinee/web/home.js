@@ -37,14 +37,19 @@ function watching() {
 }
 async function scenes() {
   const d = await ask("/found"), at = (x, what) => `/scene/${x.ids.slice(0, 40).join(".")}/${what}`;
+  // Choices are sent one after the other; what is left when the page goes away is sent at once
+  const todo = []; let line = Promise.resolve();
+  addEventListener("pagehide", () => { const rest = Object.assign({}, ...todo.splice(0).map(x => x.picks)); if (Object.keys(rest).length) fetch("/choose", { method: "POST", keepalive: true, headers: plain, body: JSON.stringify({ picks: rest }) }).catch(() => {}); });
+  const inLine = f => { const now = line.then(f); line = now.catch(() => {}); return now; };
   const q = quickReview(main, {
     found: () => d.found, picks: () => d.picks, still: x => at(x, "still.jpg"), close: () => back(),
     play(v, x) { v.src = at(x, "clip.mp4"); return v.play().catch(e => { if (e.name !== "AbortError" && e.name !== "NotAllowedError") throw e; }); },   // some phones want a press first
     ahead: x => { fetch(at(x, "ready")).catch(() => {}); },
-    choose: async picks => {
-      try { const r = await ask("/choose", { picks }), on = new Set(r.on); d.picks = r.picks; for (const x of d.found) { x.on = on.has(x.id); x.way = r.ways[x.id]; } }
+    inOrder: true, choose: (picks, was) => { const mine = { picks }; todo.push(mine); return inLine(async () => {
+      if (!todo.includes(mine)) return; todo.splice(todo.indexOf(mine), 1);
+      try { const r = await ask("/choose", { picks, ...(was ? { was } : {}) }), on = new Set(r.on); d.picks = r.picks; for (const x of d.found) { x.on = on.has(x.id); x.way = r.ways[x.id]; } }
       catch (e) { if (e.code === 401) { q.stop(); back(e); } throw e; }
-    },
+    }); },
   });
 }
 begin();

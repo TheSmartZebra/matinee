@@ -25,7 +25,7 @@ class Home(unittest.TestCase):
         m.info.update(name="holiday film", path=str(t / "a.mkv"))
         m.settings, m.picked = app.fresh_settings(), []
         m.found = [{"id": "0123456789", "kind": "scene", "what": "fighting", "name": "Fighting", "note": "", "by": "heard", "sure": 1, "strength": 2, "a": 48, "b": 72, "secret": "x"}]
-        m.pick = lambda p: m.picked.append(p)
+        m.pick, m.lock = lambda p: m.picked.append(p), threading.RLock()
         (m.folder / "stills").mkdir()
         (m.folder / "stills/000005.jpg").write_bytes(b"jpg")
         for p in (mock.patch.object(media, "ROOT", t), mock.patch.object(share, "PORT", 0), mock.patch.object(share, "HOME", [share.ipaddress.ip_network("127.0.0.0/8")]),

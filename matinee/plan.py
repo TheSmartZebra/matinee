@@ -90,7 +90,7 @@ def findings(folder, info, data, quick, first=False, afraid=()):
                 m["note"] = (m["note"].rstrip(".") + "; " if m["note"] else "") + x["note"]
         else:
             merged.append(dict(x))
-    if not first:
+    if not first and data.get("wording", 1) >= finds.SINCE:   # an older scan keeps its finds, and with them its cut, until someone asks for more
         name = lambda x: _id(x["kind"], x["what"], x["a"], x["b"], x.get("text", ""))
         merged = finds.join(merged, folder, data["every"], f, name, CLEARED)
     own = [w for w in data["found_words"] if w["what"] == "custom"]

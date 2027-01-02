@@ -128,30 +128,21 @@ class Mistaken(unittest.TestCase):
 
 
 class Renew(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.at = scan.Folder(Path(self.tmp.name))
-        self.old, self.new = [{"frames": [0, 9], "scores": {"sex": .9}}], [{"frames": [0, 9], "scores": {}}]
+    """A film from an older version keeps its finds until someone asks for more; this tells when that can be offered."""
+    def test_older(self):
+        self.assertTrue(scan.older({"look": scan.MODEL}))
+        self.assertFalse(scan.older({"look": scan.MODEL, "wording": scan.WORDING}))
+        self.assertFalse(scan.older({"look": 1}))   # another picture model: what it kept can't be read any more
 
-    def tearDown(self):
-        self.tmp.cleanup()
+    def test_stretches_that_moved(self):   # the second look's answers would no longer fit
+        with mock.patch.object(scan, "quick_findings", lambda *a: [{"frames": [0, 8], "scores": {}}]), self.assertRaises(RuntimeError):
+            scan.renewed(None, {}, {}, [{"frames": [0, 9], "scores": {}}])
 
-    def renew(self, new=None, **data):
-        with mock.patch.object(scan, "quick_findings", lambda *a: self.new if new is None else new):
-            return scan.renew(self.at, {}, {"look": scan.MODEL, **data}, self.old)
-
-    def test_older_scans_are_judged_again_once(self):
-        self.assertEqual(self.renew(), self.new)
-        self.assertEqual(self.at.read("scan.json")["wording"], scan.WORDING)
-        self.assertEqual(self.renew(wording=scan.WORDING), self.old)
-
-    def test_left_as_it_is(self):
-        self.assertEqual(self.renew(look=1), self.old)                                  # another picture model
-        self.assertEqual(self.renew([{"frames": [0, 8], "scores": {}}]), self.old)      # review answers would no longer fit
-        self.at.write("settings.json", {"picks": {"a": "keep"}})
-        self.assertEqual(self.renew(), self.old)                                        # choices nobody noted down yet
-        self.at.write("marks.json", {"a": {}})
-        self.assertEqual(self.renew(), self.new)
+    def test_own_descriptions_change_nothing_else(self):
+        old = [{"frames": [0, 9], "scores": {"sex": .9, "custom:dog": .8}, "where": {"sex": [1], "custom:dog": [2]}}]
+        with mock.patch.object(scan, "quick_findings", lambda *a: [{"frames": [0, 9], "scores": {"sex": .1, "custom:cat": .7}, "where": {"custom:cat": [3]}}]):
+            self.assertEqual(scan.described(None, {}, {}, old, ["cat"]), [{"frames": [0, 9], "scores": {"sex": .9, "custom:cat": .7}, "where": {"sex": [1], "custom:cat": [3]}}])
+        self.assertEqual(scan.described(None, {}, {}, old, [])[0]["scores"], {"sex": .9})
 
 
 class Choices(unittest.TestCase):

@@ -19,7 +19,14 @@ const T = {
     keys: "Keys: C cut, K keep, B blur, M no voices, L calmer, S even out flashing, U undo, left and right arrow, space plays.",
     noPreview: "The preview couldn’t be shown. You can still choose.", making: "Getting the preview…", failed: "That choice wasn’t saved. Try again.",
   },
-  again: { head: "Looking at the scenes again", what: "Matinee has become better at telling scenes apart, so it judges this film once more. This happens once, and usually takes less than half a minute.", stays: "Your choices and your own cuts stay." },
+  again: {
+    line: "Matinee now makes fewer mistakes. Check this film again?", see: "See what would change", ask: "Check this film again?", looking: "Working out what would change. This can take a minute. Nothing is changed yet.",
+    fewer: (n, of) => `${n.toLocaleString("en")} of ${of.toLocaleString("en")} finds would no longer be there, or be one with another.`, extra: (n, of) => `There would be ${n} more finds than the ${of} now.`, same: "As many finds as now.",
+    longer: t => `${t} more of the film would stay.`, shorter: t => `${t} less of the film would stay.`, even: "As much of the film stays as now.",
+    stays: "Your choices and your own cuts stay.", undo: "You can undo this, also another day.", yes: "Check again", no: "Leave it as it is",
+    done: "This film was checked again.", back: "Bring back how it was", hide: "Put this line away",
+  },
+  save: { wait: "Saving…", not: e => `This change wasn’t saved. ${e}`, elsewhere: "Some of this was changed in another window since, and stays." },
   scenes: {
     head: "Scenes", limits: "What goes", part: "Picture or sound", all: "All", picture: "Picture", sound: "Sound", which: "Which scenes", unsure: n => `Check ${n}`, unsureWhat: n => `Needs a look: ${n}`, unsureWhy: "Matinee isn’t sure of these. They go until you say otherwise.", allSure: "None left to check here.", goes: "goes", stays: "stays", mute: "Mute", seen: "looked at", hide: n => `Hide ${n} looked at`, hid: n => `Hide ✓ ${n}`, hideWhat: "What you looked at has a small tick. Hide it to go on where you stopped.", yours: "Yours", noYours: "What you cut, keep or change by hand is listed here.",
     back: "Leave it to the limits", peek: "This scene as it is in the film, whatever you chose", add: "Add your own cut",
@@ -40,12 +47,13 @@ const T = {
   extras: {
     head: "Extra checks", what: "These are off at first. Switched off, Matinee doesn’t show them, cut them or warn of them, in any film.",
     flashing: "Flashing lights", flashingWhat: "Finds fast flashes, warns of them, and can cut or soften them. Switch this on if someone watching has epilepsy or is sensitive to light. It is a help, not a medical test.",
-    loud: "Sudden loud sounds", loudWhat: "Turns down bangs and jump-scare sounds.", fears: "My child is scared of…", fearsWhat: "A short list of fears, such as spiders, clowns or the dark.",
+    loud: "Sudden loud sounds", loudWhat: "Turns down bangs and jump-scare sounds.", some: n => n === 1 ? "On for one film you opened before." : `On for ${n} films you opened before.`, fears: "My child is scared of…", fearsWhat: "A short list of fears, such as spiders, clowns or the dark.",
   },
   own: {
     head: "Your own cut", start: "Start", end: "End", here: { a: "Start here", b: "End here" }, show: "Show this picture", long: (s, n) => `${s} s, ${n} pictures`,
     keys: { a: "Add your own cut from here (I)", b: "The picture you see is the last to go (O)", step: "One picture back or on (, and .), ten with Shift" }, step: n => `${Math.abs(n)} ${Math.abs(n) === 1 ? "picture" : "pictures"} ${n < 0 ? "back" : "on"}`,
     closer: "Look closer", wider: "See more around it", join: "How it is joined", save: "Save", edit: "Change", before: "Joined as in the version that made it",
+    open: "Your own cut isn’t saved yet", openWhat: "Leave without it, or stay and save it.", without: "Leave without it", stay: "Stay",
     joins: { smooth: "Smooth join", exact: "Exactly these pictures" }, joinWhat: "A smooth join may take up to 2.5 seconds more on each side, where the join hides best. What you marked always goes.",
   },
   keys: {
@@ -64,7 +72,7 @@ const T = {
     blur: "Blur", blurNote: "It stays, with the picture hidden behind a heavy blur", blurred: "Blurred now",
     calm: "Calmer", calmNote: "It stays, a little darker and paler, with its sudden loud sounds turned down", calmed: "Calmer now",
     soften: "Even out the light", softenNote: "It stays, and the flashing light is evened out", softened: "Light evened out now",
-    another: "Another way…", of: what => `Another way for ${what}`, tab: "Changed", key: "Blurred, calmer or evened out",
+    tab: "Changed", key: "Blurred, calmer or evened out",
   },
   more: { title: "Settings", open: "Settings", close: "Close", there: f => `There already is a file with this name: ${f}`, replace: "Replace", cancel: "Cancel" },
   summary: { title: "Parent’s summary", hint: "One page to print: what goes, what stays and may still need a talk, and the biggest gaps. No removed word is written out.", print: "Print", save: "Save as a file", saved: "Summary saved", again: "Replace the summary?" },

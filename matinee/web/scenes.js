@@ -33,7 +33,7 @@ const rowsNow = () => { const l = (sorted().find(l => l[0] === tab) || sorted()[
 // What was looked at keeps a small mark, so that one can stop and go on another day
 let hiding = false, seen = new Set(), seenIn = "";
 const looked = x => { if (seenIn !== film.id) { seenIn = film.id; seen = new Set(film.seen); } return x.ids.every(i => seen.has(i)); };
-function look_(x) { if (looked(x)) return; for (const i of x.ids) seen.add(i); film.seen = [...seen]; clearTimeout(look_.soon); look_.soon = setTimeout(guard(() => api("seen", { id: seenIn, ids: [...seen] })), 400); }
+function look_(x) { if (looked(x)) return; for (const i of x.ids) seen.add(i); film.seen = [...seen]; clearTimeout(look_.soon); const these = seen; look_.now = () => { clearTimeout(look_.soon); look_.now = null; request("seen", { ids: [...these] }).catch(e => say(e.message)); }; look_.soon = setTimeout(() => look_.now && look_.now(), 400); }
 // What is changed of it: the picture, the sound or both
 const changes = x => x.way === "keep" || x.join ? "" : x.kind === "word" && film.settings.word_way !== "cut" || x.kind === "sound" || x.way === "mute" ? T.scenes.sound : ["blur", "soften"].includes(x.way) ? T.scenes.picture : "";
 function sift() {
@@ -90,7 +90,7 @@ function sceneRow(x, on) {
       el("div", { class: "row wrap" }, more.map(w => el("button", { "data-do": w.id, title: `${tr(w.note)} (${w.key.toUpperCase()})`, "aria-pressed": String(at === w.id), "aria-label": `${tr(w.say(x))} ${what}`, onclick: () => pick(x.ids, w.id) }, w.say(x))),
         word && x.on ? el("button", { "data-do": "hear", onclick: preview({ a: x.start, b: x.end }, `“${x.text}” ${LIFT.heard}`) }, "Hear it") : null,
         x.way.startsWith("blur") || at === "calm" || at === "soften" ? el("button", { "data-do": "see", "aria-label": "Preview " + what, onclick: preview({ a: x.start, b: Math.min(x.end, x.start + 20) }, "As it will be in the finished film") }, "Preview") : null,
-        el("button", { "data-do": "wrong", title: T.wrong.what, "aria-pressed": String(isWrong(x)), onclick: guard(async () => { const on = !isWrong(x); remember("wrong"); for (const i of x.ids) touched.add(i); film = await api("wrong", { id: film.id, ids: x.ids, on }); changed(); }) }, isWrong(x) ? T.wrong.was : T.wrong.it),
+        el("button", { "data-do": "wrong", title: T.wrong.what, "aria-pressed": String(isWrong(x)), onclick: guard(async () => { const on = !isWrong(x); for (const i of x.ids) touched.add(i); await request("wrong", { ids: x.ids, on }); }) }, isWrong(x) ? T.wrong.was : T.wrong.it),
         byHand(x) ? el("button", { "data-do": "back", class: "plain link small", onclick: () => pick(x.ids, null) }, T.scenes.back) : null),
       options(x, what)) : null);
 }
@@ -156,11 +156,12 @@ function filmDialog() {
 }
 const deed = (t, hint, f) => el("button", { class: "deed", onclick: f }, el("b", {}, t), hint ? el("span", { class: "dim small" }, hint) : null);
 const deeds = () => [
-  film.found.length ? deed(T.review.open, T.review.hint, () => { close(); reviewPage(); }) : null,
+  film.found.length ? deed(T.review.open, T.review.hint, guard(async () => { close(); if (await leave()) reviewPage(); })) : null,
+  film.again ? el("div", { class: "deed still" }, el("b", {}, film.again === "ask" ? T.again.line : T.again.done), el("div", { class: "row wrap" }, againButtons())) : null,
   film.of ? null : deed(T.summary.title, T.film.summary, summaryDialog),
   film.subtitles && !film.of ? deed(T.captions.save, T.captions.what, guard(() => saveBeside("subtitles", T.captions))) : null,
   film.of ? null : deed(T.kodi.save, T.kodi.what, guard(() => saveBeside("edl", T.kodi))),
   deed(T.film.second, about.app.provider === "none" ? T.film.off : name(about.app.provider), () => helperDialog()),
-  deed("Scan again", "", () => { close(); stopPlayer(); before(); }),
+  deed("Scan again", "", guard(async () => { close(); if (await leave()) { stopPlayer(); before(); } })),
   deed(T.more.title, T.film.settings, guard(async () => { about = await api("about"); moreDialog(); })),
 ];

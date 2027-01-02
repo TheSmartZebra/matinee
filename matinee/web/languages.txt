@@ -1241,9 +1241,6 @@ fr Adoucir {0} à {1}
 = Preview {0} at {#1}
 es Vista previa de {0} en {1}
 fr Aperçu de {0} à {1}
-= Another way for {0} at {#1}
-es Otra opción para {0} en {1}
-fr Une autre option pour {0} à {1}
 = Sound of {0} at {#1}
 es Sonido de {0} en {1}
 fr Son de {0} à {1}
@@ -1358,9 +1355,6 @@ fr Aperçu
 = As it will be in the finished film
 es Como quedará en la película terminada
 fr Comme dans le film terminé
-= Another way…
-es Otra opción…
-fr Autre option…
 = Blur
 es Difuminar
 fr Flouter
@@ -2827,12 +2821,81 @@ fr gardée
 = Needs a look: this may be something harmless
 es Conviene revisarlo: puede ser algo inofensivo
 fr À vérifier : c’est peut-être quelque chose d’anodin
-= Looking at the scenes again
-es Revisando las escenas otra vez
-fr Nouvel examen des scènes
-= Matinee has become better at telling scenes apart, so it judges this film once more. This happens once, and usually takes less than half a minute.
-es Matinee distingue ahora mejor las escenas, así que vuelve a valorar esta película. Ocurre una sola vez y suele tardar menos de medio minuto.
-fr Matinee distingue mieux les scènes, il réexamine donc ce film. Cela n’arrive qu’une fois et prend en général moins d’une demi-minute.
 = Your choices and your own cuts stay.
 es Tus decisiones y tus propios cortes se conservan.
 fr Vos choix et vos propres coupes sont conservés.
+= Matinee now makes fewer mistakes. Check this film again?
+es Matinee ahora se equivoca menos. ¿Volver a revisar esta película?
+fr Matinee se trompe moins maintenant. Revérifier ce film ?
+= See what would change
+es Ver qué cambiaría
+fr Voir ce qui changerait
+= Check this film again?
+es ¿Volver a revisar esta película?
+fr Revérifier ce film ?
+= Working out what would change. This can take a minute. Nothing is changed yet.
+es Calculando qué cambiaría. Puede tardar un minuto. Todavía no se cambia nada.
+fr Calcul de ce qui changerait. Cela peut prendre une minute. Rien n’est encore modifié.
+= {0} of {1} finds would no longer be there, or be one with another.
+es {0} de {1} hallazgos ya no estarían, o se unirían a otro.
+fr {0} éléments trouvés sur {1} disparaîtraient ou seraient réunis à un autre.
+= There would be {0} more finds than the {1} now.
+es Habría {0} hallazgos más que los {1} de ahora.
+fr Il y aurait {0} éléments trouvés de plus que les {1} actuels.
+= As many finds as now.
+es Tantos hallazgos como ahora.
+fr Autant d’éléments trouvés que maintenant.
+= {0} more of the film would stay.
+es Se quedarían {0} más de la película.
+fr {0} de plus du film resteraient.
+= {0} less of the film would stay.
+es Se quedarían {0} menos de la película.
+fr {0} de moins du film resteraient.
+= As much of the film stays as now.
+es Se queda tanta película como ahora.
+fr Il reste autant du film que maintenant.
+= You can undo this, also another day.
+es Puedes deshacerlo, también otro día.
+fr Vous pouvez l’annuler, même un autre jour.
+= Check again
+es Volver a revisar
+fr Revérifier
+= Leave it as it is
+es Dejarla como está
+fr Le laisser tel quel
+= This film was checked again.
+es Esta película se ha vuelto a revisar.
+fr Ce film a été revérifié.
+= Bring back how it was
+es Recuperar cómo estaba
+fr Rétablir l’état d’avant
+= Put this line away
+es Ocultar esta línea
+fr Masquer cette ligne
+= Saving…
+es Guardando…
+fr Enregistrement…
+= This change wasn’t saved. {0}
+es Este cambio no se ha guardado. {0}
+fr Cette modification n’a pas été enregistrée. {0}
+= Some of this was changed in another window since, and stays.
+es Una parte se cambió después en otra ventana, y se queda así.
+fr Une partie a été modifiée depuis dans une autre fenêtre, et reste ainsi.
+= Your own cut isn’t saved yet
+es Tu propio corte aún no está guardado
+fr Votre propre coupe n’est pas encore enregistrée
+= Leave without it, or stay and save it.
+es Sal sin él, o quédate y guárdalo.
+fr Quittez sans elle, ou restez et enregistrez-la.
+= Leave without it
+es Salir sin él
+fr Quitter sans elle
+= Stay
+es Quedarse
+fr Rester
+= On for one film you opened before.
+es Activado en una película que abriste antes.
+fr Activé pour un film déjà ouvert.
+= On for {0} films you opened before.
+es Activado en {0} películas que abriste antes.
+fr Activé pour {0} films déjà ouverts.

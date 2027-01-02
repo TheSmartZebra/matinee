@@ -44,7 +44,7 @@ def work(o):
         judge.review(m.folder, m.info, m.data, m.quick, judge.connect(o.review, app.load_key(o.review), app.APP["models"].get(o.review, ""), app.APP["url"], app.APP["home_http"]), "thorough" if o.thorough else "balanced", progress=lambda x, n="": tick("review", x))
         m.found = m.plan = None
     m.edit()
-    s = {**m.settings, "preset": o.age, "scenes": p["scenes"], "words": p["words"]}   # for this run only: the choices made in the window stay
+    s = {**m.settings, "preset": o.age, "base": o.age, "scenes": p["scenes"], "words": p["words"], "said": {}}   # for this run only: the choices made in the window stay
     e = plan.make(m.folder, m.info, m.data, m.found, s)
     r = {"film": m.info["name"], "minutes_before": round(e["total"] / 60, 1), "minutes_after": round(e["keep"] / 60, 1), "cuts": len(e["cuts"]), "words": sum(bool(x["text"]) for x in e["lifts"])}
     if not o.list:

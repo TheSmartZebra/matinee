@@ -415,7 +415,10 @@ def handler(share):
             here = {x["id"] for x in m.found}
             if not isinstance(picks, dict) or len(picks) > 200 or any(i not in here or w not in (None, *plan.WAYS) for i, w in picks.items()):
                 return self._no(400)
-            m.pick(picks)
+            was = b.get("was")   # an undo: only where that is still what was chosen
+            with m.lock:
+                now = m.settings["picks"]
+                m.pick({i: w for i, w in picks.items() if not isinstance(was, dict) or now.get(i) == was.get(i)})
             self._json(found(m, brief=True))
 
         cookie = ""
