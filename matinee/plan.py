@@ -103,7 +103,8 @@ def findings(folder, info, data, quick, first=False, afraid=()):
     for x in merged:
         if x["b"] > x["a"] and (x["id"] not in one or x.get("strength", 0) > one[x["id"]].get("strength", 0)):
             one[x["id"]] = x
-    return sorted(one.values(), key=lambda x: x["a"])
+    out = sorted(one.values(), key=lambda x: x["a"])
+    return out if first else finds.scenes(out, CLEARED)
 
 
 MARK = ("id", "kind", "what", "name", "strength", "a", "b", "start", "end", "text", "line", "note", "sure")

@@ -39,18 +39,30 @@ def join(found, folder, every, f, name, cleared):
     """`found` sorted by kind and time. Joined finds keep their pieces in "parts"; `name` makes the ids of both.
     `cleared` is the note of what the second look saw nothing in: that stays by itself."""
     out, places = [], None
+    bodies = [(x["a"], x["b"]) for x in found if x["kind"] == "scene" and x["what"] in BODY and x["note"] != cleared]
+
+    def filled(a, b):
+        """Most of the gap is marked too, as another kind about bodies: the scene went on."""
+        inside = sorted((max(a, p), min(b, q)) for p, q in bodies if p < b and q > a)
+        done = have = a
+        for p, q in inside:
+            done += max(0, q - max(p, have))
+            have = max(have, q)
+        return done - a >= 0.8 * (b - a)
+
     for x in found:
         m = out[-1] if out else None
         gap = (x["a"] - m["b"]) / f if m else 0
         if (m and m["kind"] == x["kind"] == "scene" and m["what"] == x["what"] and m["by"] == x["by"] != "measured" and not x["what"].startswith("fear:")
                 and (m["strength"] == x["strength"] or x["what"] in BODY) and gap <= (REACH if x["what"] in BODY else SHORT) and (m["note"] == cleared) == (x["note"] == cleared)
                 and gap <= max(FREE, sum(p["b"] - p["a"] for p in m.get("parts", [m]) + [x]) / f)):
-            if places is None:
+            goes_on = x["what"] in BODY and filled(m["b"], x["a"])
+            if places is None and not goes_on:
                 try:
                     places = Places(np.load(folder / "scores.npz")["vecs"])
                 except (OSError, KeyError, ValueError):   # nothing to compare: every piece stays by itself
                     return out + found[found.index(x):]
-            if places.same(-(-m["b"] // every), x["a"] // every):
+            if goes_on or places.same(-(-m["b"] // every), x["a"] // every):
                 parts = m.get("parts") or [{**m, "id": name(m)}]
                 best = max(m, x, key=lambda y: (y["strength"], y["sure"]))
                 notes = [y["note"] for y in (m, x) if y["note"]]
@@ -59,6 +71,23 @@ def join(found, folder, every, f, name, cleared):
                 continue
         out.append(x)
     return out
+
+
+def scenes(found, cleared):
+    """Finds of several kinds about bodies that lie over each other are one scene to whoever reads the list: each gets the id of
+    the most telling one in "scene". What is taken out is still decided kind by kind."""
+    group, end = [], -1
+    for x in sorted((x for x in found if x["kind"] == "scene" and x["what"] in BODY and x["note"] != cleared), key=lambda x: x["a"]) + [None]:
+        if x is None or x["a"] >= end:
+            if len(group) > 1:
+                top = max(group, key=lambda y: (y["strength"], y["sure"], y["what"] in ("nudity", "sex"), y["b"] - y["a"]))
+                for y in group:
+                    y["scene"] = top["id"]
+            group = []
+        if x:
+            group.append(x)
+            end = max(end, x["b"])
+    return found
 
 
 def apart(found, picks, marks):

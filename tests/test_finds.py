@@ -58,6 +58,16 @@ class Join(unittest.TestCase):
         self.assertEqual(len(self.join(piece(41, 50, by="measured"), piece(52, 60, by="measured"))), 2)
         self.assertEqual(len(self.join(piece(41, 50), piece(52, 60, "sex"))), 2)
 
+    def test_a_scene_that_went_on(self):
+        gap = piece(79, 84, "passion")   # over the change of place at second 80, but marked all the way
+        self.assertEqual([(x["what"], x["a"] // F, x["b"] // F) for x in self.join(piece(70, 79), piece(84, 90), gap)], [("nudity", 70, 90), ("passion", 79, 84)])
+        self.assertEqual(len(self.join(piece(70, 79), piece(84, 90))), 2)
+        self.assertEqual(len(self.join(piece(70, 79), piece(84, 90), {**gap, "note": plan.CLEARED})), 3)
+
+    def test_kinds_of_one_scene_are_tied(self):
+        found = [{**x, "id": name(x)} for x in (piece(10, 30, strength=3), piece(12, 15, "sex"), piece(20, 28, "revealing"), piece(30, 35, "passion"), piece(11, 20, "fighting"))]
+        self.assertEqual([x.get("scene") for x in finds.scenes(found, plan.CLEARED)], [name(found[0])] * 3 + [None, None])
+
     def carried(self, ways, marks=None):
         parts = [piece(a, a + 5) for a in (41, 48, 55)]
         found = [{**x, "id": name(x), "name": "Nudity"} for x in self.join(*parts)]
