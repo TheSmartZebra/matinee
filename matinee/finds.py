@@ -5,7 +5,8 @@ all their pictures are, so each film sets its own bar: nearer to each other than
 """
 import numpy as np
 
-REACH = 15      # never across more than this many seconds
+REACH = 15      # never across more than this many seconds, where it is about bodies
+SHORT = 5       # the same for everything else, where much harmless film would go along
 FREE = 3        # a gap this short needs no such length of finds around it
 BODY = {"nudity", "sex", "passion", "revealing", "kissing", "affection"}   # here pieces of differing strength belong together too
 
@@ -42,7 +43,7 @@ def join(found, folder, every, f, name, cleared):
         m = out[-1] if out else None
         gap = (x["a"] - m["b"]) / f if m else 0
         if (m and m["kind"] == x["kind"] == "scene" and m["what"] == x["what"] and m["by"] == x["by"] != "measured" and not x["what"].startswith("fear:")
-                and (m["strength"] == x["strength"] or x["what"] in BODY) and gap <= REACH and (m["note"] == cleared) == (x["note"] == cleared)
+                and (m["strength"] == x["strength"] or x["what"] in BODY) and gap <= (REACH if x["what"] in BODY else SHORT) and (m["note"] == cleared) == (x["note"] == cleared)
                 and gap <= max(FREE, sum(p["b"] - p["a"] for p in m.get("parts", [m]) + [x]) / f)):
             places = places or Places(np.load(folder / "scores.npz")["vecs"])
             if places.same(-(-m["b"] // every), x["a"] // every):
