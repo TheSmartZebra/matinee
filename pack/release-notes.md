@@ -72,4 +72,5 @@ To update, close Matinee and install it over the old version. Your films, scans 
 - No scan is perfect. Look through the lists before showing a film to a child.
 - Not yet tried on a Mac with an Apple chip, or on a real Windows computer (only in Wine, which runs Windows programs on Linux).
 - On a Mac, open only films you trust: three security fixes of the video tool FFmpeg aren't in the Mac version yet, because its publisher has no build with them. The Windows and Linux versions have them.
+- New scans may miss scenes in which an animal is hurt more often than before: in four of our test films 1.1.0 found one of four, 1.0.1 found all four. If this matters to you, look through the film yourself.
 - Copy-protected films can't be opened.
