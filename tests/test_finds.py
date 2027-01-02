@@ -125,8 +125,9 @@ class Mistaken(unittest.TestCase):
         def scores(vecs, custom, doubts):
             doubts["fighting"] = np.where(np.array(margins) < look.SURE["fighting"], 0, chances)
             return {"fighting": chances}
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(scan, "picture_scores", scores):
-            at, names = scan.Folder(Path(d)), scan.models.labels()
+        names = sorted({s for v in catalog.SCENES.values() for s in v[4]})   # the sound model's own list isn't needed for this
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(scan, "picture_scores", scores), mock.patch.object(scan.models, "labels", lambda: names):
+            at = scan.Folder(Path(d))
             sounds = np.zeros((1, len(names)), np.float32)
             if sound:
                 sounds[0, names.index(sound)] = 0.4
