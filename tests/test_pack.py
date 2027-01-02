@@ -1,5 +1,7 @@
 """The installers' own packing: what goes in comes out, and damage is noticed."""
+import hashlib
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -9,6 +11,8 @@ from pathlib import Path
 PACK = Path(__file__).resolve().parent.parent / "pack"
 sys.path.insert(0, str(PACK))
 import pack  # noqa: E402
+
+from matinee import media  # noqa: E402
 
 
 def unpack(*args):
@@ -85,6 +89,16 @@ class Options(unittest.TestCase):
                 r = go(*args)
                 self.assertEqual((r.returncode, bool(r.stderr)), (code, code == 2), (args, r.stderr))
             self.assertFalse(Path(t, "x").exists())
+
+
+class SameModels(unittest.TestCase):
+    def test_what_is_tested_is_what_ships(self):
+        """The thresholds only fit the models in the installers: other copies give other answers."""
+        for name, what in (("siglip2/vision.onnx", "SEES"), ("transnetv2.onnx", "CUTS")):
+            sha = re.search(rf'^{what} = "(\w+)"', (PACK / "build.py").read_text("utf8"), re.M)[1]
+            p = media.models() / name
+            if p.exists():
+                self.assertEqual(hashlib.sha256(p.read_bytes()).hexdigest(), sha, f"{name} isn't the one that ships. Copy it from pack/stage-linux/models.")
 
 
 if __name__ == "__main__":

@@ -103,6 +103,8 @@ def earlier_settings(folder):
     if had is None:
         if not any(p.name != "info.json" for p in (folder / "info.json").parent.iterdir()):
             return None   # only opened so far
+        if (folder.read("scan.json") or {}).get("wording", 1) >= finds.SINCE:
+            return None   # scanned by this version, and nothing changed yet
         own = LEARN.start({**fresh_settings(), "words": dict(catalog.LITTLE_1_0)})
     elif "extras" not in had:
         own = {**fresh_settings(), "base": had.get("preset") if had.get("preset") in catalog.PRESETS else "little", **had}

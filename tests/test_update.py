@@ -64,6 +64,13 @@ class Update(unittest.TestCase):
         self.assertEqual(m.settings["words"], OLD_WORDS)
         self.assertEqual(m.extras(), {"", "flashing", "loud"})
 
+    def test_a_new_scan_opened_again_before_any_change(self):
+        m = self.old(None)
+        m.folder.write("scan.json", {**m.folder.read("scan.json"), "wording": scan.WORDING})   # as this version leaves it
+        app.MOVIES.clear()
+        m = app.movie(m.id)
+        self.assertEqual((m.settings["extras"], m.settings["words"]), ([], app.fresh_settings()["words"]))   # not taken for an older one
+
     def test_a_film_that_was_only_opened_begins_anew(self):
         m = self.old(None, scanned=False)
         self.assertFalse(m.settings["words"]["body"])
