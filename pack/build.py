@@ -79,6 +79,7 @@ MODELS = {
     "whisper/vocabulary.json": (WHI + "vocabulary.json", "697ee5a65726e46b4d294d1a243d98e1878f5d81caba17891b1c5ebab7a912a9"),
 }
 SEES = "604b6f9539f61f3f8419759b5ea8284268ec725524f7f0b43272594cb46e18a4"   # the picture model as it was tested
+CUTS = "7a8442b09a44e9a5cf51321a2722ccd6c749f5ae71c6cc473a1ca66f1f5323dc"   # the same for the model that finds camera cuts
 # The voice lifter is made here from the authors' own file, and must come out exactly as it was tested
 SPEAKER = ("https://zenodo.org/api/records/12701995/files/checkpoint-multi.ckpt/content", "abcfccf65446752a057f4a302c941479a54b7560ebf8d7bca039d2ea98e64cfc")
 SPEAKS = "13b9567ae3072ac418d0c44f5133054750105dea7b3242be09f6f442b4ea9c33"
@@ -186,9 +187,9 @@ def ready(raw):
     """The models as they ship: rewritten for the same answers with less space, memory and time. Kept for the next build."""
     old, new = ["--with", "onnx==1.19.1", "--with", "numpy==2.2.6"], ["--with", "onnx==1.24.0", "--with", "numpy==2.5.5", "--with", "onnxruntime==1.32.0"]
     see, text = "siglip2/vision.onnx", "siglip2/text.onnx"
-    steps = [(old, "lighter.py", "transnetv2.onnx"), (old, "half.py", "transnetv2.onnx"), (new, "fold.py", see, HERE / "ranges.json", see), (old, "smaller_words.py", text, "siglip2/tokenizer.json")]
-    scripts = b"".join((HERE / n).read_bytes() for n in ("lighter.py", "half.py", "fold.py", "ranges.json", "smaller_words.py"))
-    key = hashlib.sha256(scripts + "".join(sha for _, sha in MODELS.values()).encode() + (SEES + SPEAKS).encode()).hexdigest()[:16]
+    steps = [(old, "lighter.py", "transnetv2.onnx"), (new, "eighth.py", "transnetv2.onnx", HERE / "cut_ranges.json"), (old, "half.py", "transnetv2.onnx"), (new, "fold.py", see, HERE / "ranges.json", see), (old, "smaller_words.py", text, "siglip2/tokenizer.json")]
+    scripts = b"".join((HERE / n).read_bytes() for n in ("lighter.py", "eighth.py", "cut_ranges.json", "half.py", "fold.py", "ranges.json", "smaller_words.py"))
+    key = hashlib.sha256(scripts + "".join(sha for _, sha in MODELS.values()).encode() + (SEES + CUTS + SPEAKS).encode()).hexdigest()[:16]
     to = CACHE / f"ready-{key}"
     if not to.exists():
         part = CACHE / "ready.part"
@@ -200,6 +201,8 @@ def ready(raw):
             subprocess.run(["uv", "run", "-q", "--no-project", *needs, "-p", "3.12", "python", HERE / script, *(part / a for a in args)], check=True)
         if digest(part / see) != SEES:
             sys.exit("The picture model came out different from the one that was tested.")
+        if digest(part / "transnetv2.onnx") != CUTS:
+            sys.exit("The model for camera cuts came out different from the one that was tested.")
         shutil.copy(speech(), part / "speech.onnx")
         part.rename(to)
     return to

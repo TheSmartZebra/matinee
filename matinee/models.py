@@ -10,7 +10,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 import numpy as np
 
-from . import media
+from . import chip, media
 
 _live, _lock, _turn = {}, threading.Lock(), threading.Lock()
 CORES, ROOMY = media.cores(), media.memory() > 14
@@ -96,10 +96,13 @@ def unload(*names):
 
 def rest():
     """Gives all the memory back; the models load again in a second or two when needed."""
-    global _whisper
+    global _whisper, _chip
     unload()
     with _lock:
         _whisper = None
+        if _chip:
+            _chip.close()
+        _chip = None
     gc.collect()
     if sys.platform == "linux":
         try:
@@ -232,7 +235,54 @@ def hear(clips):
 
 # --- speech to words (Whisper) ---
 
-_whisper, _mine = None, threading.local()
+_whisper, _chip, _mine = None, None, threading.local()
+
+
+def _faster(take_in):
+    """Takes in sound on the graphics chip where that is sooner, else with `take_in`, the processor's way. The first piece goes
+    both ways: only a chip that gives the same answer is used. Each later piece goes where it will be done first."""
+    global _chip
+    if not ROOMY or not chip.place():   # the chip holds the model a second time, mostly in the computer's own memory
+        return take_in
+    try:
+        _chip = mine = chip.Chip()
+    except OSError:
+        return take_in
+    state, slow, test = {"ok": None}, [0.0], threading.Lock()
+
+    def plain(x):
+        t = time.perf_counter()
+        y = take_in(x)
+        t = time.perf_counter() - t
+        slow[0] = slow[0] * 0.7 + t * 0.3 if slow[0] else t
+        return y
+
+    def either(x):
+        if state["ok"] is False or x.shape != chip.SOUND:
+            return take_in(x)
+        if state["ok"] is None:
+            if not test.acquire(blocking=False):
+                return plain(x)   # the others go on meanwhile
+            try:
+                if state["ok"] is None:
+                    y, z = plain(x), mine(x)
+                    z = mine(x) if z is not None else z   # the first time it also prepares itself
+                    mine.each = mine.last
+                    state["ok"] = z is not None and chip.same(z, np.asarray(y)) and mine.each < slow[0]
+                    if not state["ok"]:
+                        mine.close()
+                    return y
+            finally:
+                test.release()
+        if state["ok"] and mine.due() <= slow[0]:
+            y = mine(x)
+            if y is not None:
+                slow[0] *= 0.97   # with the pictures done the processor gets quicker; so it is tried again now and then
+                import ctranslate2
+                return ctranslate2.StorageView.from_array(y)
+            state["ok"] = False
+        return plain(x)
+    return either
 
 
 def whisper():
@@ -247,7 +297,7 @@ def whisper():
             _whisper.stars = [-1] + sorted(i for t, i in v.items() if "*" in t)
             # Taking in half a minute of sound is by far the slowest step. What the language check
             # took in is used again. (Leaving out the empty rest after a short piece is quicker, but loses words.)
-            take_in, had = _whisper.encode, {}
+            take_in, had = _faster(_whisper.encode), {}
 
             def once(x):
                 k = hash(np.ascontiguousarray(x).tobytes())
@@ -355,12 +405,17 @@ def listen(audio, tag="", tick=lambda f: None, known=None):
     had = [x for x in part["words"] if not any(z["start"] / 16000 < x[1] and z["end"] / 16000 > x[0] for z in open_)] if part else []
     pieces = _pieces(open_)
     # What the file says about its language is believed at first, and checked with a piece from the middle on the way
-    middle, sure = pieces[len(pieces) // 2] if pieces else None, []
+    middle, sure, within = pieces[len(pieces) // 2] if pieces else None, [], {}   # within: how far the pieces at work are
     language = known.get("language") or tag or tongue(audio, pieces or _pieces(spots))
     if part and language != part["language"]:
         pieces, part, had = _pieces(spots), None, []
     if language != tag or not pieces:
         known["language"] = language
+
+    def along(segs, k, long):
+        for s in segs:
+            within[k] = min(1, s.end / long)
+            yield s
 
     def hear(piece):
         k = f"{language} {piece[0]['start']}-{piece[-1]['end']}"
@@ -368,11 +423,13 @@ def listen(audio, tag="", tick=lambda f: None, known=None):
             sure.append(_votes(audio, piece).get(tag, 0))
         if k not in known:
             segs, _ = w.transcribe(np.concatenate([audio[z["start"]:z["end"]] for z in piece]), language=language, word_timestamps=True, condition_on_previous_text=False, suppress_tokens=w.stars, beam_size=3, no_speech_threshold=0.7)
-            segs = (s for s in segs if s.compression_ratio <= 2.6 and not (s.no_speech_prob > 0.85 and s.avg_logprob < -1))   # made-up text over music or noise
+            segs = (s for s in along(segs, k, sum(z["end"] - z["start"] for z in piece) / 16000) if s.compression_ratio <= 2.6 and not (s.no_speech_prob > 0.85 and s.avg_logprob < -1))   # made-up text over music or noise
             known[k] = [[round(a, 3), round(max(b, a + 0.02), 3), t, p] for a, b, t, p in _timed(restore_speech_timestamps(segs, piece, 16000), lambda s: True)]
+        within[k] = 1
         return known[k]
     while True:
-        heard = sum(several(hear, pieces, lambda f: tick(0.02 + f * 0.6)), [])
+        within.clear()
+        heard = sum(several(hear, pieces, lambda f: tick(0.02 + sum(list(within.values())) / len(pieces) * 0.84)), [])
         if "language" not in known:
             known["language"] = language if sure and sure[0] > 0.5 else tongue(audio, pieces, tag)
             if known["language"] != language:
@@ -382,7 +439,7 @@ def listen(audio, tag="", tick=lambda f: None, known=None):
                 continue
         break
     heard = sorted(heard + had)
-    return sorted(heard + _missed(audio, heard, language, lambda f: tick(0.62 + f * 0.38), known, part)), language
+    return sorted(heard + _missed(audio, heard, language, lambda f: tick(0.86 + f * 0.14), known, part)), language
 
 
 def _missed(audio, heard, language, tick, known, part=None):

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import catalog, flash, media, models, tongues
+from . import catalog, flash, media, models, reader, tongues
 from .look import MODEL
 
 TINY = (27, 48)
@@ -54,7 +54,7 @@ def _part(info):
             f",atrim=start={float((a - k) / f):.6f}:duration={float(n / f):.6f},asetpts=PTS-STARTPTS")
 
 
-def _pictures(folder, info, tick, stop, seen=lambda x, last: None):
+def _pictures(folder, info, tick, stop, seen=lambda x, last: None, way=None):
     """One pass over the film: tiny frames for shot finding (each batch goes to `seen`), two stills a second, and a light
     copy to play in the window."""
     f = media.fps(info)
@@ -63,14 +63,12 @@ def _pictures(folder, info, tick, stop, seen=lambda x, last: None):
     shutil.rmtree(folder / "stills", ignore_errors=True)
     (folder / "stills").mkdir(exist_ok=True)
     seek, pics, heard = _part(info)
-    square = "scale=trunc(iw*sar/2)*2:ih,setsar=1"
-    graph = (f"[0:{info['vindex']}]{media.grid(info)}{pics},split[a][b];[a]scale={TINY[1]}:{TINY[0]}:flags=area,format=rgb24[tiny];"
-             f"[b]{square},scale=-2:'trunc(min(480,ih)/2)*2':flags=fast_bilinear,{media.tonemap(info)}format=yuv420p,split[p][q];[q]select='not(mod(n,{every}))',scale=-2:270[still]")
+    chip, graph, encoder = reader.graph(info, way, pics, every, TINY)
     sound = ["-map", f"0:{info['aindex']}", "-af", "aresample=async=1:first_pts=0" + heard, "-ac", "2", "-c:a", "aac", "-b:a", "160k"] if info["aindex"] is not None else []
     err = open(folder / "decode.log", "wb")
-    p = media.popen([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", *seek, "-i", info["path"], "-filter_complex", graph,
+    p = media.popen([media.tool("ffmpeg"), "-nostdin", "-v", "error", "-y", *chip, *seek, "-i", info["path"], "-filter_complex", graph,
                      "-map", "[tiny]", "-f", "rawvideo", "-", "-map", "[still]", "-fps_mode", "passthrough", "-q:v", "4", "-start_number", "0", folder / "stills/%06d.jpg",
-                     "-map", "[p]", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25", "-g", str(int(float(f) * 2)), *sound, "-movflags", "+faststart", folder / "proxy.mp4"],
+                     "-map", "[p]", "-c:v", *encoder, "-bf", "0", "-g", str(int(float(f) * 2)), *sound, "-movflags", "+faststart", folder / "proxy.mp4"],
                     stdout=-1, stderr=err)
     size, n, guess = TINY[0] * TINY[1] * 3, 0, max(1, info["duration"] * float(f))
     try:
@@ -87,6 +85,8 @@ def _pictures(folder, info, tick, stop, seen=lambda x, last: None):
                 if stop():
                     raise Stopped()
         said = p.wait(), (folder / "decode.log").read_text("utf8", "replace")
+        if way and (said[0] or n < guess * 0.98):
+            raise reader.Failed(said[1][-300:])
         if said[0] or not n:
             raise RuntimeError("The film couldn't be read. " + said[1][-300:])
         try:
@@ -420,6 +420,7 @@ def bangs(env):
 # --- the whole scan ---
 
 STAGES = [("read", "Reading the film", 0.10), ("hear", "Listening to every word", 0.42), ("cuts", "Finding every camera cut", 0.12), ("look", "Looking at the pictures", 0.30), ("sounds", "Listening for scary sounds", 0.04), ("sort", "Sorting what was found", 0.02)]
+
 VERSION = 3   # raise it when a model or its use changes: half-done work of an older version is not used
 
 
@@ -508,7 +509,12 @@ def scan(folder, info, custom=(), progress=lambda stage, f: None, stop=lambda: F
     crew, cutters = ThreadPoolExecutor(models.CREW), ThreadPoolExecutor(models.CUTTERS)
     try:
         with media.awake(), media.kin():
-            data = _scan(new, info, custom, progress, lambda: stop() or over.is_set(), done, crew, cutters, over)
+            halt, way = lambda: stop() or over.is_set(), reader.best(info)
+            try:
+                data = _scan(new, info, custom, progress, halt, done, crew, cutters, over, way)
+            except reader.Failed:   # what was seen and heard so far is kept
+                over.clear()
+                data = _scan(new, info, custom, progress, halt, done, crew, cutters, over)
         if stop():   # the last moment to stop: the old scan is still untouched
             raise Stopped()
         done.save(0) if "first" in info else done.drop()
@@ -528,7 +534,7 @@ def scan(folder, info, custom=(), progress=lambda stage, f: None, stop=lambda: F
     return data
 
 
-def _scan(folder, info, custom, progress, stop, done, crew, cutters, over):
+def _scan(folder, info, custom, progress, stop, done, crew, cutters, over, way=None):
     f, fault, heard, cues = float(media.fps(info)), [], [[], "en"], []
     voice = mono = None
 
@@ -612,7 +618,7 @@ def _scan(folder, info, custom, progress, stop, done, crew, cutters, over):
     else:
         progress("hear", 1)
     try:
-        n, every = _pictures(folder, info, lambda x: progress("read", x), stop, seen)
+        n, every = _pictures(folder, info, lambda x: progress("read", x), stop, seen, way)
         progress("read", 1)
         if voice is not None:   # after the pictures in the queue, but sent now, so nobody waits
             noises = [job(done.sounds, s, sound_event, mono, s) for s in sound_starts(len(mono))]
