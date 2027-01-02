@@ -34,12 +34,12 @@ let hiding = false, seen = new Set(), seenIn = "";
 const looked = x => { if (seenIn !== film.id) { seenIn = film.id; seen = new Set(film.seen); } return x.ids.every(i => seen.has(i)); };
 function look_(x) { if (looked(x)) return; for (const i of x.ids) seen.add(i); film.seen = [...seen]; clearTimeout(look_.soon); look_.soon = setTimeout(guard(() => api("seen", { id: seenIn, ids: [...seen] })), 400); }
 // What is changed of it: the picture, the sound or both
-const changes = x => x.way === "keep" || x.join ? "" : x.kind === "word" && film.settings.word_way !== "cut" || x.kind === "sound" || x.way === "mute" ? T.scenes.sound : ["blur", "soften"].includes(x.way) ? T.scenes.picture : T.scenes.both;
+const changes = x => x.way === "keep" || x.join ? "" : x.kind === "word" && film.settings.word_way !== "cut" || x.kind === "sound" || x.way === "mute" ? T.scenes.sound : ["blur", "soften"].includes(x.way) ? T.scenes.picture : "";
 function sift() {
   const L = about.app.lead, n = (sorted().find(l => l[0] === tab) || sorted()[1])[2].filter(looked).length;
   rebuild($("#sift"), () => $("#sift").replaceChildren(tab === "joins" ? "" : el("div", { class: "seg", role: "group", "aria-label": T.scenes.part }, [["all", T.scenes.all], ["picture", T.scenes.picture], ["sound", T.scenes.sound]].map(([k, t]) => el("button", { "aria-pressed": String(part === k), onclick: () => { part = k; limit = ROWS; $("#list").scrollTop = 0; lists(); } }, t))),
-    el("span", { class: "row" }, n || hiding ? el("button", { class: "small", "aria-pressed": String(hiding), title: T.scenes.hideWhat, onclick: () => { hiding = !hiding; limit = ROWS; lists(); } }, T.scenes.hide(n)) : null,
-      el("button", { class: "small num", "aria-expanded": String(leading), title: T.lead.what, onclick: () => { leading = !leading; sift(); } }, T.lead.open(L.picture, L.sound))), ...(leading ? [el("div", { class: "leads" }, leadSliders())] : [])));
+    el("span", { class: "row" }, n || hiding ? el("button", { class: "small", "aria-pressed": String(hiding), title: T.scenes.hideWhat, "aria-label": T.scenes.hide(n), onclick: () => { hiding = !hiding; limit = ROWS; lists(); } }, T.scenes.hid(n)) : null,
+      tab === "joins" ? null : el("button", { class: "small num", "aria-expanded": String(leading), title: T.lead.what, onclick: () => { leading = !leading; sift(); } }, T.lead.open(L.picture, L.sound))), ...(leading && tab !== "joins" ? [el("div", { class: "leads" }, leadSliders())] : [])));
 }
 
 function turnTo(k) { tab = k; limit = ROWS; chosen = ""; touched.clear(); sortedFor = null; $("#list").scrollTop = 0; lists(); }
@@ -81,7 +81,7 @@ function face(x, at, title, under, what) {   // what one clicks to see it
 function sceneRow(x, on) {
   const word = x.kind === "word", soft = x.kind === "sound", what = (word ? "“" + x.text + "”" : tr(x.names[0][0])) + " at " + clock(x.start);
   const more = WAYS.filter(w => w.look === "more" && w.fits(x)), at = wayId(x.way);
-  return el("div", {}, face(x, (x.start + x.end) / 2, word ? el("b", { raw: true }, x.text) : x.names.map(([n, k], i) => [i ? ", " : "", n, el("span", { class: "dim" }, k ? ` (${S[k]})` : "")]), [clock(x.start), x.kind === "scene" ? " · " + long(x.end - x.start) : "", veiled(x.way) ? [" · ", el("b", {}, x.way.startsWith("blur") ? T.ways.blur : STATE[x.way])] : "", changes(x) ? [" · ", el("span", { title: changes(x) === T.scenes.both ? T.scenes.bothWhat : null }, changes(x))] : ""], what),
+  return el("div", {}, face(x, (x.start + x.end) / 2, word ? el("b", { raw: true }, x.text) : x.names.map(([n, k], i) => [i ? ", " : "", n, el("span", { class: "dim" }, k ? ` (${S[k]})` : "")]), [clock(x.start), x.kind === "scene" ? " · " + long(x.end - x.start) : "", veiled(x.way) ? [" · ", el("b", {}, x.way.startsWith("blur") ? T.ways.blur : STATE[x.way])] : "", changes(x) ? [" · ", changes(x)] : ""], what),
     el("div", { class: "seg" }, act("keep", "Keep", x, what), act("remove", soft ? T.review.soften : word && film.settings.word_way !== "cut" ? T.scenes.mute : T.review.cut, x, what, soft ? "" : "cut")),
     on ? el("div", { class: "open" },
       el("div", { class: "small" }, word ? el("span", { raw: true }, "“" + x.note + "”") : x.note ? x.note + "." : "", " ", el("span", { class: "dim" }, x.sure < .5 && word ? "Timing is a guess, please check." : x.by === "quick look" && x.sure < .66 ? "(maybe: fast look, unconfirmed)" : BY[x.by] ? `(${BY[x.by]})` : ""), byHand(x) ? el("b", {}, CHOSEN[soft && x.on ? "calm" : x.way]) : "", stillCut(x)),

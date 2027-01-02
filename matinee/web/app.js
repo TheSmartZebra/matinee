@@ -125,7 +125,7 @@ function waiting(j) {
   stopPlayer(); const ending = j.kind === "scan" ? "Stopping. What is done so far is kept, so this can take a minute." : "Stopping at the next safe moment…";
   const left = el("p", { class: "dim num" }), note = el("p", { class: "dim small", style: { minHeight: "20px" } }), stop = el("button", { onclick: guard(async () => { stop.disabled = true; stop.textContent = "Stopping…"; left.textContent = ending; await api("stop", {}); }) }, "Stop");
   const rows = j.stages.map(s => ({ pc: el("span", { class: "dim num", style: { textAlign: "right" } }), bar: el("i") }));
-  $("#main").replaceChildren(el("div", { class: "wait" }, el("h1", {}, TITLES[j.kind]), left, j.stages.map((s, i) => el("div", { class: "stage" }, el("span", {}, s.name), rows[i].pc, el("div", { class: "bar" }, rows[i].bar))), note, stop));
+  $("#main").replaceChildren(el("div", { class: "wait" }, el("h1", {}, TITLES[j.kind]), el("p", { raw: true }, film.name), left, j.stages.map((s, i) => el("div", { class: "stage" }, el("span", {}, s.name), rows[i].pc, el("div", { class: "bar" }, rows[i].bar))), note, stop));
   const draw = j => {
     left.textContent = j.stopping || stop.disabled ? ending : j.left == null ? "Working out how long this takes…" : "About " + long(j.left) + " left";
     j.stages.forEach((s, i) => { rows[i].pc.textContent = s.part >= 1 ? "Done" : Math.floor(s.part * 100) + "%"; rows[i].bar.style.transform = `scaleX(${s.part})`; });

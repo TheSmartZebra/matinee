@@ -20,7 +20,7 @@ const T = {
     noPreview: "The preview couldn’t be shown. You can still choose.", making: "Getting the preview…", failed: "That choice wasn’t saved. Try again.",
   },
   scenes: {
-    head: "Scenes", limits: "What goes", part: "Picture or sound", all: "All", picture: "Picture", sound: "Sound", both: "Both", bothWhat: "Picture and sound", which: "Which scenes", mute: "Mute", seen: "looked at", hide: n => `Hide ${n} looked at`, hideWhat: "What you looked at has a small tick. Hide it to go on where you stopped.", yours: "Yours", noYours: "What you cut, keep or change by hand is listed here.",
+    head: "Scenes", limits: "What goes", part: "Picture or sound", all: "All", picture: "Picture", sound: "Sound", which: "Which scenes", mute: "Mute", seen: "looked at", hide: n => `Hide ${n} looked at`, hid: n => `Hide ✓ ${n}`, hideWhat: "What you looked at has a small tick. Hide it to go on where you stopped.", yours: "Yours", noYours: "What you cut, keep or change by hand is listed here.",
     back: "Leave it to the limits", peek: "This scene as it is in the film, whatever you chose", add: "Add your own cut",
   },
   goes: {   // what goes, in six rows

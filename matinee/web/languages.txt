@@ -2419,6 +2419,9 @@ fr Rendre muet {0}
 = looked at
 es vista
 fr vue
+= Hide ✓ {#0}
+es Ocultar ✓ {#0}
+fr Masquer ✓ {#0}
 = Hide {#0} looked at
 es Ocultar {#0} ya vistas
 fr Masquer {#0} déjà vues
@@ -2434,12 +2437,6 @@ fr Image
 = Sound
 es Sonido
 fr Son
-= Both
-es Ambos
-fr Les deux
-= Picture and sound
-es Imagen y sonido
-fr Image et son
 = Yours
 es Tuyas
 fr Les vôtres
