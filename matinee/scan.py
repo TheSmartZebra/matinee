@@ -713,8 +713,9 @@ def renew(folder, info, data, quick, custom=()):
         return quick   # first the choices have to be noted down together with what they were about; next time then
     try:
         new = quick_findings(folder, info, data, custom)
-    except (OSError, ValueError, KeyError, RuntimeError):
+    except Exception:   # whatever it is, such as models that aren't there: the film must still open
         return quick
+    models.unload("siglip2/text.onnx")
     if [q["frames"] for q in new] != [q["frames"] for q in quick]:
         return quick
     data["wording"] = WORDING
