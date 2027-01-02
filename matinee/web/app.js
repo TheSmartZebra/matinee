@@ -149,6 +149,7 @@ function waiting(j) {
 // --- the editor ---
 let face_ = "scenes";   // what stands beside the video: the scenes, or the limits
 function editor() {
+  stopPlayer();   // a film opened over another one: the old players would go on holding their connections
   peek = null; mark = null; gone = null; chosen = ""; touched.clear(); sortedFor = null;
   $("#main").replaceChildren(el("div", { class: "edit" },
     el("section", { class: "panel", id: "panel", "aria-label": T.scenes.head },
@@ -166,7 +167,7 @@ function editor() {
 }
 function faces() {
   const C = about.catalog.presets[film.settings.preset], go = k => { face_ = k; faces(); limits(); };
-  rebuild($("#faces"), () => $("#faces").replaceChildren(...[["scenes", [T.scenes.head]], ["limits", [T.scenes.limits, ": ", C ? C.name : T.scenes.mix]]].map(([k, t]) => el("button", { "data-face": k, "aria-pressed": String(face_ === k), onclick: () => go(k) }, t))));
+  rebuild($("#faces"), () => $("#faces").replaceChildren(...[["scenes", [T.scenes.head]], ["limits", C ? [T.scenes.limits, ": ", C.name] : [T.scenes.limits]]].map(([k, t]) => el("button", { "data-face": k, "aria-pressed": String(face_ === k), onclick: () => go(k) }, t))));
   $("#scenes").hidden = face_ !== "scenes"; $("#limits").hidden = face_ !== "limits"; $("#panel").dataset.face = face_;
 }
 let watch = "edited";

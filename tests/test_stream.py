@@ -16,6 +16,9 @@ from tests.test_edit import beats, film, ready, settings
 
 class Film:
     """As much of a Movie as a stream needs."""
+    def used(self):
+        return self.settings
+
     def __init__(self, t, mine, rate="24000/1001", secs=40):
         film(t / "a.mkv", rate, secs)
         self.id, self.folder = "ab", scan.Folder(t / "x")

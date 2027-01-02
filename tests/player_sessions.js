@@ -76,7 +76,7 @@ function session(seed, direct) {
     setInterval: (f, ms) => { const o = { on: true }, again = () => { if (o.on) { f(); later(ms, again); } }; later(ms, again); return o; }, clearInterval: o => { if (o) o.on = false; },
     requestAnimationFrame: f => later(16, f), navigator: { platform: mode === "mac" ? "MacIntel" : "Linux x86_64" }, CSS: { supports: () => false }, addEventListener() {},
     document: { addEventListener(k, f) { if (k === "visibilitychange") page.looked = f; }, activeElement: null, hidden: false }, $: s => ids[s.slice(1)] || null, el, media: () => "", still: () => "", T: { ways: {} }, tr: x => x, clock: x => x,
-    film: { fps: F, plan: direct ? direct.plan(rnd, ri) : plan(), settings: {} }, clipMode: null, watch: "edited", about: { app: {} }, follow() {}, flashAsk() {},
+    film: { fps: F, plan: direct ? direct.plan(rnd, ri) : plan(), settings: {} }, clipMode: null, peek: null, mark: null, watch: "edited", about: { app: {} }, follow() {}, flashAsk() {},
     shade: t => page.film.plan.evened.some(c => t > c.a / F - .5 && t < c.b / F + .5) ? "darker " : "",
   };
   page.window = page; if (CHROME) page.chrome = {};
