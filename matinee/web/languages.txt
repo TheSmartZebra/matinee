@@ -2806,3 +2806,33 @@ fr {#0} mot rendu muet
 = {#0} words silenced
 es {#0} palabras silenciadas
 fr {#0} mots rendus muets
+= Check {0}
+es Revisar {0}
+fr À vérifier {0}
+= Needs a look: {0}
+es Conviene revisar: {0}
+fr À vérifier : {0}
+= Matinee isn’t sure of these. They go until you say otherwise.
+es Matinee no está seguro de estas. Se quitan mientras no digas otra cosa.
+fr Matinee n’est pas sûr de celles-ci. Elles sont retirées tant que vous ne dites pas le contraire.
+= None left to check here.
+es Aquí no queda nada por revisar.
+fr Il ne reste rien à vérifier ici.
+= goes
+es se quita
+fr retirée
+= stays
+es se queda
+fr gardée
+= Needs a look: this may be something harmless
+es Conviene revisarlo: puede ser algo inofensivo
+fr À vérifier : c’est peut-être quelque chose d’anodin
+= Looking at the scenes again
+es Revisando las escenas otra vez
+fr Nouvel examen des scènes
+= Matinee has become better at telling scenes apart, so it judges this film once more. This happens once, and usually takes less than half a minute.
+es Matinee distingue ahora mejor las escenas, así que vuelve a valorar esta película. Ocurre una sola vez y suele tardar menos de medio minuto.
+fr Matinee distingue mieux les scènes, il réexamine donc ce film. Cela n’arrive qu’une fois et prend en général moins d’une demi-minute.
+= Your choices and your own cuts stay.
+es Tus decisiones y tus propios cortes se conservan.
+fr Vos choix et vos propres coupes sont conservés.

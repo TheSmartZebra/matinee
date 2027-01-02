@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import captions, catalog, fears, flash, judge, languages, learn, lines, look, media, models, news, plan, render, scan, share, story, stream, summary, tongues, track, tryout, VERSION, window, wrong
+from . import captions, catalog, fears, finds, flash, judge, languages, learn, lines, look, media, models, news, plan, render, scan, share, story, stream, summary, tongues, track, tryout, VERSION, window, wrong
 
 WEB = Path(__file__).parent / "web"
 LIB = media.ROOT / "library"
@@ -162,6 +162,9 @@ def track_names(audio):
     return [{"index": s["index"], "name": ", ".join(x for x in (f"{n}. {s['language'] or 'language not given'}", s["title"], {1: "mono", 2: "stereo", 6: "5.1", 8: "7.1"}.get(s["channels"], f"{s['channels']} channels")) if x)} for n, s in enumerate(audio, 1)]
 
 
+JUDGING = set()   # films whose older scan is being judged again right now
+
+
 class Movie:
     def __init__(self, id):
         self.id, self.folder, self.lock = id, scan.Folder(LIB / id), threading.RLock()
@@ -173,6 +176,14 @@ class Movie:
 
     def _load(self):
         self.data, self.quick = self.folder.read("scan.json"), self.folder.read("quick.json")
+        before = self.quick
+        if scan.older(self.data, self.quick):
+            JUDGING.add(self.id)
+        try:
+            self.quick = scan.renew(self.folder, self.info, self.data, self.quick, self.settings["own_scenes"])
+        finally:
+            JUDGING.discard(self.id)
+        self.anew = self.quick is not before
         self.all = self.found = self.plan = self.story = self.seams = None
         if self.data and "strobes" not in self.data:   # a scan from before 1.0.0: measured now, on the small pictures it kept
             try:
@@ -255,10 +266,12 @@ class Movie:
                 marks = had = self.folder.read("marks.json")
                 if marks is None:   # choices from version 0.1.0, which didn't note what they were about
                     marks = plan.notes(plan.findings(self.folder, self.info, self.data, self.quick, first=True), self.settings["picks"]) if self.settings["picks"] else {}
-                self.all, picks, now = plan.carry(self.all, self.settings["picks"], marks, float(media.fps(self.info)))
+                self.all, picks, now = plan.carry(self.all, self.settings["picks"], marks, float(media.fps(self.info)), self.anew)
+                self.anew = False
                 if picks != self.settings["picks"]:
                     self.settings = {**self.settings, "picks": picks}
                     self.store("settings.json", self.settings)
+                finds.scenes(self.all, plan.CLEARED)   # a choice may have taken a find apart, or brought one back
                 on = self.extras()
                 self.found = [x for x in self.all if (plan.extra(x) or "") in on]
                 if now != had:   # also when they were only worked out just now
@@ -344,8 +357,8 @@ class Movie:
             f, on = float(media.fps(self.info)), set(p["gone"])
             rev = self.folder.read("review.json", {})
             asked = sum(str(i) in rev or judge.worth_asking(q, self.data["found_words"], f, APP["depth"]) for i, q in enumerate(self.quick))
-            d.update(wrong=wrong.here(self.id), seen=self.folder.read("seen.json", []), plan=p, story=self.story, suggest=LEARN.suggest(self.settings), short=self.data.get("short"), old=look.old(self.data) or self.data["language"] in tongues.SPOKEN and "cues_in" not in self.data, every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=asked, subtitles=bool(scan.lines(self.data)), own_words_known=self.data["language"] in tongues.SPOKEN and "cues_in" in self.data, own_subtitles=any(t == self.data["language"] for _, t in scan.tracks(self.data)), language=self.data["language"],
-                     found=[{**{k: x[k] for k in ("id", "kind", "what", "name", "note", "by", "sure")}, "text": x.get("text", ""), **({"key": plan.said(x["text"])} if x["kind"] == "word" else {}), "strength": x.get("strength", 0), "start": round(x["a"] / f, 2), "end": round(x["b"] / f, 2), "on": x["id"] in on, "way": plan.way(x, self.used())} for x in self.found])
+            d.update(wrong=wrong.here(self), seen=self.folder.read("seen.json", []), plan=p, story=self.story, suggest=LEARN.suggest(self.settings), short=self.data.get("short"), old=look.old(self.data) or self.data["language"] in tongues.SPOKEN and "cues_in" not in self.data, every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=asked, subtitles=bool(scan.lines(self.data)), own_words_known=self.data["language"] in tongues.SPOKEN and "cues_in" in self.data, own_subtitles=any(t == self.data["language"] for _, t in scan.tracks(self.data)), language=self.data["language"],
+                     found=[{**{k: x[k] for k in ("id", "kind", "what", "name", "note", "by", "sure")}, "text": x.get("text", ""), **({"key": plan.said(x["text"])} if x["kind"] == "word" else {}), **plan.tied(x), "strength": x.get("strength", 0), "start": round(x["a"] / f, 2), "end": round(x["b"] / f, 2), "on": x["id"] in on, "way": plan.way(x, self.used())} for x in self.found])
         return d
 
 
@@ -1103,6 +1116,8 @@ class Handler(Answers):
                 return self._here()
             if path == "/api/job":
                 return self._json({"job": JOBS.view()})
+            if path == "/api/judging":
+                return self._json({"on": bool(JUDGING)})
             if path == "/api/about":
                 return self._json(about())
             if path == "/api/browse":

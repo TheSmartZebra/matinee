@@ -26,7 +26,7 @@ function quickReview(root, source) {
   const fits = { all: () => true, going: x => x.on, staying: x => !x.on, scenes: x => x.kind !== "word", words: x => x.kind === "word" };
   const load = first => {
     const f = source.found();
-    list = [...moments(f.filter(x => x.on)), ...moments(f.filter(x => !x.on))].filter(fits[which]).sort((a, b) => a.start - b.start);
+    list = (on => [...moments(f.filter(on)), ...moments(f.filter((x, i, l) => !on(x, i, l)))])(together(x => x.on)).filter(fits[which]).sort((a, b) => a.start - b.start);
     undo = [];
     at = first ? 0 : Math.max(0, list.findIndex(x => !chosen(x)));
     if (!first && list.length && list.every(chosen)) at = list.length;

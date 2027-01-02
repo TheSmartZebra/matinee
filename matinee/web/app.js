@@ -74,8 +74,20 @@ async function browse(d) {
 }
 // The system's own file window. Nothing chosen gives "".
 async function choose(b, what) { b.disabled = true; try { return (await api("pick", what)).path; } finally { b.disabled = false; b.focus(); } }
-async function openPath(p) { film = await api("open", { path: p }); show(); }
-async function openId(id) { film = await api("movie?id=" + id); show(); }
+async function openPath(p) { film = await opening(api("open", { path: p })); show(); }
+async function openId(id) { film = await opening(api("movie?id=" + id)); show(); }
+// The first time an older film is opened, its scenes are judged again; that takes some seconds, so the page says so
+async function opening(asked) {
+  let done = false, told = false;
+  (async () => {
+    while (!told) {
+      await new Promise(r => setTimeout(r, 500)); if (done) return;
+      const on = (await api("judging")).on; if (done) return;
+      if (on) { told = true; stopPlayer(); $("#main").replaceChildren(el("div", { class: "wait", role: "status" }, el("h1", {}, T.again.head), el("p", {}, T.again.what), el("p", { class: "dim" }, T.again.stays), el("div", { class: "bar going" }, el("i")))); }
+    }
+  })().catch(() => {});
+  try { return await asked; } catch (e) { done = true; if (told) await home(); throw e; } finally { done = true; }
+}
 
 // --- one film ---
 function show() {

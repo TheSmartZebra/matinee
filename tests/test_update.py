@@ -133,7 +133,7 @@ class Update(unittest.TestCase):
         wrong.note(m, [x["id"]], True, "1.1.0")
         wrong.note(m, [x["id"]], True, "1.1.0")
         self.assertEqual(len(wrong.read()), 1)
-        self.assertEqual(wrong.here(m.id), [x["id"]])
+        self.assertEqual(wrong.here(m), [x["id"]])
         self.assertNotIn(m.info["name"] + "\n", wrong.text())
         self.assertIn("Film 1: " + m.info["name"], wrong.text(True))
         self.assertTrue(wrong.page("a & b").endswith("body=a%20%26%20b"))

@@ -11,7 +11,7 @@ import re
 
 import numpy as np
 
-from . import catalog, fears, flash, halves, joins, judge, lines, look, media, veil
+from . import catalog, fears, finds, flash, halves, joins, judge, lines, look, media, veil
 
 REACH = 6.0      # how far (s) a cut may stretch to reach a camera cut
 OWN_REACH = 1.0  # the same for a cut the user timed by hand, before 1.1.0
@@ -21,6 +21,7 @@ SCRAP = 1.6      # a leftover shorter than this between two cuts goes too
 GRAVE = {"blood", "killing", "fighting", "weapons", "monsters", "torture", "sex", "nudity"}   # where the fast look is sure of these, a second look that saw nothing only makes them mild
 MUSIC = 137      # its place in the list of sounds the sound model knows
 CLEARED = "The second look saw nothing here"
+UNSURE = "Needs a look: this may be something harmless"
 
 
 def _id(*x):
@@ -67,7 +68,7 @@ def findings(folder, info, data, quick, first=False, afraid=()):
             for stills, strength, note in (where, level, ""), (doubt, 2 if level == 3 else 0, CLEARED):
                 if strength:
                     for a, b in frames_of(stills or [], lo, hi):
-                        out.append({"kind": "scene", "what": c, "strength": strength, "a": a, "b": b, "note": note, "by": "quick look", "sure": round(s, 2)})
+                        out.append({"kind": "scene", "what": c, "strength": strength, "a": a, "b": b, "note": note, "by": "quick look", "sure": look.certainty(c, s, c in q.get("unsure", ()), old), "unsure": not note and c in q.get("unsure", ())})
     strobes = data.get("strobes", [])
     for a, b, s, rate, red in strobes:
         out.append({"kind": "scene", "what": "flashing", "strength": s, "a": a, "b": b, "note": flash.SAY[s].format(f"{rate:g}") + (", with strong red" if red else ""), "by": "measured", "sure": 0.9})
@@ -84,17 +85,22 @@ def findings(folder, info, data, quick, first=False, afraid=()):
     for x in out:
         m = merged[-1] if merged else None
         if m and m["what"] == x["what"] and m["strength"] == x["strength"] and (first or (m["by"] == x["by"] and (m["note"] == CLEARED) == (x["note"] == CLEARED))) and x["a"] <= m["b"] + f:
-            m["b"], m["sure"] = max(m["b"], x["b"]), max(m["sure"], x["sure"])
+            m["b"], m["sure"], m["unsure"] = max(m["b"], x["b"]), max(m["sure"], x["sure"]), m.get("unsure", False) and x.get("unsure", False)
             if x["note"] and x["note"] not in m["note"] and len(m["note"]) < 160:   # each part keeps its own reason
                 m["note"] = (m["note"].rstrip(".") + "; " if m["note"] else "") + x["note"]
         else:
             merged.append(dict(x))
+    if not first:
+        name = lambda x: _id(x["kind"], x["what"], x["a"], x["b"], x.get("text", ""))
+        merged = finds.join(merged, folder, data["every"], f, name, CLEARED)
     own = [w for w in data["found_words"] if w["what"] == "custom"]
     for w in data["found_words"]:
         if w["what"] != "custom" and any(o["start"] < w["end"] and o["end"] > w["start"] for o in own):
             continue   # already there as the user's own word
         merged.append({**w, "a": int(w["start"] * f), "b": int(np.ceil(w["end"] * f)), "note": w["line"], "by": w.get("by", "heard")})
     for x in merged:
+        if x.pop("unsure", False):
+            x["note"] = UNSURE
         x["id"] = _id(x["kind"], x["what"], x["a"], x["b"], x.get("text", ""))
         x["a"], x["b"] = max(0, int(x["a"])), min(data["frames"], int(x["b"]))
         x["name"] = x["what"][7:] if x["what"].startswith("custom:") else "Your words" if x["what"] == "custom" else fears.FEARS[x["what"][5:]][0] if x["what"].startswith("fear:") else (catalog.WORDS[x["what"]][0] if x["kind"] == "word" else catalog.SCENES[x["what"]][1])
@@ -102,7 +108,14 @@ def findings(folder, info, data, quick, first=False, afraid=()):
     for x in merged:
         if x["b"] > x["a"] and (x["id"] not in one or x.get("strength", 0) > one[x["id"]].get("strength", 0)):
             one[x["id"]] = x
-    return sorted(one.values(), key=lambda x: x["a"])
+    out = sorted(one.values(), key=lambda x: x["a"])
+    return out if first else finds.scenes(out, CLEARED)
+
+
+def tied(x):
+    """What a list needs to know besides: which finds are one scene, and which may be a mistake."""
+    out = {"scene": x["scene"]} if x.get("scene") else {}
+    return {**out, "unsure": True} if (x.get("unsure") or x["note"] == UNSURE) and x["by"] != "you" else out
 
 
 MARK = ("id", "kind", "what", "name", "strength", "a", "b", "start", "end", "text", "line", "note", "sure")
@@ -119,18 +132,25 @@ WAYS = ("remove", "soften", "blur-off", "blur-low", "blur", "mute", "calm", "kee
 OTHER = WAYS[1:-1]   # neither cut nor left as it is
 
 
-def carry(found, picks, marks, f):
+def carry(found, picks, marks, f, anew=False):
     """The person's own Keep and Remove, moved to the findings of a new scan or second look.
 
     `marks` remembers what each choice was about. Returns (findings, picks, marks); something they removed or made calmer
-    that is no longer found stays in the list, because their word counts for more than the model's.
+    that is no longer found stays in the list, because their word counts for more than the model's. `anew`: the film has just
+    been judged again, so a find that is new and lies in a stretch they decided about gets their choice too.
     """
+    found, picks = finds.apart(found, picks, marks)
+    found = finds.carve(found, picks, marks, f)
     stricter = lambda *w: min((x for x in w if x), key=WAYS.index)
     here, new, extra = {x["id"]: x for x in found}, {}, []
     for id, way in picks.items():
         m = marks.get(id)
         if id in here:
             new[id] = way
+            if anew and m and m["kind"] == "scene":
+                for x in found:
+                    if x["id"] not in picks and x["kind"] == "scene" and x["what"] == m["what"] and min(x["b"], m["b"]) - max(x["a"], m["a"]) >= 0.5 * (x["b"] - x["a"]):
+                        new[x["id"]] = stricter(way, new.get(x["id"]))
         elif not m:
             new.setdefault(id, way)
         else:

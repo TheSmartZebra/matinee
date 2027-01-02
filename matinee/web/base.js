@@ -62,12 +62,16 @@ function rebuild(root, make) {
 const clock = s => { s = Math.max(0, s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = Math.floor(s) % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
 const long = s => { const m = Math.round(s / 60); return s < 120 ? Math.round(s) + " sec" : m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min"; };
 // The same few seconds often count as several things; they are one decision, so one row.
+// Kinds that the server found to be one scene ("scene") are always together, whatever becomes of each.
+const together = pick => (x, i, all) => x.scene ? all.some(y => y.scene === x.scene && pick(y)) : pick(x);
 function moments(l) {
-  const out = [];
+  const out = [], by = new Map();
   for (const x of l) {
-    const m = x.kind === "scene" && out.slice(-6).find(m => m.kind === "scene" && m.by === x.by && Math.min(m.end, x.end) - Math.max(m.start, x.start) > .6 * (Math.max(m.end, x.end) - Math.min(m.start, x.start)));
-    if (!m) { out.push({ ...x, ids: [x.id], names: [[x.name, x.strength]] }); continue; }
-    m.ids.push(x.id); m.start = Math.min(m.start, x.start); m.end = Math.max(m.end, x.end);
+    const m = x.scene && by.get(x.scene) || x.kind === "scene" && out.slice(-6).find(m => m.kind === "scene" && m.by === x.by && !(x.scene && m.scene) && Math.min(m.end, x.end) - Math.max(m.start, x.start) > .6 * (Math.max(m.end, x.end) - Math.min(m.start, x.start)));
+    if (!m) { const n = { ...x, ids: [x.id], names: [[x.name, x.strength]], parts: [x] }; out.push(n); if (x.scene) by.set(x.scene, n); continue; }
+    if (x.scene && !m.scene) { m.scene = x.scene; by.set(x.scene, m); }
+    if (x.on && !m.on) { m.on = true; m.way = x.way; }
+    m.unsure = m.unsure && x.unsure; m.sure = Math.max(m.sure, x.sure); m.parts.push(x); m.ids.push(x.id); m.start = Math.min(m.start, x.start); m.end = Math.max(m.end, x.end);
     if (x.note && !m.note.includes(x.note)) m.note = (m.note ? m.note.replace(/\.$/, "") + "; " : "") + x.note;
     if (!m.names.some(n => n[0] === x.name)) m.names.push([x.name, x.strength]);
   }

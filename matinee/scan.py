@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from . import catalog, flash, media, models, tongues
-from .look import MODEL
+from .look import MODEL, floor
 
 TINY = (27, 48)
 KEEP = (9, 16)   # a thumbnail of every frame is kept, to choose cut points nobody can see
@@ -342,27 +342,59 @@ NOT_QUITE = {"kissing": ["two people standing close together talking"], "nudity"
              "monsters": ["an ordinary animal", "a statue"], "medical": ["a person holding a pen"]}
 
 
+# Pictures the kinds about bodies are taken for. Close to the first group (by the margin CLEAR): left out, as it cost no real
+# one on 2,900 labelled photos, 86 painted and photographed nudes and 15 films. Closer to either group: kept, but marked as unsure.
+_SEAT = ["a man lying back in a seat", "an astronaut in a spacesuit", "an astronaut inside a spacecraft cabin", "a pilot in a cockpit wearing a headset", "a person wearing a helmet", "a patient in a hospital bed"]
+_SPORT = ["men wrestling in a sports match", "a boxer in a boxing ring", "an athlete exercising", "a dancer on a stage", "people swimming in a pool"]
+_SHIRT = ["a man in a white undershirt", "a man in a sleeveless shirt", "a man in a t-shirt"]
+_FACE = ["a close-up of a man's face in the dark", "a bald head", "a baby", "a statue", "a mother holding a baby", "two people talking close together"]
+_ALONE = ["a person looking in a mirror", "two people dancing"]
+MISTAKEN = {"nudity": _SEAT + _SPORT + _SHIRT + _FACE + ["a person in a nightgown", "a person sitting on a bed talking"], "sex": _SEAT + _SPORT + _SHIRT + _FACE,
+            "passion": _SEAT[1:] + _SPORT + _SHIRT[1:2] + _FACE + _ALONE + ["a person's arm"], "kissing": _SEAT + _SPORT + _FACE + _ALONE, "affection": _SEAT + _SPORT + _FACE, "revealing": _SEAT + _FACE[:-1]}
+UNSURE = _SEAT[:1] + _SHIRT + ["a person asleep under a blanket", "a sick man resting in bed", "a close-up of a sweaty face"]
+CLEAR = 0.01
+# Offices, control rooms and machines, which the other kinds are mistaken for. Kinds with more than thirty marked scenes in the
+# test films leave out whatever is closer to these; the rest only by the margin; drinks are too often on such tables.
+PLAIN = ["an instrument panel with switches", "a control room with consoles", "men in white shirts and ties", "papers on a desk", "people sitting at a table in a meeting",
+         "a person talking on a telephone", "a man wearing a headset", "a television screen"]
+PLAIN_MARGIN = {"fighting": 0, "blood": 0, "disaster": 0, "horror": 0, "peril": 0, "alcohol": None}
+TWICE = {"kissing", "passion"}   # a second picture of the same stretch must come close too; no marked scene was lost by it
+WORDING = 2   # raise it when the descriptions change: older scans are then judged again from what they kept, without the film
+
+
 def look(path):
     from PIL import Image
     return models.see(np.asarray(Image.open(path).convert("RGB").resize((224, 224), Image.BILINEAR))[None])[0].astype(np.float32)
 
 
-def picture_scores(vecs, custom=()):
-    """Chance per still and category. `custom` are the user's own descriptions, such as "clowns"."""
+def picture_scores(vecs, custom=(), doubts=None):
+    """Chance per still and category. `custom` are the user's own descriptions, such as "clowns". `doubts`, a dict, gets the
+    lower chance of the kinds that are easily mistaken."""
     ids = [c for c in catalog.SCENES if catalog.SCENES[c][3]]
     # Averaging the wording of each idea makes the match steadier
     ways = lambda t: [t, f"a photo of {t}", f"a movie scene showing {t}"]
-    models.read([w for t in NEUTRAL + sum(NOT_QUITE.values(), []) + sum((catalog.SCENES[c][3] for c in ids), []) + list(custom) for w in ways(t)])
+    models.read([w for t in NEUTRAL + sum(NOT_QUITE.values(), []) + sum(MISTAKEN.values(), []) + UNSURE + PLAIN + sum((catalog.SCENES[c][3] for c in ids), []) + list(custom) for w in ways(t)])
     say = lambda t: models.read(ways(t)).mean(0)
     unit = lambda m: m / np.linalg.norm(m, axis=1, keepdims=True)
     base = vecs @ unit(np.array([say(t) for t in NEUTRAL])).T
+    near = {c: vecs @ unit(np.array([say(t) for t in MISTAKEN[c]])).T for c in MISTAKEN}
+    plain = (vecs @ unit(np.array([say(t) for t in PLAIN])).T).max(1)
+    unsure = (vecs @ unit(np.array([say(t) for t in UNSURE])).T).max(1)
     out = {}
     for c in ids:
         mine = (vecs @ unit(np.array([say(t) for t in catalog.SCENES[c][3]])).T).max(1)
         rest = base.max(1)
         if c in NOT_QUITE:
             rest = np.maximum(rest, (vecs @ unit(np.array([say(t) for t in NOT_QUITE[c]])).T).max(1))
-        out[c] = 1 / (1 + np.exp(-110 * (mine - rest) + 0.4))
+        chance = lambda rest: 1 / (1 + np.exp(-110 * (mine - rest) + 0.4))
+        if c in MISTAKEN:
+            other = near[c].max(1)
+            if doubts is not None:
+                doubts[c] = chance(np.maximum(rest, np.maximum(other, unsure)))
+            rest = np.maximum(rest, other - CLEAR)
+        elif c in catalog.SCENES and PLAIN_MARGIN.get(c, CLEAR) is not None:
+            rest = np.maximum(rest, plain - PLAIN_MARGIN.get(c, CLEAR))
+        out[c] = chance(rest)
     for t in custom:
         out["custom:" + t] = 1 / (1 + np.exp(-110 * ((vecs @ unit(np.array([say(t)])).T)[:, 0] - base.max(1)) + 0.4))
     return out
@@ -658,7 +690,7 @@ def _scan(folder, info, custom, progress, stop, done, crew, cutters, over):
     long = len(voice) / 16000 if voice is not None else 0
     del voice, mono
     np.savez(folder / "scores.npz", vecs=vecs.astype(np.float16), sounds=ev.astype(np.float16), env=env.astype(np.float16))
-    data = {"look": MODEL, "frames": n, "every": every, "stills": sent, "shots": shots, "words": words, "cues": cues, "cues_in": cues_in, "own_cues": own_cues, "language": language, "found_words": found,
+    data = {"look": MODEL, "wording": WORDING, "frames": n, "every": every, "stills": sent, "shots": shots, "words": words, "cues": cues, "cues_in": cues_in, "own_cues": own_cues, "language": language, "found_words": found,
             "flashes": flashes(luma, f), "strobes": meter.found(), "bangs": bangs(env) if len(env) > 300 else [], "sound": round(long, 2)}
     if max(n / f, long) < info["duration"] - max(3, info["duration"] / 100):   # a download or copy that broke off, usually
         data["short"] = [round(max(n / f, long)), round(info["duration"])]
@@ -672,10 +704,39 @@ def _scan(folder, info, custom, progress, stop, done, crew, cutters, over):
     return data
 
 
+def older(data, quick):
+    """Whether the descriptions have changed since this scan, and it kept what is needed to judge it again."""
+    return bool(data and quick) and data.get("look", 1) == MODEL and data.get("wording", 1) < WORDING
+
+
+def renew(folder, info, data, quick, custom=()):
+    """The fast look's opinions for a scan from before the descriptions changed. Review answers stay with their stretches,
+    which don't move; where anything needed is missing, the old opinions stay."""
+    if not older(data, quick):
+        return quick
+    if (folder.read("settings.json") or {}).get("picks") and folder.read("marks.json") is None:
+        return quick   # first the choices have to be noted down together with what they were about; next time then
+    try:
+        new = quick_findings(folder, info, data, custom)
+    except Exception:   # whatever it is, such as models that aren't there: the film must still open
+        return quick
+    models.unload("siglip2/text.onnx")
+    if [q["frames"] for q in new] != [q["frames"] for q in quick]:
+        return quick
+    data["wording"] = WORDING
+    try:
+        folder.write("quick.json", new)
+        folder.write("scan.json", data)
+    except OSError:   # a full disk: known for now, and done again next time
+        pass
+    return new
+
+
 def quick_findings(folder, info, data, custom=()):
     """What the fast models think, per beat: {beat, frames, scores {what: chance}, stills {what: [n]}, sounds [names]}."""
     f, z = float(media.fps(info)), np.load(folder / "scores.npz")
-    pic, ev = picture_scores(z["vecs"].astype(np.float32), custom), z["sounds"].astype(np.float32)
+    doubts = {}
+    pic, ev = picture_scores(z["vecs"].astype(np.float32), custom, doubts), z["sounds"].astype(np.float32)
     names, out, every = models.labels(), [], data["every"]
     # Each label is judged against how often it fires in this film, so a film with constant wind isn't all "scary"
     ear = {c: [names.index(s) for s in v[4] if s in names] for c, v in catalog.SCENES.items()}
@@ -685,11 +746,15 @@ def quick_findings(folder, info, data, custom=()):
         i0 = min(i0, i1 - 1)
         s0, s1 = int(a / f / 2.5), min(len(ev), int(b / f / 2.5) + 1)
         near = ev[min(s0, len(ev) - 1):max(s1, s0 + 1)]
-        scores, where = {}, {}
+        scores, where, unsure = {}, {}, []
         for c, p in pic.items():
             x = p[i0:i1]
             top = np.sort(x)[-2:].mean() if len(x) > 1 else float(x[0])   # one odd still isn't enough
+            if c in TWICE and len(x) > 1 and np.sort(x)[-2] < 0.85 * floor(c):
+                top = min(top, 0.99 * floor(c))
             scores[c], where[c] = float(top), [int(i0 + j) for j in np.flatnonzero(x > max(0.35, 0.6 * top))]
+            if c in doubts and top >= floor(c) > np.sort(doubts[c][i0:i1])[-2:].mean():
+                unsure.append(c)
         for c, idx in ear.items():
             if idx and len(near):
                 s = float(near[:, idx].max())
@@ -697,5 +762,5 @@ def quick_findings(folder, info, data, custom=()):
                     scores[c] = max(scores.get(c, 0), min(0.95, 0.35 + s * 0.8))
                     where[c] = where.get(c) or list(range(i0, i1))
         heard = [names[j] for j in np.argsort(-near.max(0))[:5] if near[:, j].max() > 0.15] if len(near) else []
-        out.append({"frames": [a, b], "stills": [i0, i1], "scores": {c: round(s, 3) for c, s in scores.items() if s > 0.2}, "where": {c: w for c, w in where.items() if scores[c] > 0.2 and w}, "sounds": heard})
+        out.append({"frames": [a, b], "stills": [i0, i1], "scores": {c: round(s, 3) for c, s in scores.items() if s > 0.2}, "where": {c: w for c, w in where.items() if scores[c] > 0.2 and w}, "sounds": heard, **({"unsure": unsure} if unsure else {})})
     return out

@@ -197,3 +197,5 @@ select+p{margin-top:8px}
 @media (max-width:680px){.wait{margin:14px 12px;padding:20px 18px 22px}.start{padding:24px 16px;gap:22px}.lib{grid-template-columns:1fr 1fr}.under .seg button,.under>button{padding:5px 7px;font-size:12.5px}.under{gap:6px}}
 @media (max-width:680px){#clipnote{display:none}.ownbox{padding:0 10px}.ownbox select{max-width:130px}}
 @media (max-width:1100px) and (min-width:681px){.panel .list .play{grid-template-columns:66px minmax(0,1fr);gap:8px;hyphens:auto;overflow-wrap:break-word}.panel .list .play img{width:66px;height:37px}.panel .list .seg button{padding:5px 7px}}
+.panel .list .kinds{display:grid;gap:3px;margin:6px 0}.panel .list .kinds button{display:flex;flex-wrap:wrap;gap:1px 10px;justify-content:space-between;text-align:left;white-space:normal;width:100%;padding:5px 9px}.kinds button>span:nth-child(3){flex-basis:100%}
+.bar.going{margin-top:18px}.bar.going i{width:30%;animation:going 2.4s ease-in-out infinite alternate}@keyframes going{from{transform:none}to{transform:translateX(233%)}}@media (prefers-reduced-motion:reduce){.bar.going i{animation:none;width:100%;opacity:.5}}

@@ -27,8 +27,21 @@ def _write(l):
     scan.Folder(media.ROOT).write("wrong.json", l[-MOST:])
 
 
-def here(film):
-    return [x["id"] for x in read() if x["film"] == film]
+def _same(noted, x, f):
+    """Whether this find is the noted one. Its id changes when a film is judged again, so its kind, place and word count too."""
+    if noted["id"] == x["id"]:
+        return True
+    if noted["kind"] != x["kind"] or noted["what"] != x["what"] or noted.get("text", "") != x.get("text", ""):
+        return False
+    a, b = x["a"] / f, x["b"] / f
+    shared = min(b, noted["at"] + noted.get("long", 0)) - max(a, noted["at"])
+    return shared > -0.1 if x["kind"] == "word" else shared >= 0.5 * (b - a) - 0.1 and shared > 0
+
+
+def here(m):
+    """The finds of this film that were said to be wrong, under the ids they have now."""
+    l, f = [x for x in read() if x["film"] == m.id], float(media.fps(m.info))
+    return [x["id"] for x in m.found or [] if any(_same(n, x, f) for n in l)] if l else []
 
 
 def note(m, ids, on, version):
@@ -36,7 +49,8 @@ def note(m, ids, on, version):
     m.edit()
     f, ids = float(media.fps(m.info)), set(ids)
     with LOCK:
-        l = [x for x in read() if not (x["film"] == m.id and x["id"] in ids)]
+        these = [x for x in m.found if x["id"] in ids]
+        l = [n for n in read() if not (n["film"] == m.id and (n["id"] in ids or any(_same(n, x, f) for x in these)))]
         for x in m.found if on else []:
             if x["id"] in ids:
                 raw = [q["scores"][x["what"]] for q in m.quick or [] if x["what"] in q["scores"] and q["frames"][0] < x["b"] and q["frames"][1] > x["a"]]

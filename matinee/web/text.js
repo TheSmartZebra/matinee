@@ -19,8 +19,9 @@ const T = {
     keys: "Keys: C cut, K keep, B blur, M no voices, L calmer, S even out flashing, U undo, left and right arrow, space plays.",
     noPreview: "The preview couldn’t be shown. You can still choose.", making: "Getting the preview…", failed: "That choice wasn’t saved. Try again.",
   },
+  again: { head: "Looking at the scenes again", what: "Matinee has become better at telling scenes apart, so it judges this film once more. This happens once, and usually takes less than half a minute.", stays: "Your choices and your own cuts stay." },
   scenes: {
-    head: "Scenes", limits: "What goes", part: "Picture or sound", all: "All", picture: "Picture", sound: "Sound", which: "Which scenes", mute: "Mute", seen: "looked at", hide: n => `Hide ${n} looked at`, hid: n => `Hide ✓ ${n}`, hideWhat: "What you looked at has a small tick. Hide it to go on where you stopped.", yours: "Yours", noYours: "What you cut, keep or change by hand is listed here.",
+    head: "Scenes", limits: "What goes", part: "Picture or sound", all: "All", picture: "Picture", sound: "Sound", which: "Which scenes", unsure: n => `Check ${n}`, unsureWhat: n => `Needs a look: ${n}`, unsureWhy: "Matinee isn’t sure of these. They go until you say otherwise.", allSure: "None left to check here.", goes: "goes", stays: "stays", mute: "Mute", seen: "looked at", hide: n => `Hide ${n} looked at`, hid: n => `Hide ✓ ${n}`, hideWhat: "What you looked at has a small tick. Hide it to go on where you stopped.", yours: "Yours", noYours: "What you cut, keep or change by hand is listed here.",
     back: "Leave it to the limits", peek: "This scene as it is in the film, whatever you chose", add: "Add your own cut",
   },
   goes: {   // what goes, in six rows
