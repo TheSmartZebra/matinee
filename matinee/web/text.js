@@ -105,7 +105,14 @@ const T = {
     yes: { keep: "Yes, keep it", remove: "Yes, remove it" }, no: "No",
   },
   news: {
-    head: "Newer versions", what: "Once a day, Matinee asks the public list of releases on GitHub for the newest version number. It sends nothing about you, your films or this computer, though GitHub sees the internet address, as any website does. Nothing is downloaded by itself.",
+    head: "Newer versions", what: "Once a day, Matinee asks the public list of releases on GitHub for the newest version number. It sends nothing about you, your films or this computer, though GitHub sees the internet address, as any website does. Nothing is downloaded before you say so.",
+    now: "Update now", title: v => `Updating to version ${v}`, comes: "Matinee downloads the new version, closes, installs it and opens again. Your films, choices and settings stay.", part: n => `Downloading… ${n}%`, stop: "Stop", soon: "Matinee now closes and installs the new version. It opens again by itself in a few minutes.", failed: "The new version couldn’t be installed. Try again, or get it from the website.",
+    fresh: v => `New in version ${v}`, what_new: "What’s new", read: "Got it",
+    list: ["Changes show at once, also in a long film.",
+      "The scenes stand in a list beside the film, and you can undo and redo. Press ? to see the keys.",
+      "Fewer wrong finds. Films you scanned before stay as they are; open one and choose “See what would change” to check it again.",
+      "In new films, flashing lights and sudden loud sounds are off until you switch them on in Settings. Switch flashing lights on if someone watching has epilepsy.",
+      "The parent’s summary shows at a glance what is in the film and what is left after your edit."],
     on: "Tell me when there is a newer version", here: v => `This is version ${v}.`, there: v => `There is a newer Matinee: version ${v}.`, site: "Open the website", off: "Don’t tell me any more",
   },
   ten: {

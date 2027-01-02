@@ -49,10 +49,11 @@ async function home() {
   about = await api("about"); textSize(about.app.text);
   $("#helper").hidden = $("#more").hidden = false; helper();
   $("#crumb").textContent = "";
+  if (about.ask_language) firstLanguage();
   $("#main").replaceChildren(el("div", { class: "start" },
     el("div", {}, el("h1", {}, "Pick a film to make family-friendly"),
       el("p", { class: "lead" }, "Matinee watches and listens to a film you own, shows you everything it found, and makes a new copy without the parts you don’t want. Your original is never changed, and the film is never sent online. Only an online reviewer, if you choose one, gets small stills and lines of dialogue.")),
-    newer(),
+    newer(), fresher(),
     about.job && about.job.state === "running" && about.job.movie ? el("div", { class: "busy" }, el("span", { class: "grow" }, `${TITLES[about.job.kind]}: ${about.job.name}, ${Math.floor(about.job.part * 100)}%`), el("button", { onclick: guard(() => openId(about.job.movie)) }, "Show progress")) : null,
     about.movies.length ? el("div", {}, el("div", { class: "row", style: { marginBottom: "10px" } }, el("h2", {}, "Films you’ve opened"), el("span", { class: "dim small" }, size(about.space) + " of working files"), about.movies.length > 4 ? el("button", { class: "plain link small", style: { marginLeft: "auto" }, onclick: e => { $(".lib").classList.remove("few"); e.currentTarget.remove(); } }, `Show all ${about.movies.length}`) : null),
       el("div", { class: "lib few" }, about.movies.map(m => el("div", {},
@@ -122,7 +123,7 @@ const LOOK = {
   note: "Only the fast look has judged the pictures. It can miss scenes and cut harmless ones, so check the list before showing this to a child.",
   nobody: "Fast look only. It cuts more harmless scenes and can miss some.",
 };
-const TITLES = { scan: "Going through the film", review: "Taking a second look", export: "Making your film", download: "Downloading" };
+const TITLES = { scan: "Going through the film", review: "Taking a second look", export: "Making your film", download: "Downloading", update: "Downloading" };
 function waiting(j) {
   stopPlayer(); const ending = j.kind === "scan" ? "Stopping. What is done so far is kept, so this can take a minute." : "Stopping at the next safe moment…";
   const left = el("p", { class: "dim num" }), note = el("p", { class: "dim small", style: { minHeight: "20px" } }), stop = el("button", { onclick: guard(async () => { stop.disabled = true; stop.textContent = "Stopping…"; left.textContent = ending; await api("stop", {}); }) }, "Stop");

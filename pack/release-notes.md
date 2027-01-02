@@ -8,6 +8,12 @@ Matinee finds the scary, romantic, violent or sweary parts of a film you own and
 
 Windows and macOS warn the first time because Matinee isn't signed with a paid certificate. [What to do](https://thesmartzebra.github.io/matinee/#install)
 
+**New in 1.1.1**
+- The parent's summary is laid out anew: what is in the film and what is left after your edit at a glance, what parents should know, and questions to talk about afterwards. It has some color on the screen, and hardly any ink is needed to print it in black and white.
+- **Update now**: when there is a newer version, Matinee can download it, check it, install it and open again by itself. Nothing is downloaded before you say so. To get from an older version to this one, run the installer once more.
+- You choose the language of the window when you install Matinee on Windows, or when you first open it on a Mac or Linux. Matinee still hears by itself which language a film is in.
+- After an update, Matinee shows once what is new. You find it again in Settings.
+
 **New in 1.1.0**
 - Changes after a scan show at once, also on a long film. Before, each one could take seconds.
 - The scenes stand in a list beside the film. What you changed yourself comes first, and what you have looked at gets a small tick.

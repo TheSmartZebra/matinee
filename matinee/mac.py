@@ -88,6 +88,10 @@ class Delegate(NSObject):
             self.window.makeKeyAndOrderFront_(None)
             app.activateIgnoringOtherApps_(True)
         busy = bool(v and v["state"] == "running")
+        if shared.QUIT.is_set() and not busy:
+            shared.QUIT.clear()
+            app.terminate_(None)
+            return
         if self.leaving and (not busy or time.time() > self.leaving):
             self.leaving = 0
             app.replyToApplicationShouldTerminate_(True)

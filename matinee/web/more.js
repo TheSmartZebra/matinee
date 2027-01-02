@@ -21,7 +21,30 @@ function suggestion() {
   const say_ = yes => guard(async () => { await request("learned", { yes }); });
   return el("div", { class: "advice ask", role: "status" }, el("p", {}, el("b", {}, T.learn.ask[s.way](name, T.strength[s.strength]))), el("p", { class: "small" }, T.learn.why(s.times, s.of, s.films)), el("div", { class: "row" }, el("button", { onclick: say_(true) }, T.learn.yes[s.way]), el("button", { onclick: say_(false) }, T.learn.no)));
 }
-const newer = () => about.update ? el("div", { class: "busy" }, el("span", { class: "grow" }, T.news.there(about.update)), el("button", { onclick: guard(() => api("website", {})) }, T.news.site), el("button", { class: "plain dim", onclick: guard(async () => { await api("switch", { name: "updates", on: false }); home(); }) }, T.news.off)) : null;
+// --- the newer version, fetched and installed by Matinee itself ---
+async function updateDialog() {
+  await settled(); await api("update", {});
+  const how = el("p", { class: "num", role: "status" }, T.news.part(0)), stop = el("button", { onclick: guard(async () => { await api("stop", {}); }) }, T.news.stop);
+  dialog(el("h1", {}, T.news.title(about.update)), el("p", {}, T.news.comes), how, el("div", { class: "end" }, stop));
+  for (;;) {
+    await new Promise(r => setTimeout(r, 700));
+    let j;
+    try { j = (await api("about")).job; } catch { return; }   // it has closed
+    if (!j || j.kind !== "update") return close();
+    if (j.state === "done") { stop.remove(); how.textContent = T.news.soon; return; }
+    if (j.state !== "running") { close(); if (j.error) throw new Error(j.error); return; }
+    how.textContent = T.news.part(Math.floor(j.part * 100));
+  }
+}
+const newer = () => about.update ? el("div", { class: "busy" }, el("span", { class: "grow" }, about.update_failed ? T.news.failed : T.news.there(about.update)), about.can_update ? el("button", { class: "go", onclick: guard(updateDialog) }, T.news.now) : null, el("button", { class: about.can_update ? "plain" : "", onclick: guard(() => api("website", {})) }, T.news.site), el("button", { class: "plain dim", onclick: guard(async () => { await api("switch", { name: "updates", on: false }); home(); }) }, T.news.off)) : null;
+
+// --- the first question on a new computer, where the installer hasn't asked it ---
+const firstLanguage = () => dialog(el("h1", { raw: true }, "Language · Idioma · Langue"), el("div", { class: "row" }, Object.entries(LANGUAGE.names).map(([k, n]) =>
+  el("button", { raw: true, lang: k, class: k === LANGUAGE.code ? "go" : "", onclick: guard(async () => { await api("language", { to: k }); location.reload(); }) }, n))));
+
+// --- what is new, once after an update and always in Settings ---
+const newThings = () => el("ul", { class: "small" }, T.news.list.map(t => el("li", {}, t)));
+const fresher = () => about.fresh ? el("section", { class: "advice", role: "status" }, el("h2", {}, T.news.fresh(about.version)), newThings(), el("button", { onclick: guard(async () => { await api("told", {}); home(); }) }, T.news.read)) : null;
 
 // --- ten minutes first ---
 function tenMinutes() {
@@ -55,7 +78,7 @@ function moreDialog() {
   const rest = [part(T.extras.head, el("p", { class: "small" }, T.extras.what), ["flashing", "loud", "fears"].map(extra)), speech, sizes,
     part(T.lead.what, leadSliders()), part(T.keys.head, el("p", { class: "small" }, T.keys.what), tick("keys", T.keys.use), el("button", { onclick: keySheet }, T.keys.show)),
     about.app.usual ? part(T.goes.usual, el("button", { onclick: guard(async () => { about.app = (await api("usual", {})).app; draw(); later(T.goes.again); }) }, T.goes.forget)) : null, home, wrong, part(T.learn.head, el("p", { class: "small" }, T.learn.what), tick("learn", T.learn.on), about.learned ? el("button", { onclick: guard(async () => { about = await api("unlearn", {}); draw(); later(T.learn.forgotten); }) }, T.learn.forget(about.learned)) : null),
-    part(T.news.head, el("p", { class: "small" }, T.news.what), tick("updates", T.news.on), el("p", { class: "dim small" }, T.news.here(about.version)))];
+    part(T.news.head, el("p", { class: "small" }, T.news.what), tick("updates", T.news.on), el("p", { class: "dim small" }, T.news.here(about.version)), el("details", {}, el("summary", {}, T.news.what_new), newThings()))];
   dialog(el("h1", {}, T.more.title), rest, el("div", { class: "end" }, el("button", { onclick: close }, T.more.close)));
   for (const i of document.querySelectorAll("#dlg [data-some]")) i.indeterminate = true;
   wrongs(); guard(async () => homePart(home, await api("home", {})))();

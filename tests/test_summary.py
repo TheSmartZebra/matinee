@@ -28,7 +28,15 @@ class Page(unittest.TestCase):
             m.found += [at("g", "scene", "kissing", "Kissing", c[0], c[1], strength=2), at("h", "word", "insult", "Insults and unkind words", 5, 5.4, text="stupid", line="you stupid thing"), at("i", "scene", "crying", "Crying", 9, c[1] + 2, strength=2)]
             m.plan = plan.make(m.folder, m.info, m.data, m.found, m.settings)
             self.assertEqual([(r[0], len(r[2])) for r in summary.facts(m)["stays"]], [("Grief and sadness", 1), ("Crying", 1), ("Insults and unkind words", 1)])
+            glance = {k: (was, now) for k, was, now, _ in d["glance"]}
+            self.assertEqual(glance["Violence"], (3, 1))      # the fight goes, a faint hint of war stays
+            self.assertEqual(glance["Romance"][1], 0)         # so does what lies inside its cut
+            self.assertGreater(glance["Words"][0], glance["Words"][1])
             p = summary.page(d)
+            self.assertIn("After your edit", p)
+            printed = p.split("@media print")[1].split("</style>")[0]
+            self.assertIn("header,.note,.for{background:none}", printed)   # nothing filled on paper
+            self.assertIn("Antes de verla", summary.page(d, "es"))
             for no in ("dammit", "stupid", "A model wrote", "<b>film</b>"):
                 self.assertNotIn(no, p)
             for yes in ("A &lt;b&gt;film&lt;/b&gt;", "1 scene without voices", "1 faint hint", "Probably not the film for Age 6", "0:03", "not confirmed"):

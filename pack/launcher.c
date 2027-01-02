@@ -212,6 +212,7 @@ static void heard(wchar_t *line) {
         waiting = TRUE;
         InvalidateRect(win, NULL, TRUE);
     } else if (!wcscmp(line, L"work")) set_work(_wtoi(a));
+    else if (!wcscmp(line, L"quit")) PostMessageW(win, WM_CLOSE, 0, 0);   /* a newer version is waiting */
     else if (!wcscmp(line, L"open")) pick(FALSE, a, b);
     else if (!wcscmp(line, L"save")) pick(TRUE, a, b);
 }

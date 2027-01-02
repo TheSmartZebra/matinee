@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import captions, catalog, fears, finds, flash, judge, languages, learn, lines, look, media, models, news, plan, render, scan, share, story, stream, summary, tongues, track, tryout, VERSION, window, wrong
+from . import captions, catalog, fears, finds, flash, judge, languages, learn, lines, look, media, models, news, plan, render, scan, share, story, stream, summary, tongues, track, tryout, update, VERSION, window, wrong
 
 WEB = Path(__file__).parent / "web"
 LIB = media.ROOT / "library"
@@ -588,8 +588,17 @@ SWITCHES = {"captions": False, "learn": False, "updates": True, "keys": True}   
 LEAD = {"picture": 3, "sound": 5, "after": 2}   # seconds played before and after a finding
 
 
+def installed_language():
+    """What was chosen in the Windows installer."""
+    try:
+        to = (media.BUNDLE / "language.txt").read_text("utf8").strip()
+    except (OSError, ValueError):
+        return ""
+    return to if to in languages.NAMES else ""
+
+
 def load_app():
-    first = {"provider": "local" if judge.local_files() else "none", "models": {}, "url": "", "home_http": "", "depth": "balanced", "seen_note": False, "text": 100, "language": "", "extras": {}, "usual": None, "lead": dict(LEAD), **SWITCHES}
+    first = {"provider": "local" if judge.local_files() else "none", "models": {}, "url": "", "home_http": "", "depth": "balanced", "seen_note": False, "text": 100, "language": "", "extras": {}, "usual": None, "lead": dict(LEAD), "told": "", "language_asked": False, **SWITCHES}
     try:
         had = json.loads((media.ROOT / "app.json").read_text("utf8"))
         if "extras" not in had:   # from before 1.1.0, when this was on for everyone: it stays on where a question was answered
@@ -834,9 +843,12 @@ def about():
             for k in (earlier_settings(scan.Folder(d)) or {}).get("extras", []):
                 used[k] += 1
     gb = lambda p: sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.is_dir() else 0
-    return {"version": VERSION, "movies": sorted(lib, key=lambda m: -m["when"]), "job": JOBS.view(), "app": APP, "used": used, "space": gb(LIB),
+    if not lib and APP["told"] != VERSION:   # new here: nothing has changed for this person
+        APP["told"] = VERSION
+        save_app()
+    return {"version": VERSION, "fresh": APP["told"] != VERSION, "ask_language": not (lib or APP["language"] or APP["language_asked"] or installed_language()), "movies": sorted(lib, key=lambda m: -m["when"]), "job": JOBS.view(), "app": APP, "used": used, "space": gb(LIB),
             "providers": [{"id": k, "name": v["name"], "note": v["note"], "ready": bool(judge.local_files()) if k == "local" else bool(judge.claude_path()) if k == "claude-code" else bool(load_key(k)) or k == "custom", "model": APP["models"].get(k) or v["model"]} for k, v in judge.PROVIDERS.items()],
-            "learned": LEARN.count(), "update": news.newer() if APP["updates"] else None, "ending": media.ENDING, "can_run_local": judge.engine_works(), "picker": bool(window.CHOOSE), "window": window.KIND,
+            "learned": LEARN.count(), "update": news.newer() if APP["updates"] else None, "can_update": bool(update.here()), "update_failed": update.FAILED, "ending": media.ENDING, "can_run_local": judge.engine_works(), "picker": bool(window.CHOOSE), "window": window.KIND,
             "catalog": {"blind": [k for k, v in catalog.SCENES.items() if k not in ("flashing", "loud") and not v[3] and not v[4]], "scenes": {k: v[:3] for k, v in catalog.SCENES.items()}, "words": {k: v[:2] for k, v in catalog.WORDS.items()}, "presets": catalog.PRESETS, "fears": fears.listed(), "examples": tongues.EXAMPLES}}
 
 
@@ -983,12 +995,17 @@ def post(path, b):
         return {"app": APP}
     if path == "language":
         APP["language"] = b["to"] if b.get("to") in languages.NAMES else ""
+        APP["language_asked"] = True
         save_app()
         return {"app": APP}
     if path == "switch":
         if b.get("name") not in SWITCHES:
             raise KeyError(path)
         APP[b["name"]] = b.get("on") is True
+        save_app()
+        return {"app": APP}
+    if path == "told":   # what is new in this version was read
+        APP["told"] = VERSION
         save_app()
         return {"app": APP}
     if path == "lead":
@@ -1038,6 +1055,9 @@ def post(path, b):
         return {"ok": True, "models": names}
     if path == "download":
         start_download()
+        return {}
+    if path == "update":
+        update.start(JOBS, fetch)
         return {}
     if path == "stop":
         JOBS.halt.set()
@@ -1166,7 +1186,7 @@ class Answers(BaseHTTPRequestHandler):
         pass
 
     def _language(self):
-        return languages.choose(APP["language"], self.headers.get("accept-language"))
+        return languages.choose(APP["language"] or installed_language(), self.headers.get("accept-language"))
 
     def _json(self, d, code=200):
         self._bytes(json.dumps(d).encode(), "application/json", code)
@@ -1362,5 +1382,6 @@ def serve(port=0, key=None):
 
 
 def main():
+    update.tidy()
     news.keep_asking(lambda: APP["updates"])
     return window.main(serve, JOBS)

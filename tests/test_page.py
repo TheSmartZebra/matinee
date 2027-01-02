@@ -164,6 +164,22 @@ class Editor(unittest.TestCase):
         self.page.until("!lines_.size")
         self.assertEqual(self.saved()["picks"], {x[1]: "blur"})
 
+    def test_first_start_and_what_is_new(self):
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(app, "LIB", Path(t)), mock.patch.dict(app.APP, {"language": "", "language_asked": False, "told": ""}):
+            self.page.ask(go=self.url)
+            self.page.until("document.querySelectorAll('#dlg[open] [lang]').length === 3")
+            self.page.js("setTimeout(() => document.querySelector('#dlg [lang=es]').click())")
+            self.page.until("LANGUAGE.code === 'es' && document.querySelector('.start') && !document.querySelector('#dlg[open]')")
+            self.assertEqual((app.APP["language"], app.APP["told"]), ("es", app.VERSION))   # nothing is new to someone new
+        with mock.patch.dict(app.APP, {"language": "", "told": "1.0.1"}):
+            self.page.ask(go=self.url)
+            self.page.until("document.querySelector('.start .advice li')")
+            self.assertFalse(self.page.js("return !!document.querySelector('#dlg[open]')"))
+            self.page.js("document.querySelector('.start .advice button').click()")
+            self.page.until("document.querySelector('.lib') && !document.querySelector('.start .advice')")
+            self.assertEqual(app.APP["told"], app.VERSION)
+        app.save_app()
+
     def test_every_kind_of_change(self):
         """One of each, asked for at once with slow answers, and then home right away."""
         x = self.found()

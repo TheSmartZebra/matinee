@@ -22,6 +22,7 @@ MAC = sys.platform == "darwin"
 NAME = "matinee.localhost"   # browsers answer *.localhost themselves; it gives the app window on Linux a name of its own
 CHOOSE = None   # the system's own file window: a function (save, where) that gives a path, or "" when the person changed their mind
 ONE = threading.Lock()
+QUIT = threading.Event()   # set when a newer version is waiting to take this one's place
 SHOW = threading.Event()   # a second copy asks the first to show its window
 HELD = None
 KIND = ""   # "app": a browser's app window, "tab": a normal browser, otherwise a window of Matinee's own
@@ -155,6 +156,8 @@ class Host:
         self.say("url", url)
         last = -1
         while not self.gone.wait(0.5):
+            if QUIT.is_set():
+                self.say("quit")
             v = jobs.view()
             now = int(v["part"] * 100) if v and v["state"] == "running" else -1
             if now != last:
@@ -289,6 +292,14 @@ def stay(url, jobs):
     if w is False:
         return
     while True:
+        if QUIT.is_set():
+            PAGES["round"] += 1   # the page closes itself
+            end = time.time() + 5
+            while PAGES["open"] and time.time() < end:
+                time.sleep(0.1)
+            if w is not None and w.poll() is None:
+                w.terminate()
+            return
         if SHOW.wait(1):
             SHOW.clear()
             if not (looking() and raise_window(w)):

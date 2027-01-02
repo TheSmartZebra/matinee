@@ -1945,7 +1945,7 @@ fr Oublié.
 = Newer versions
 es Versiones nuevas
 fr Nouvelles versions
-= Once a day, Matinee asks the public list of releases on GitHub for the newest version number. It sends nothing about you, your films or this computer, though GitHub sees the internet address, as any website does. Nothing is downloaded by itself.
+= Once a day, Matinee asks the public list of releases on GitHub for the newest version number. It sends nothing about you, your films or this computer, though GitHub sees the internet address, as any website does. Nothing is downloaded before you say so.
 es Una vez al día, Matinee consulta en la lista pública de GitHub el número de la versión más reciente. No envía nada sobre ti, tus películas ni este ordenador, aunque GitHub ve la dirección de internet, como cualquier sitio web. Nada se descarga solo.
 fr Une fois par jour, Matinee demande à la liste publique de GitHub le numéro de la dernière version. Il n’envoie rien sur vous, vos films ou cet ordinateur, mais GitHub voit l’adresse internet, comme tout site web. Rien n’est téléchargé tout seul.
 = Tell me when there is a newer version
@@ -2194,9 +2194,9 @@ fr Analysez d’abord le film.
 = {0}: parent’s summary
 es {0}: resumen para padres
 fr {0} : résumé pour les parents
-= Parent’s summary by Matinee, {0}. Limits: {1}.
-es Resumen para padres de Matinee, {0}. Límites: {1}.
-fr Résumé pour les parents par Matinee, {0}. Limites : {1}.
+= Parent’s summary by Matinee, {0}.
+es Resumen para padres de Matinee, {0}.
+fr Résumé pour les parents par Matinee, {0}.
 = of {#0} stay
 es de {0} se quedan
 fr sur {0} restent
@@ -2899,3 +2899,92 @@ fr Activé pour un film déjà ouvert.
 = On for {0} films you opened before.
 es Activado en {0} películas que abriste antes.
 fr Activé pour {0} films déjà ouverts.
+
+# --- the parent’s summary ---
+= In the film
+es En la película
+fr Dans le film
+= After your edit
+es Después de tus cortes
+fr Après vos coupes
+= Kind
+es Tipo
+fr Type
+= Mostly
+es Sobre todo
+fr Surtout
+= At a glance
+es De un vistazo
+fr En un coup d’œil
+= Before you watch
+es Antes de verla
+fr Avant de regarder
+= To talk about afterwards
+es Para hablar después
+fr Pour en parler après
+= More squares mean stronger or more often. Matinee works them out from its scan; nobody has reviewed the film. What it isn’t sure of isn’t counted.
+es Más cuadros significan más fuerte o más a menudo. Matinee los calcula a partir de su análisis; nadie ha revisado la película. Lo que no es seguro no se cuenta.
+fr Plus il y a de carrés, plus c’est fort ou fréquent. Matinee les calcule à partir de son analyse ; personne n’a évalué le film. Ce qui n’est pas sûr n’est pas compté.
+= Could anyone have solved a problem without fighting? How?
+es ¿Alguien podría haber resuelto un problema sin pelear? ¿Cómo?
+fr Quelqu’un aurait-il pu régler un problème sans se battre ? Comment ?
+= Which part felt scary, and what helped the people in the film?
+es ¿Qué parte dio miedo y qué ayudó a las personas de la película?
+fr Quel passage a fait peur, et qu’est-ce qui a aidé les personnes du film ?
+= How did people in the film show that they care for each other?
+es ¿Cómo mostraron las personas de la película que se quieren?
+fr Comment les personnes du film ont-elles montré qu’elles tiennent les unes aux autres ?
+= Which words wouldn’t we use at home, and what could one say instead?
+es ¿Qué palabras no usaríamos en casa y qué se podría decir en su lugar?
+fr Quels mots n’utiliserait-on pas à la maison, et que dire à la place ?
+= What does the film leave out about drinking, smoking or drugs?
+es ¿Qué no cuenta la película sobre beber, fumar o las drogas?
+fr Qu’est-ce que le film ne dit pas sur l’alcool, le tabac ou la drogue ?
+= Was something sad or unfair? What would you have done?
+es ¿Hubo algo triste o injusto? ¿Qué habrías hecho tú?
+fr Y a-t-il eu quelque chose de triste ou d’injuste ? Qu’aurais-tu fait ?
+= Your limits
+es Tus límites
+fr Vos limites
+= Changes show at once, also in a long film.
+es Los cambios se ven al momento, también en una película larga.
+fr Les changements s’affichent tout de suite, même dans un long film.
+= The scenes stand in a list beside the film, and you can undo and redo. Press ? to see the keys.
+es Las escenas están en una lista junto a la película, y puedes deshacer y rehacer. Pulsa ? para ver las teclas.
+fr Les scènes sont dans une liste à côté du film, et vous pouvez annuler et rétablir. Appuyez sur ? pour voir les touches.
+= Fewer wrong finds. Films you scanned before stay as they are; open one and choose “See what would change” to check it again.
+es Menos hallazgos equivocados. Las películas ya analizadas quedan como están; abre una y elige «Ver qué cambiaría» para volver a comprobarla.
+fr Moins d’erreurs. Les films déjà analysés restent tels quels ; ouvrez-en un et choisissez « Voir ce qui changerait » pour le vérifier à nouveau.
+= In new films, flashing lights and sudden loud sounds are off until you switch them on in Settings. Switch flashing lights on if someone watching has epilepsy.
+es En las películas nuevas, las luces intermitentes y los ruidos fuertes repentinos están desactivados hasta que los actives en Ajustes. Activa las luces intermitentes si alguien que la ve tiene epilepsia.
+fr Dans les nouveaux films, les lumières clignotantes et les bruits forts soudains sont désactivés jusqu’à ce que vous les activiez dans les Réglages. Activez les lumières clignotantes si un spectateur est épileptique.
+= The parent’s summary shows at a glance what is in the film and what is left after your edit.
+es El resumen para padres muestra de un vistazo qué hay en la película y qué queda después de tus cortes.
+fr Le résumé pour les parents montre d’un coup d’œil ce que contient le film et ce qui reste après vos coupes.
+= New in version {0}
+es Novedades de la versión {0}
+fr Nouveautés de la version {0}
+= What’s new
+es Novedades
+fr Nouveautés
+= Got it
+es Entendido
+fr Compris
+= Update now
+es Actualizar ahora
+fr Mettre à jour
+= Updating to version {0}
+es Actualización a la versión {0}
+fr Mise à jour vers la version {0}
+= Matinee downloads the new version, closes, installs it and opens again. Your films, choices and settings stay.
+es Matinee descarga la nueva versión, se cierra, la instala y se abre de nuevo. Tus películas, elecciones y ajustes se conservan.
+fr Matinee télécharge la nouvelle version, se ferme, l’installe et s’ouvre à nouveau. Vos films, vos choix et vos réglages restent.
+= Downloading… {#0}%
+es Descargando… {0} %
+fr Téléchargement… {0} %
+= Matinee now closes and installs the new version. It opens again by itself in a few minutes.
+es Matinee se cierra ahora e instala la nueva versión. Se abrirá sola en unos minutos.
+fr Matinee se ferme et installe la nouvelle version. Il s’ouvrira tout seul dans quelques minutes.
+= The new version couldn’t be installed. Try again, or get it from the website.
+es No se pudo instalar la nueva versión. Inténtalo de nuevo o descárgala del sitio web.
+fr La nouvelle version n’a pas pu être installée. Réessayez ou prenez-la sur le site web.

@@ -5,4 +5,4 @@ import os
 # The version of onnxruntime for Linux otherwise reports to Microsoft as soon as it is imported.
 os.environ.update(ORT_DISABLE_TELEMETRY="1", DO_NOT_TRACK="1", HF_HUB_DISABLE_TELEMETRY="1", HF_HUB_OFFLINE="1")
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
