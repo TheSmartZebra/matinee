@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from . import catalog, flash, media, models, tongues
-from .look import MODEL
+from .look import MODEL, floor
 
 TINY = (27, 48)
 KEEP = (9, 16)   # a thumbnail of every frame is kept, to choose cut points nobody can see
@@ -342,27 +342,48 @@ NOT_QUITE = {"kissing": ["two people standing close together talking"], "nudity"
              "monsters": ["an ordinary animal", "a statue"], "medical": ["a person holding a pen"]}
 
 
+# Pictures the kinds about bodies are taken for. Close to the first group (by the margin CLEAR): left out, as it cost no real
+# one on 2,900 labelled photos, 86 painted and photographed nudes and 15 films. Closer to either group: kept, but marked as unsure.
+_SEAT = ["a man lying back in a seat", "an astronaut in a spacesuit", "an astronaut inside a spacecraft cabin", "a pilot in a cockpit wearing a headset", "a person wearing a helmet", "a patient in a hospital bed"]
+_SPORT = ["men wrestling in a sports match", "a boxer in a boxing ring", "an athlete exercising", "a dancer on a stage", "people swimming in a pool"]
+_SHIRT = ["a man in a white undershirt", "a man in a sleeveless shirt", "a man in a t-shirt"]
+_FACE = ["a close-up of a man's face in the dark", "a bald head", "a baby", "a statue", "a mother holding a baby", "two people talking close together"]
+MISTAKEN = {"nudity": _SEAT + _SPORT + _SHIRT + _FACE, "sex": _SEAT + _SPORT + _SHIRT + _FACE, "passion": _SEAT + _SPORT + _SHIRT + _FACE, "kissing": _SEAT + _SPORT + _FACE,
+            "affection": _SEAT + _SPORT + _FACE, "revealing": _SEAT + _FACE[:-1]}
+UNSURE = ["a person asleep under a blanket", "a sick man resting in bed", "a close-up of a sweaty face"]
+CLEAR = 0.01
+
+
 def look(path):
     from PIL import Image
     return models.see(np.asarray(Image.open(path).convert("RGB").resize((224, 224), Image.BILINEAR))[None])[0].astype(np.float32)
 
 
-def picture_scores(vecs, custom=()):
-    """Chance per still and category. `custom` are the user's own descriptions, such as "clowns"."""
+def picture_scores(vecs, custom=(), doubts=None):
+    """Chance per still and category. `custom` are the user's own descriptions, such as "clowns". `doubts`, a dict, gets the
+    lower chance of the kinds that are easily mistaken."""
     ids = [c for c in catalog.SCENES if catalog.SCENES[c][3]]
     # Averaging the wording of each idea makes the match steadier
     ways = lambda t: [t, f"a photo of {t}", f"a movie scene showing {t}"]
-    models.read([w for t in NEUTRAL + sum(NOT_QUITE.values(), []) + sum((catalog.SCENES[c][3] for c in ids), []) + list(custom) for w in ways(t)])
+    models.read([w for t in NEUTRAL + sum(NOT_QUITE.values(), []) + sum(MISTAKEN.values(), []) + UNSURE + sum((catalog.SCENES[c][3] for c in ids), []) + list(custom) for w in ways(t)])
     say = lambda t: models.read(ways(t)).mean(0)
     unit = lambda m: m / np.linalg.norm(m, axis=1, keepdims=True)
     base = vecs @ unit(np.array([say(t) for t in NEUTRAL])).T
+    near = {c: vecs @ unit(np.array([say(t) for t in MISTAKEN[c]])).T for c in MISTAKEN}
+    unsure = (vecs @ unit(np.array([say(t) for t in UNSURE])).T).max(1)
     out = {}
     for c in ids:
         mine = (vecs @ unit(np.array([say(t) for t in catalog.SCENES[c][3]])).T).max(1)
         rest = base.max(1)
         if c in NOT_QUITE:
             rest = np.maximum(rest, (vecs @ unit(np.array([say(t) for t in NOT_QUITE[c]])).T).max(1))
-        out[c] = 1 / (1 + np.exp(-110 * (mine - rest) + 0.4))
+        chance = lambda rest: 1 / (1 + np.exp(-110 * (mine - rest) + 0.4))
+        if c in MISTAKEN:
+            other = near[c].max(1)
+            if doubts is not None:
+                doubts[c] = chance(np.maximum(rest, np.maximum(other, unsure)))
+            rest = np.maximum(rest, other - CLEAR)
+        out[c] = chance(rest)
     for t in custom:
         out["custom:" + t] = 1 / (1 + np.exp(-110 * ((vecs @ unit(np.array([say(t)])).T)[:, 0] - base.max(1)) + 0.4))
     return out
@@ -675,7 +696,8 @@ def _scan(folder, info, custom, progress, stop, done, crew, cutters, over):
 def quick_findings(folder, info, data, custom=()):
     """What the fast models think, per beat: {beat, frames, scores {what: chance}, stills {what: [n]}, sounds [names]}."""
     f, z = float(media.fps(info)), np.load(folder / "scores.npz")
-    pic, ev = picture_scores(z["vecs"].astype(np.float32), custom), z["sounds"].astype(np.float32)
+    doubts = {}
+    pic, ev = picture_scores(z["vecs"].astype(np.float32), custom, doubts), z["sounds"].astype(np.float32)
     names, out, every = models.labels(), [], data["every"]
     # Each label is judged against how often it fires in this film, so a film with constant wind isn't all "scary"
     ear = {c: [names.index(s) for s in v[4] if s in names] for c, v in catalog.SCENES.items()}
@@ -685,11 +707,13 @@ def quick_findings(folder, info, data, custom=()):
         i0 = min(i0, i1 - 1)
         s0, s1 = int(a / f / 2.5), min(len(ev), int(b / f / 2.5) + 1)
         near = ev[min(s0, len(ev) - 1):max(s1, s0 + 1)]
-        scores, where = {}, {}
+        scores, where, unsure = {}, {}, []
         for c, p in pic.items():
             x = p[i0:i1]
             top = np.sort(x)[-2:].mean() if len(x) > 1 else float(x[0])   # one odd still isn't enough
             scores[c], where[c] = float(top), [int(i0 + j) for j in np.flatnonzero(x > max(0.35, 0.6 * top))]
+            if c in doubts and top >= floor(c) > np.sort(doubts[c][i0:i1])[-2:].mean():
+                unsure.append(c)
         for c, idx in ear.items():
             if idx and len(near):
                 s = float(near[:, idx].max())
@@ -697,5 +721,5 @@ def quick_findings(folder, info, data, custom=()):
                     scores[c] = max(scores.get(c, 0), min(0.95, 0.35 + s * 0.8))
                     where[c] = where.get(c) or list(range(i0, i1))
         heard = [names[j] for j in np.argsort(-near.max(0))[:5] if near[:, j].max() > 0.15] if len(near) else []
-        out.append({"frames": [a, b], "stills": [i0, i1], "scores": {c: round(s, 3) for c, s in scores.items() if s > 0.2}, "where": {c: w for c, w in where.items() if scores[c] > 0.2 and w}, "sounds": heard})
+        out.append({"frames": [a, b], "stills": [i0, i1], "scores": {c: round(s, 3) for c, s in scores.items() if s > 0.2}, "where": {c: w for c, w in where.items() if scores[c] > 0.2 and w}, "sounds": heard, **({"unsure": unsure} if unsure else {})})
     return out
