@@ -1,7 +1,7 @@
 """From what chance on the fast look counts as a hint (1), as mild (2) and as strong (3), for every kind of scene.
 
-These numbers belong to the picture model that ships with the app and must be set again when it changes. They come from
-15 free films marked by eye (4.7 hours). Each level allows so many false finds an hour: many for violence and fright,
+They stay the same when the picture model or its descriptions change: MARGINS below is what has to be set again then. They come
+from free films marked by eye. Each level allows so many false finds an hour: many for violence and fright,
 where a missed scene is worse than a lost one, and few for the rest.
 """
 import numpy as np
@@ -43,10 +43,56 @@ FLOORS = {
     "gross": (0.58, 0.80, 0.96),
     "arguing": (0.56, 0.78, 0.98),
 }
+MARGINS = {   # how far a picture has to stand out for each level; only these belong to the picture model and its descriptions
+    "fighting": (0.0300, 0.0341, 0.0408),
+    "weapons": (0.0215, 0.0239, 0.0390),
+    "killing": (0.0277, 0.0301, 0.0561),
+    "blood": (0.0348, 0.0352, 0.0452),
+    "torture": (0.0372, 0.0398, 0.0634),
+    "war": (0.0531, 0.0581, 0.0764),
+    "disaster": (0.0315, 0.0319, 0.0520),
+    "animal_harm": (0.0333, 0.0347, 0.0588),
+    "monsters": (0.0254, 0.0260, 0.0411),
+    "horror": (0.0301, 0.0310, 0.0485),
+    "peril": (0.0324, 0.0333, 0.0447),
+    "screaming": (0.0345, 0.0349, 0.0551),
+    "supernatural": (0.0382, 0.0440, 0.0607),
+    "skulls": (0.0525, 0.0539, 0.0565),
+    "bugs": (0.0298, 0.0332, 0.0527),
+    "medical": (0.0237, 0.0254, 0.0317),
+    "clowns": (0.0295, 0.0310, 0.0395),
+    "affection": (0.0363, 0.0480, 0.0493),
+    "kissing": (0.0300, 0.0380, 0.0440),
+    "passion": (0.0268, 0.0342, 0.0373),
+    "sex": (0.0434, 0.0515, 0.0544),
+    "nudity": (0.0374, 0.0423, 0.0474),
+    "revealing": (0.0277, 0.0325, 0.0362),
+    "alcohol": (0.0304, 0.0386, 0.0443),
+    "smoking": (0.0479, 0.0587, 0.0657),
+    "drugs": (0.0200, 0.0340, 0.0500),
+    "gambling": (0.0345, 0.0382, 0.0587),
+    "sadness": (0.0359, 0.0363, 0.0654),
+    "cruelty": (0.0375, 0.0384, 0.0610),
+    "captivity": (0.0415, 0.0584, 0.0668),
+    "selfharm": (0.0327, 0.0422, 0.0581),
+    "crime": (0.0334, 0.0413, 0.0480),
+    "gross": (0.0298, 0.0304, 0.0658),
+    "arguing": (0.0481, 0.0487, 0.0493),
+    "racism": (0.0349, 0.0418, 0.0422),
+}
 OTHER = (0.57, 0.74, 0.94)   # a parent's own descriptions, and kinds with too little material to judge
 
 
 FIRST = (0.65, 0.65, 0.85)   # for every kind, in a scan made with the picture model of version 0.1.0
+
+
+def chance(what, margin):
+    """From how far a picture stands out for a kind to a chance: its three margins become its three levels above, which therefore
+    stay what they are for sounds and for older scans."""
+    m = MARGINS.get(what)
+    if m is None:   # as often over OTHER as before, measured with ten descriptions nobody tuned for
+        return 1 / (1 + np.exp(-110 * (margin - 0.036)))
+    return np.interp(margin, (m[0] - 0.04, *m, m[2] + 0.04), (0, *FLOORS.get(what, OTHER), 1))
 
 
 def old(data):

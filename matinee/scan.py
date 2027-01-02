@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from . import catalog, flash, media, models, reader, tongues
-from .look import MODEL, floor
+from .look import MODEL, chance, floor
 
 TINY = (27, 48)
 KEEP = (9, 16)   # a thumbnail of every frame is kept, to choose cut points nobody can see
@@ -349,13 +349,40 @@ def beats(shots, f, longest=8.0):
 
 NEUTRAL = ["two people talking", "a close-up of a person's face", "an empty room", "a landscape", "a city street", "a black screen", "text on a plain background",
            "a person walking", "people sitting at a table", "the sky", "a scene from a movie", "a group of people standing", "a cartoon character", "an object on a table"]
+# What films are full of. A kind has to stand out against all of it together: with a handful of pictures to compare with, any
+# face, desk or machine was nearest to something bad.
+ORDINARY = [
+    "a man in a suit talking", "a woman talking to someone", "a close-up of a man's face", "a close-up of a woman's face", "a person listening",
+    "a person looking to the side", "a person looking down", "a worried person", "a person smiling", "people laughing", "a child playing", "an old man",
+    "a family at home", "people eating dinner", "a person cooking in a kitchen", "a person reading a book", "a person writing",
+    "a person typing at a keyboard", "a person watching television", "an office with people working", "a meeting around a table", "a classroom",
+    "a crowd of people watching", "reporters with cameras", "a man giving a speech", "a soldier in uniform standing", "a police officer standing",
+    "a doctor in a white coat", "workers in a factory", "a mechanic repairing a machine", "an instrument panel with switches",
+    "a control room with consoles", "a man wearing a headset", "a computer screen with numbers", "a television screen", "a clock on a wall",
+    "papers on a desk", "a hand holding a pen", "a hand pressing a button", "a close-up of hands", "a person holding a small object",
+    "a person holding a cup", "a person talking on a telephone", "a person getting dressed", "a person walking down a hallway",
+    "a person opening a door", "a person climbing stairs", "a person sitting in a chair", "a person sitting alone", "a person lying in bed",
+    "a person sleeping", "a person driving a car", "people inside a car", "cars on a road", "a train", "a ship at sea", "an airplane in the sky",
+    "a helicopter", "a rocket on a launch pad", "a rocket launch with smoke", "a spacecraft in space", "an astronaut in a spacesuit", "the moon",
+    "the earth seen from space", "stars in the night sky", "clouds", "the ocean", "a river", "a forest", "a mountain", "a desert", "snow on the ground",
+    "rain on a window", "a field of grass", "a garden with flowers", "a farm", "horses", "a dog", "a cat", "a bird", "fish under water",
+    "a house from outside", "a large building", "a city at night", "a church", "a wedding", "a funeral", "people dancing at a party",
+    "a band playing music", "a singer on a stage", "a theater audience", "a sports game", "a person running", "a person riding a horse",
+    "a person swimming", "a living room", "a bedroom", "a kitchen", "a bathroom", "a dark room", "a dark hallway", "a silhouette of a person",
+    "a blurry picture", "a fast moving blurry shot", "a bright light", "a fire in a fireplace", "smoke or steam", "pipes and metal machinery",
+    "wires and cables", "a pile of small objects", "tools on a workbench", "food on a plate", "bottles on a shelf", "a painting on a wall",
+    "a photograph of a person", "a statue", "an old black and white film still", "a title card with text", "film credits", "a map", "a flag",
+    "a cartoon animal walking", "cartoon characters talking", "a toy", "a doll", "a person in a costume", "a person wearing a hat",
+    "a person wearing glasses", "a man with a beard", "a sweaty face", "a dirty face", "a person with a wet face", "two men arguing",
+    "two people standing close together", "a person hugging a child", "a person carrying a box", "a person looking through a window",
+    "a person looking through a telescope"]
 NOT_QUITE = {"kissing": ["two people standing close together talking"], "nudity": ["a person wearing clothes", "a bald man", "a person's hand"], "sex": ["people sitting on a couch"], "passion": ["a person sleeping alone in bed"],
-             "blood": ["a red object", "a person with a dirty face"], "smoking": ["fog", "a person eating"], "alcohol": ["a glass of water", "a restaurant table with food"], "weapons": ["a person holding a tool", "a person holding a phone"],
-             "monsters": ["an ordinary animal", "a statue"], "medical": ["a person holding a pen"]}
+             "blood": ["a red object", "a person with a dirty face"], "smoking": ["fog", "a person eating"], "alcohol": ["a glass of water", "a restaurant table with food"],
+             "monsters": ["an ordinary animal", "a statue"], "medical": ["a person holding a pen"], "drugs": ["a blurry picture", "a person looking down"]}
 
 
-# Pictures the kinds about bodies are taken for. Close to the first group (by the margin CLEAR): left out, as it cost no real
-# one on 2,900 labelled photos, 86 painted and photographed nudes and 15 films. Closer to either group: kept, but marked as unsure.
+# Pictures the kinds about bodies are taken for. A picture nearer to these, or to UNSURE, counts for less and is
+# marked as unsure: of 63 nudes found in art none is, of 28 harmless photos 13.
 _SEAT = ["a man lying back in a seat", "an astronaut in a spacesuit", "an astronaut inside a spacecraft cabin", "a pilot in a cockpit wearing a headset", "a person wearing a helmet", "a patient in a hospital bed"]
 _SPORT = ["men wrestling in a sports match", "a boxer in a boxing ring", "an athlete exercising", "a dancer on a stage", "people swimming in a pool"]
 _SHIRT = ["a man in a white undershirt", "a man in a sleeveless shirt", "a man in a t-shirt"]
@@ -364,24 +391,27 @@ _ALONE = ["a person looking in a mirror", "two people dancing"]
 MISTAKEN = {"nudity": _SEAT + _SPORT + _SHIRT + _FACE + ["a person in a nightgown", "a person sitting on a bed talking"], "sex": _SEAT + _SPORT + _SHIRT + _FACE,
             "passion": _SEAT[1:] + _SPORT + _SHIRT[1:2] + _FACE + _ALONE + ["a person's arm"], "kissing": _SEAT + _SPORT + _FACE + _ALONE, "affection": _SEAT + _SPORT + _FACE, "revealing": _SEAT + _FACE[:-1]}
 UNSURE = _SEAT[:1] + _SHIRT + ["a person asleep under a blanket", "a sick man resting in bed", "a close-up of a sweaty face"]
-CLEAR = 0.01
 # Wordings so wide that they fit many dim or busy pictures. Undressing counts only as far as the picture is nearly as close to
-# the other wordings of its kind; drugs seen by these alone are marked as unsure. Blurs and bowed heads were taken for drugs.
+# the other wordings of its kind; drugs seen by these alone are marked as unsure.
 VAGUE = {"passion": ["a person undressing"], "drugs": ["a person using drugs", "a person snorting powder"]}
 NEARLY = 0.03
-DIM = ["a blurry picture", "a person looking down"]
-# Offices, control rooms and machines, which the other kinds are mistaken for. Kinds with more than thirty marked scenes in the
-# test films leave out whatever is closer to these; the rest only by the margin; drinks are too often on such tables.
+# Offices, control rooms and machines: nearer to these than to the kind itself counts for less. Drinks and weapons really are there.
 PLAIN = ["an instrument panel with switches", "a control room with consoles", "men in white shirts and ties", "papers on a desk", "people sitting at a table in a meeting",
          "a person talking on a telephone", "a man wearing a headset", "a television screen"]
-PLAIN_MARGIN = {"fighting": 0, "blood": 0, "disaster": 0, "horror": 0, "peril": 0, "alcohol": None}
+NOT_PLAIN = {"alcohol", "weapons"}
 TWICE = {"kissing", "passion"}   # a second picture of the same stretch must come close too; no marked scene was lost by it
-WORDING = 3   # raise it when the descriptions change: older scans are then judged again from what they kept, without the film
+WORDING = 4   # raise it when the descriptions change: older scans are then judged again from what they kept, without the film
 
 
 def look(path):
     from PIL import Image
     return models.see(np.asarray(Image.open(path).convert("RGB").resize((224, 224), Image.BILINEAR))[None])[0].astype(np.float32)
+
+
+def _soft(x, k=50):
+    """Between the mean and the highest of each row: many fair matches count as much as one good one."""
+    top = x.max(1, keepdims=True)
+    return top[:, 0] + np.log(np.exp((x - top) * k).mean(1)) / k
 
 
 def picture_scores(vecs, custom=(), doubts=None):
@@ -390,39 +420,31 @@ def picture_scores(vecs, custom=(), doubts=None):
     ids = [c for c in catalog.SCENES if catalog.SCENES[c][3]]
     # Averaging the wording of each idea makes the match steadier
     ways = lambda t: [t, f"a photo of {t}", f"a movie scene showing {t}"]
-    models.read([w for t in NEUTRAL + sum(NOT_QUITE.values(), []) + sum(MISTAKEN.values(), []) + UNSURE + PLAIN + DIM + sum((catalog.SCENES[c][3] for c in ids), []) + list(custom) for w in ways(t)])
-    say = lambda t: models.read(ways(t)).mean(0)
+    models.read([w for t in NEUTRAL + ORDINARY + sum(NOT_QUITE.values(), []) + sum(MISTAKEN.values(), []) + UNSURE + PLAIN + sum((catalog.SCENES[c][3] for c in ids), []) + list(custom) for w in ways(t)])
     unit = lambda m: m / np.linalg.norm(m, axis=1, keepdims=True)
-    base = vecs @ unit(np.array([say(t) for t in NEUTRAL])).T
-    near = {c: vecs @ unit(np.array([say(t) for t in MISTAKEN[c]])).T for c in MISTAKEN}
-    plain = (vecs @ unit(np.array([say(t) for t in PLAIN])).T).max(1)
-    dim = (vecs @ unit(np.array([say(t) for t in DIM])).T).max(1)
-    unsure = (vecs @ unit(np.array([say(t) for t in UNSURE])).T).max(1)
+    match = lambda texts: vecs @ unit(np.array([models.read(ways(t)).mean(0) for t in texts])).T
+    base, plain = _soft(match(NEUTRAL + ORDINARY)), match(PLAIN).max(1)
+    unsure = match(UNSURE).max(1)
     out = {}
     for c in ids:
-        match = lambda texts: (vecs @ unit(np.array([say(t) for t in texts])).T).max(1)
-        mine, clear, rest = match(catalog.SCENES[c][3]), None, base.max(1)
-        if c in VAGUE:
-            clear = match([t for t in catalog.SCENES[c][3] if t not in VAGUE[c]])
+        own = match(catalog.SCENES[c][3])
+        vague = np.array([t in VAGUE.get(c, ()) for t in catalog.SCENES[c][3]])
         if c == "passion":
-            mine = np.minimum(mine, clear + NEARLY)
-        if c in NOT_QUITE:
-            rest = np.maximum(rest, (vecs @ unit(np.array([say(t) for t in NOT_QUITE[c]])).T).max(1))
-        chance = lambda rest, mine=mine: 1 / (1 + np.exp(-110 * (mine - rest) + 0.4))
-        if c in MISTAKEN:
-            other = near[c].max(1)
-            if doubts is not None:
-                doubts[c] = chance(np.maximum(rest, np.maximum(other, unsure)))
-            rest = np.maximum(rest, other - CLEAR)
-        elif c in catalog.SCENES and PLAIN_MARGIN.get(c, CLEAR) is not None:
-            rest = np.maximum(rest, plain - PLAIN_MARGIN.get(c, CLEAR))
-        if c == "drugs":
-            rest = np.maximum(rest, dim - CLEAR)
-            if doubts is not None:
-                doubts[c] = chance(rest, clear)
-        out[c] = chance(rest)
+            own[:, vague] = np.minimum(own[:, vague], own[:, ~vague].max(1, keepdims=True) + NEARLY)
+        top, d = own.max(1), _soft(own) - base
+        near = np.full(len(vecs), -1.0)
+        for texts in (NOT_QUITE.get(c), MISTAKEN.get(c)):
+            if texts:
+                near = np.maximum(near, match(texts).max(1))
+        if c not in MISTAKEN and c not in NOT_PLAIN:
+            near = np.maximum(near, plain)
+        out[c] = chance(c, d - np.maximum(0, near - top))
+        if doubts is not None and c in MISTAKEN:
+            doubts[c] = np.where(np.maximum(near, unsure) > top, 0, out[c])
+        elif doubts is not None and c == "drugs":
+            doubts[c] = chance(c, _soft(own[:, ~vague]) - base - np.maximum(0, near - own[:, ~vague].max(1)))
     for t in custom:
-        out["custom:" + t] = 1 / (1 + np.exp(-110 * ((vecs @ unit(np.array([say(t)])).T)[:, 0] - base.max(1)) + 0.4))
+        out["custom:" + t] = chance("custom", match([t])[:, 0] - base)
     return out
 
 
