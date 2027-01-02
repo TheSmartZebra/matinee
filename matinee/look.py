@@ -4,6 +4,8 @@ These numbers belong to the picture model that ships with the app and must be se
 15 free films marked by eye (4.7 hours). Each level allows so many false finds an hour: many for violence and fright,
 where a missed scene is worse than a lost one, and few for the rest.
 """
+import numpy as np
+
 MODEL = 2   # raise it when the picture model changes; every scan notes which one it used
 FLOORS = {
     "fighting": (0.52, 0.60, 0.92),
@@ -54,6 +56,12 @@ def old(data):
 def floor(what):
     """The lowest chance that counts at all."""
     return FLOORS.get(what, OTHER)[0]
+
+
+def certainty(what, chance, unsure=False, old=False):
+    """The chance on one scale for every kind, so that a list can be sorted by it: 0.3 just counts, 0.5 is mild, 0.8 strong."""
+    at = np.interp(chance, (0, *(FIRST if old else FLOORS.get(what, OTHER)), 1), (0, 0.3, 0.5, 0.8, 0.95))
+    return round(float(min(at, 0.25) if unsure else at), 2)
 
 
 def strength(what, chance, old=False):

@@ -144,6 +144,7 @@ class Movie:
 
     def _load(self):
         self.data, self.quick = self.folder.read("scan.json"), self.folder.read("quick.json")
+        self.quick = scan.renew(self.folder, self.info, self.data, self.quick, self.settings["own_scenes"])
         self.found = self.plan = self.story = None
         if self.data and "strobes" not in self.data:   # a scan from before 1.0.0: measured now, on the small pictures it kept
             try:

@@ -63,7 +63,7 @@ def findings(folder, info, data, quick, first=False, afraid=()):
             for stills, strength, note in (where, level, ""), (doubt, 2 if level == 3 else 0, CLEARED):
                 if strength:
                     for a, b in frames_of(stills or [], lo, hi):
-                        out.append({"kind": "scene", "what": c, "strength": strength, "a": a, "b": b, "note": note, "by": "quick look", "sure": round(s, 2), "unsure": not note and c in q.get("unsure", ())})
+                        out.append({"kind": "scene", "what": c, "strength": strength, "a": a, "b": b, "note": note, "by": "quick look", "sure": look.certainty(c, s, c in q.get("unsure", ()), old), "unsure": not note and c in q.get("unsure", ())})
     strobes = data.get("strobes", [])
     for a, b, s, rate, red in strobes:
         out.append({"kind": "scene", "what": "flashing", "strength": s, "a": a, "b": b, "note": flash.SAY[s].format(f"{rate:g}") + (", with strong red" if red else ""), "by": "measured", "sure": 0.9})

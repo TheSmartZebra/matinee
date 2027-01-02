@@ -348,10 +348,12 @@ _SEAT = ["a man lying back in a seat", "an astronaut in a spacesuit", "an astron
 _SPORT = ["men wrestling in a sports match", "a boxer in a boxing ring", "an athlete exercising", "a dancer on a stage", "people swimming in a pool"]
 _SHIRT = ["a man in a white undershirt", "a man in a sleeveless shirt", "a man in a t-shirt"]
 _FACE = ["a close-up of a man's face in the dark", "a bald head", "a baby", "a statue", "a mother holding a baby", "two people talking close together"]
-MISTAKEN = {"nudity": _SEAT + _SPORT + _SHIRT + _FACE, "sex": _SEAT + _SPORT + _SHIRT + _FACE, "passion": _SEAT + _SPORT + _SHIRT + _FACE, "kissing": _SEAT + _SPORT + _FACE,
-            "affection": _SEAT + _SPORT + _FACE, "revealing": _SEAT + _FACE[:-1]}
+_ALONE = ["a person looking in a mirror", "two people dancing"]
+MISTAKEN = {"nudity": _SEAT + _SPORT + _SHIRT + _FACE + ["a person in a nightgown", "a person sitting on a bed talking"], "sex": _SEAT + _SPORT + _SHIRT + _FACE,
+            "passion": _SEAT + _SPORT + _SHIRT + _FACE + _ALONE + ["a person's arm"], "kissing": _SEAT + _SPORT + _FACE + _ALONE, "affection": _SEAT + _SPORT + _FACE, "revealing": _SEAT + _FACE[:-1]}
 UNSURE = ["a person asleep under a blanket", "a sick man resting in bed", "a close-up of a sweaty face"]
 CLEAR = 0.01
+WORDING = 2   # raise it when the descriptions change: older scans are then judged again from what they kept, without the film
 
 
 def look(path):
@@ -679,7 +681,7 @@ def _scan(folder, info, custom, progress, stop, done, crew, cutters, over):
     long = len(voice) / 16000 if voice is not None else 0
     del voice, mono
     np.savez(folder / "scores.npz", vecs=vecs.astype(np.float16), sounds=ev.astype(np.float16), env=env.astype(np.float16))
-    data = {"look": MODEL, "frames": n, "every": every, "stills": sent, "shots": shots, "words": words, "cues": cues, "cues_in": cues_in, "own_cues": own_cues, "language": language, "found_words": found,
+    data = {"look": MODEL, "wording": WORDING, "frames": n, "every": every, "stills": sent, "shots": shots, "words": words, "cues": cues, "cues_in": cues_in, "own_cues": own_cues, "language": language, "found_words": found,
             "flashes": flashes(luma, f), "strobes": meter.found(), "bangs": bangs(env) if len(env) > 300 else [], "sound": round(long, 2)}
     if max(n / f, long) < info["duration"] - max(3, info["duration"] / 100):   # a download or copy that broke off, usually
         data["short"] = [round(max(n / f, long)), round(info["duration"])]
@@ -691,6 +693,28 @@ def _scan(folder, info, custom, progress, stop, done, crew, cutters, over):
     models.unload("transnetv2.onnx", "siglip2/vision.onnx", "siglip2/text.onnx", "ced.onnx")
     progress("sort", 1)
     return data
+
+
+def renew(folder, info, data, quick, custom=()):
+    """The fast look's opinions for a scan from before the descriptions changed. Review answers stay with their stretches,
+    which don't move; where anything needed is missing, the old opinions stay."""
+    if not data or not quick or data.get("look", 1) != MODEL or data.get("wording", 1) >= WORDING:
+        return quick
+    if (folder.read("settings.json") or {}).get("picks") and folder.read("marks.json") is None:
+        return quick   # first the choices have to be noted down together with what they were about; next time then
+    try:
+        new = quick_findings(folder, info, data, custom)
+    except (OSError, ValueError, KeyError, RuntimeError):
+        return quick
+    if [q["frames"] for q in new] != [q["frames"] for q in quick]:
+        return quick
+    data["wording"] = WORDING
+    try:
+        folder.write("quick.json", new)
+        folder.write("scan.json", data)
+    except OSError:   # a full disk: known for now, and done again next time
+        pass
+    return new
 
 
 def quick_findings(folder, info, data, custom=()):

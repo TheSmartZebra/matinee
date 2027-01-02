@@ -2,10 +2,11 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
-from matinee import finds, plan, scan
+from matinee import finds, look, plan, scan
 
 F, EVERY = 24, 12
 
@@ -87,6 +88,40 @@ class Mistaken(unittest.TestCase):
         for c in scan.MISTAKEN:
             self.assertIn(c, finds.BODY)
         self.assertEqual(set(scan.MISTAKEN), finds.BODY)
+
+    def test_certainty_is_one_scale(self):
+        for c in ("nudity", "weapons", "kissing"):
+            low, mild, strong = look.FLOORS[c]
+            self.assertEqual([look.certainty(c, x) for x in (low, mild, strong)], [.3, .5, .8])
+        self.assertLess(look.certainty("nudity", .99, unsure=True), .3)
+        self.assertTrue(0 < look.certainty("nudity", .7, old=True) < 1)   # the old bars are two the same
+
+
+class Renew(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.at = scan.Folder(Path(self.tmp.name))
+        self.old, self.new = [{"frames": [0, 9], "scores": {"sex": .9}}], [{"frames": [0, 9], "scores": {}}]
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def renew(self, new=None, **data):
+        with mock.patch.object(scan, "quick_findings", lambda *a: self.new if new is None else new):
+            return scan.renew(self.at, {}, {"look": scan.MODEL, **data}, self.old)
+
+    def test_older_scans_are_judged_again_once(self):
+        self.assertEqual(self.renew(), self.new)
+        self.assertEqual(self.at.read("scan.json")["wording"], scan.WORDING)
+        self.assertEqual(self.renew(wording=scan.WORDING), self.old)
+
+    def test_left_as_it_is(self):
+        self.assertEqual(self.renew(look=1), self.old)                                  # another picture model
+        self.assertEqual(self.renew([{"frames": [0, 8], "scores": {}}]), self.old)      # review answers would no longer fit
+        self.at.write("settings.json", {"picks": {"a": "keep"}})
+        self.assertEqual(self.renew(), self.old)                                        # choices nobody noted down yet
+        self.at.write("marks.json", {"a": {}})
+        self.assertEqual(self.renew(), self.new)
 
 
 if __name__ == "__main__":

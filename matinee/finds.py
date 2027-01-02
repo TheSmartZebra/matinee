@@ -59,6 +59,8 @@ def join(found, folder, every, f, name, cleared):
 def apart(found, picks, marks):
     """A choice made about one piece of a joined find keeps to that piece: the find comes apart again. Where every piece
     got the same choice, the whole find gets it. Returns (findings, picks)."""
+    if not any(x.get("parts") for x in found):
+        return found, picks
     here, out, picks = {x["id"] for x in found}, [], dict(picks)
     for x in found:
         parts = x.get("parts")
