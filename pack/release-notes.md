@@ -8,6 +8,18 @@ Matinee finds the scary, romantic, violent or sweary parts of a film you own and
 
 Windows and macOS warn the first time because Matinee isn't signed with a paid certificate. [What to do](https://thesmartzebra.github.io/matinee/#install)
 
+**New in 1.1.0**
+- Changes after a scan show at once, also on a long film. Before, each one could take seconds.
+- The scenes stand in a list beside the film. What you changed yourself comes first, and what you have looked at gets a small tick.
+- "What goes" is much shorter and begins with what is in the film. It shows the words really said in the film, each with a tick.
+- Undo and redo, and keys for nearly everything. Press ? to see them.
+- Your own cuts: set both ends picture by picture, change them later, and let Matinee hide the joins. What you marked always goes.
+- You choose how many seconds are played before and after a scene, apart for picture and sound.
+- Flashing lights, sudden loud sounds and "My child is scared of…" are off in new films until you switch them on in Settings. **If someone watching has epilepsy, switch on Flashing lights.** It is a help only.
+- Age 6 is a little gentler with mild words in new films. Films you opened before keep their settings.
+- "Not right" marks a find that was wrong. Nothing is sent by itself; you can save the list or open a report page.
+- Your choices from earlier versions stay, and a copy of them is kept before the first change.
+
 **New in 1.0.1**
 - On Linux, 1.0.0 sent usage data to Microsoft, although we had said that Matinee does no such thing. We are sorry. It came from a Microsoft library inside Matinee (onnxruntime). 1.0.1 switches this off. 0.1.1 has the same version of the library, so it is very likely affected too. We found no sign of it in the Windows and Mac versions.
 - What we saw in the messages we could read, one at installation and one at each start: a lasting id for the computer (hashed), an id for the session, the full path of Matinee's Python, which normally contains your user name, the versions of the system and the library, processor, memory and kind of connection. Microsoft also sees your internet address. No film name or folder was in these three messages. We couldn't read other connections.

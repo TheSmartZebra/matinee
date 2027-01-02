@@ -2,11 +2,12 @@
 
 Makes a family version of a film you own. Matinee watches and listens to the whole film, shows you everything it found, and saves a new copy without the parts you don't want. The original is never changed.
 
-- **Scenes**: about 40 kinds, from fighting, blood and monsters to kissing, drinking and flashing lights. Pick an age, or set each kind yourself.
+- **Scenes**: about 40 kinds, from fighting, blood and monsters to kissing and drinking. Pick an age, or set each kind yourself. What was found stands in a list beside the film, and every change can be undone.
 - **Not only cutting**: a scene can also stay blurred, without voices, or a little darker and quieter. A line the story needs can stay while another picture of the film is shown.
 - **Language**: 11 levels, from the F-word down to "oh my goodness". A word is lifted out of the voices while music and background carry on. If you like, "oh my God" keeps its "oh my".
-- **Flashing lights**: measured against the limits used for television, with a warning before you watch; cut them or even out the light. A help only, not a medical test.
-- **"My child is scared of…"**: spiders, snakes, clowns, the dark and more, on top of the limits. Some of these are only rough help, and marked so.
+- **Your own cuts**: mark the first and the last picture, frame by frame if you like. Matinee hides the joins as it does its own.
+- **Flashing lights** (switch it on in Settings): measured against the limits used for television, with a warning before you watch; cut them or even out the light. A help only, not a medical test.
+- **"My child is scared of…"** (switch it on in Settings): spiders, snakes, clowns, the dark and more, on top of the limits. Some of these are only rough help, and marked so.
 - **Joins**: cuts land on the film's own camera cuts where possible, the film's own dissolves and fades stay whole, and the sound is carried across; loud music rings out instead of stopping dead. Each join gets a grade and a preview.
 - **Watch edited**: plays the film without the parts you don't want and saves nothing. It uses Matinee's small working copy of the picture.
 - **Quick review**: goes through what was found one scene at a time, in the window or on a phone at home. A TV or tablet at home can play the edited film in its browser. While watching, words known only from the subtitles are silenced at an estimated moment.
