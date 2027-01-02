@@ -368,7 +368,7 @@ def handler(share):
                 return self._no(403)
             if path == "/found":
                 return self._json(found(self._film()))
-            if m := re.fullmatch(r"/scene/([0-9a-f]{10}(?:\.[0-9a-f]{10}){0,40})/(still\.jpg|clip\.mp4|ready)", path):
+            if m := re.fullmatch(r"/scene/([\w-]{1,40}(?:\.[\w-]{1,40}){0,40})/(still\.jpg|clip\.mp4|ready)", path):
                 return self._scene(self._film(), m[1].split("."), m[2])
             self._no(404)
 

@@ -160,6 +160,18 @@ class Choices(unittest.TestCase):
             again = plan.carry([self.find("n", 0, 1000)], picks, marks, 24)
             self.assertEqual(again, (found, picks, marks))
 
+    def test_two_kept_parts_of_one_scene(self):
+        old = [self.find("o1", 100, 200), self.find("o2", 600, 700)]
+        found, picks, marks = plan.carry([self.find("n", 0, 1000)], {x["id"]: "keep" for x in old}, {x["id"]: x for x in old}, 24, True)
+        self.assertEqual([(x["a"], x["b"]) for x in found], [(0, 100), (100, 200), (200, 600), (600, 700), (700, 1000)])
+        self.assertEqual(len({x["id"] for x in found}), 5)   # a choice about one piece must not count for another
+        again = plan.carry([self.find("n", 0, 1000)], picks, marks, 24)
+        self.assertEqual(again, (found, picks, marks))
+        for k in (0, 2, 4):
+            one = {**picks, found[k]["id"]: "keep"}
+            f2, p2, _ = plan.carry([self.find("n", 0, 1000)], one, {**marks, found[k]["id"]: found[k]}, 24)
+            self.assertEqual([(x["a"], x["b"], p2.get(x["id"])) for x in f2], [(x["a"], x["b"], one.get(x["id"])) for x in found])
+
     def test_new_finds_in_a_decided_stretch(self):
         old, more = self.find("o", 0, 400), self.find("x", 100, 200, strength=1)
         self.assertEqual(self.after([old, more], old, "keep")[1], {"o": "keep", "x": "keep"})

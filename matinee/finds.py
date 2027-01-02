@@ -3,6 +3,8 @@
 Whether two moments show the same place is told from the picture vectors a scan keeps anyway. Films differ a lot in how alike
 all their pictures are, so each film sets its own bar: nearer to each other than 95 in 100 pairs from far apart in it.
 """
+import hashlib
+
 import numpy as np
 
 SINCE = 3       # scans judged with these wordings or later; older ones keep their pieces apart, as they were shown
@@ -140,7 +142,7 @@ def carve(found, picks, marks, f):
                 a, b = x["a"] if a - x["a"] < f else a, x["b"] if x["b"] - b < f else b   # less than a second isn't a scene of its own
                 whole = {k: v for k, v in x.items() if k != "parts"}
                 at = lambda p, q: {"a": p, "b": q, **({"start": p / f, "end": q / f} if "start" in x else {})}
-                rest = [{**whole, **at(p, q), "id": f"{x['id'][:8]}{k}"} for k, (p, q) in enumerate(((x["a"], a), (b, x["b"]))) if q > p]
+                rest = [{**whole, **at(p, q), "id": hashlib.sha1(f"rest {x['what']} {p} {q}".encode()).hexdigest()[:10]} for p, q in ((x["a"], a), (b, x["b"])) if q > p]
                 found = [y for y in found if y is not x] + [{**whole, **at(a, b), "id": id}] + rest
                 here.add(id)
                 break

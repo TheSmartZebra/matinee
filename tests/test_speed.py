@@ -65,6 +65,15 @@ class Ears(unittest.TestCase):
     def test_processor_takes_over(self):
         self.assertEqual(self.listen(FakeChip(0.0, 0.0, fails=3)), 3)
 
+    def test_later_answers_are_watched(self):
+        for wrong in (float("nan"), 3.0):
+            class Turns(FakeChip):
+                def __call__(self, x):
+                    self.off = wrong if self.calls >= 3 else 0.0   # good at first
+                    return super().__call__(x)
+            with mock.patch.object(models, "SPOT", 2):   # the pieces after that come from the processor
+                self.assertGreaterEqual(self.listen(Turns(0.0), 8), 6)
+
     def test_little_memory(self):
         c = FakeChip()
         self.assertEqual(self.listen(c, roomy=False), 4)

@@ -168,6 +168,9 @@ class Home(unittest.TestCase):
         clip = self.root / "clip.mp4"
         clip.write_bytes(self.ask("/scene/0123456789/clip.mp4", cookie=k)[1])
         self.assertAlmostEqual(media.probe(clip)["duration"], 3.5, delta=0.2)   # two to three seconds into the film, and a little around it
+        self.m.found[0]["id"] = "ten-0123456789"   # a choice that came along from the first ten minutes
+        self.assertEqual(self.ask("/scene/ten-0123456789/still.jpg", cookie=k), (200, b"jpg"))
+        self.m.found[0]["id"] = "0123456789"
         for bad in ("/scene/9999999999/clip.mp4", "/scene/0123456789/proxy.mp4", "/scene/../still.jpg", "/scene/0123456789.9999999999/still.jpg"):
             self.assertEqual(self.ask(bad, cookie=k)[0], 404, bad)
         self.assertEqual(self.ask("/choose", {"picks": {"0123456789": "mute"}}, k)[0], 200)

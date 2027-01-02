@@ -238,6 +238,9 @@ def hear(clips):
 _whisper, _chip, _mine = None, None, threading.local()
 
 
+SPOT = 20   # one in so many of the chip's answers is compared with the processor's, all through the film
+
+
 def _faster(take_in):
     """Takes in sound on the graphics chip where that is sooner, else with `take_in`, the processor's way. The first piece goes
     both ways: only a chip that gives the same answer is used. Each later piece goes where it will be done first."""
@@ -248,7 +251,7 @@ def _faster(take_in):
         _chip = mine = chip.Chip()
     except OSError:
         return take_in
-    state, slow, test = {"ok": None}, [0.0], threading.Lock()
+    state, slow, count, test = {"ok": None}, [0.0], [0], threading.Lock()
 
     def plain(x):
         t = time.perf_counter()
@@ -276,11 +279,12 @@ def _faster(take_in):
                 test.release()
         if state["ok"] and mine.due() <= slow[0]:
             y = mine(x)
-            if y is not None:
+            count[0] += 1
+            if y is not None and np.isfinite(y).all() and (count[0] % SPOT or chip.same(y, np.asarray(plain(x)))):
                 slow[0] *= 0.97   # with the pictures done the processor gets quicker; so it is tried again now and then
                 import ctranslate2
                 return ctranslate2.StorageView.from_array(y)
-            state["ok"] = False
+            state["ok"] = False   # no answer, or one that can't be trusted
         return plain(x)
     return either
 
