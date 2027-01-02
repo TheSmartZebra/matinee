@@ -13,11 +13,8 @@ import numpy as np
 from . import media
 
 # (name for ffmpeg, kind of picture it keeps on the chip, filter that makes it small, encoder that takes it from there)
-CUDA = ("cuda", "cuda", "scale_cuda=w={w}:h={h}:format={f}", ("h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", "26", "-b:v", "0"))
-WAYS = {"win32": (CUDA, ("qsv", "qsv", "vpp_qsv=w={w}:h={h}:format={f}", ("h264_qsv", "-global_quality", "25")),
-                  ("d3d11va", "d3d11", "scale_d3d11=width={w}:height={h}:format={f}", ("h264_amf", "-rc", "cqp", "-qp_i", "25", "-qp_p", "25"))),
-        "darwin": (("videotoolbox", "videotoolbox_vld", "scale_vt=w={w}:h={h}", ("h264_videotoolbox", "-q:v", "65")),),
-        "linux": (CUDA, ("vaapi", "vaapi", "scale_vaapi=w={w}:h={h}:format={f}", ("h264_vaapi", "-qp", "25")))}
+# Only what was tried on real films on that system. Others are read by the processor.
+WAYS = {"linux": (("vaapi", "vaapi", "scale_vaapi=w={w}:h={h}:format={f}", ("h264_vaapi", "-qp", "25")),)}
 PLAIN = ("libx264", "-preset", "ultrafast", "-crf", "25")
 HIGH = 480   # the playing copy is never higher, and nothing needs more
 TRY = 8      # seconds of film for the comparison
@@ -39,7 +36,7 @@ def graph(info, way, pics, every, tiny):
     f, full = ("p010le", "yuv420p10le") if info["pix"].endswith(("10le", "10be")) else ("nv12", "yuv420p")
     a, b = (int(x) if x.isdigit() and int(x) else 1 for x in (info["sar"] + ":1").split(":")[:2])   # pixels that aren't square become so
     high = min(HIGH, info["height"]) // 2 * 2
-    fill = {"w": round(info["width"] * a / b * high / info["height"] / 2) * 2, "h": high, "f": f.removesuffix("le") if name != "cuda" else f}
+    fill = {"w": round(info["width"] * a / b * high / info["height"] / 2) * 2, "h": high, "f": f.removesuffix("le")}
     # The stills, which decide what is found, come back whole and are made small the same way as without the chip
     before, stays = ["-hwaccel", name, "-hwaccel_output_format", kept], encoder and f == "nv12" and not info["hdr"]
     made = f"setsar=1,split[p][a];[a]hwdownload,format={f},{small}" if stays else f"hwdownload,format={f},setsar=1,split[a][b];[a]{small};[b]{tone}[p]"

@@ -1,4 +1,5 @@
-"""Taking in speech on the graphics chip, with the engine that is bundled for the optional helper (ggml: Vulkan, or Metal on a Mac).
+"""Taking in speech on the graphics chip, with the engine that is bundled for the optional helper (ggml with Vulkan). Linux only:
+it hasn't been tried on real computers with the other systems.
 
 Only the first half of Whisper runs here: turning half a minute of sound into what its second half reads. That is most of its work.
 It uses the same model file. It runs as a small program of its own, so that a bad driver can't take Matinee down with it:
@@ -20,8 +21,8 @@ PATIENCE = 90   # seconds; the first start also prepares the chip's programs
 
 def place():
     """(folder of the engine, name of the part for the graphics chip), or None."""
-    names = ("ggml-vulkan.dll",) if media.WIN else ("libggml-metal.dylib",) if sys.platform == "darwin" else ("libggml-vulkan.so",)
-    return next(((d / "runtime", n) for d in (media.TOOLS, media.ROOT) for n in names if (d / "runtime" / n).exists()), None)
+    part = "libggml-vulkan.so"
+    return next(((d / "runtime", part) for d in (media.TOOLS, media.ROOT) if (d / "runtime" / part).exists()), None) if sys.platform == "linux" else None
 
 
 class Chip:
@@ -132,11 +133,9 @@ class Engine:
     """ggml's own functions, by their names without the ggml_ in front."""
 
     def __init__(self, folder):
-        ends = ("ggml-base.dll", "ggml.dll") if media.WIN else ("libggml-base.dylib", "libggml.dylib") if sys.platform == "darwin" else ("libggml-base.so", "libggml.so")
         libs = []
-        for n in ends:
-            at = next(iter(sorted(folder.glob(n + "*"))), folder / n)   # some systems' copies only have the long names
-            libs.append(C.CDLL(str(at), C.RTLD_GLOBAL) if not media.WIN else C.CDLL(str(at), winmode=0x1100))   # its own folder and the system's
+        for n in ("libggml-base.so", "libggml.so"):
+            libs.append(C.CDLL(str(next(iter(sorted(folder.glob(n + "*"))), folder / n)), C.RTLD_GLOBAL))   # some copies only have the long names
         for name, (res, *args) in CALLS.items():
             f = next(getattr(x, name) for x in libs if hasattr(x, name))
             f.restype, f.argtypes = res, args
