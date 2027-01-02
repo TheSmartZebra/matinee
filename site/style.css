@@ -161,6 +161,12 @@ section{scroll-margin-top:20px}
   .scene .words{order:-1}
 }
 @media (max-width:560px){
+  .doc :is(table,tbody,tr,td){display:block}
+  .doc thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .doc tr{padding:12px 0;border-bottom:1px solid var(--line)}
+  .doc td{border:0;padding:0;overflow-wrap:anywhere}
+  .doc td:first-child{font-weight:660}
+  .doc td:last-child{color:var(--dim)}
   .wrap{width:calc(100% - 32px)}
   .board h1{font-size:clamp(3rem,21.5cqi,8rem)}
   .film{--w:190px}

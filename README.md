@@ -19,9 +19,9 @@ Makes a family version of a film you own. Matinee watches and listens to the who
 
 | | File | First start |
 |---|---|---|
-| Windows 10/11 | `MatineeSetup.exe` | Windows may say "Windows protected your PC": More info > Run anyway. If Smart App Control blocks it, there is no such button |
-| macOS 13+, Apple or Intel chip | `Matinee.dmg` | System Settings > Privacy & Security > Open Anyway |
-| Linux, 64-bit | `sh Matinee-linux.run` | none; no root needed. `--uninstall` removes it |
+| Windows 10/11 | [MatineeSetup.exe](https://github.com/TheSmartZebra/matinee/releases/latest/download/MatineeSetup.exe) | Windows may say "Windows protected your PC": More info > Run anyway. If Smart App Control blocks it, there is no such button |
+| macOS 13+, Apple or Intel chip | [Matinee.dmg](https://github.com/TheSmartZebra/matinee/releases/latest/download/Matinee.dmg) | System Settings > Privacy & Security > Open Anyway |
+| Linux, 64-bit | [Matinee-linux.run](https://github.com/TheSmartZebra/matinee/releases/latest/download/Matinee-linux.run) | Run `sh Matinee-linux.run`; no root needed. `--uninstall` removes it |
 
 Both warnings appear because the files aren't signed with a paid certificate. Everything needed is inside the file, and it takes about 5 GB of space in all. Matinee opens in its own window. On Windows that uses WebView2, which is part of Windows 11 and nearly every Windows 10; on Linux, an installed Chromium-type browser or WebKitGTK. The on-device second look is a separate 3.4 GB download, offered in the app.
 

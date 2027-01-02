@@ -136,7 +136,8 @@ class Run:
 
     def _feed(self, first):
         try:
-            self.track.make(first, self)
+            with media.kin():
+                self.track.make(first, self)
         except (OSError, ValueError, RuntimeError, render.Stopped):
             pass   # stopped, or the film can't be read any further; what is there stays
         finally:

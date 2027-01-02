@@ -18,8 +18,7 @@ TINY = (27, 48)
 KEEP = (9, 16)   # a thumbnail of every frame is kept, to choose cut points nobody can see
 
 
-class Stopped(Exception):
-    pass
+Stopped = media.Stopped
 
 
 class Folder:
@@ -508,7 +507,7 @@ def scan(folder, info, custom=(), progress=lambda stage, f: None, stop=lambda: F
         lend(done)
     crew, cutters = ThreadPoolExecutor(models.CREW), ThreadPoolExecutor(models.CUTTERS)
     try:
-        with media.awake():
+        with media.awake(), media.kin():
             data = _scan(new, info, custom, progress, lambda: stop() or over.is_set(), done, crew, cutters, over)
         if stop():   # the last moment to stop: the old scan is still untouched
             raise Stopped()
@@ -572,7 +571,7 @@ def _scan(folder, info, custom, progress, stop, done, crew, cutters, over):
         except BaseException as e:
             fault.append(e)
 
-    ears = threading.Thread(target=talk, daemon=True)
+    ears = threading.Thread(target=media.along(talk), daemon=True)
     if info["aindex"] is not None:
         _sound(folder, info)
         cues = subtitles(folder, info)

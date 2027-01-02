@@ -1016,9 +1016,9 @@ fr Liste de sauts enregistrée
 = Replace the skip list?
 es ¿Reemplazar la lista de saltos?
 fr Remplacer la liste de sauts ?
-= Kodi uses it by itself when it plays the original film. It skips and silences, but it can’t soften bangs or make scenes calmer. Scenes you chose to blur and flashing lights you chose to soften are skipped, and words known only from the subtitles are silenced at a guessed moment.
-es Kodi la usa por sí solo cuando reproduce la película original. Salta y silencia, pero no puede suavizar estallidos ni calmar escenas. Las escenas que elegiste difuminar y las luces que elegiste suavizar se saltan, y las palabras conocidas solo por los subtítulos se silencian en un momento aproximado.
-fr Kodi l’utilise tout seul quand il lit le film original. Il saute et coupe le son, mais ne peut ni adoucir les détonations ni calmer des scènes. Les scènes à flouter et les lumières à adoucir sont sautées, et les mots connus seulement par les sous-titres sont coupés à un moment estimé.
+= Kodi uses it by itself when it plays the original film. It skips and silences, but it can’t soften bangs or make scenes calmer. Scenes you chose to blur, flashing lights you chose to soften and lines you kept from a cut are skipped, and words known only from the subtitles are silenced at a guessed moment.
+es Kodi la usa por sí solo cuando reproduce la película original. Salta y silencia, pero no puede suavizar estallidos ni calmar escenas. Las escenas que elegiste difuminar, las luces que elegiste suavizar y las frases que conservaste de un corte se saltan, y las palabras conocidas solo por los subtítulos se silencian en un momento aproximado.
+fr Kodi l’utilise tout seul quand il lit le film original. Il saute et coupe le son, mais ne peut ni adoucir les détonations ni calmer des scènes. Les scènes à flouter, les lumières à adoucir et les répliques gardées d’une coupe sont sautées, et les mots connus seulement par les sous-titres sont coupés à un moment estimé.
 = There already is a file with this name: {0}
 es Ya hay un archivo con este nombre: {0}
 fr Il existe déjà un fichier de ce nom : {0}

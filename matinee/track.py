@@ -201,11 +201,13 @@ def find(folder, info, data, b):
     small = {**info, **{x: pr[x] for x in ("path", "vindex", "color", "pix")}, "interlaced": False, "hdr": False}
     p, size = render.frames(small, w, HIGH, "yuv420p", lo, hi)
     pics, pipe = [], io.BufferedReader(p.stdout, size)
-    while len(pics) < hi - lo and len(x := pipe.read(size)) == size:
-        pics.append(np.frombuffer(x, np.uint8, w * HIGH).reshape(HIGH, w))
-    p.kill()
-    p.stdout.close()
-    p.wait()
+    try:
+        while len(pics) < hi - lo and len(x := pipe.read(size)) == size:
+            pics.append(np.frombuffer(x, np.uint8, w * HIGH).reshape(HIGH, w))
+    finally:
+        p.kill()
+        p.stdout.close()
+        p.wait()
     if len(pics) <= k - lo:
         raise RuntimeError(render.UNREADABLE)
     x, y, bw, bh = b["box"]

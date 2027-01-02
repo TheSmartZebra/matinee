@@ -8,6 +8,13 @@ Matinee finds the scary, romantic, violent or sweary parts of a film you own and
 
 Windows and macOS warn the first time because Matinee isn't signed with a paid certificate. [What to do](https://thesmartzebra.github.io/matinee/#install)
 
+**New in 1.0.1**
+- The window no longer comes up empty after you look at the summary and then change the language.
+- On Linux, "Make the film" and "Preview join" work again when your other programs hold many pipes. Before, they said you had no permission.
+- When something fails, the reason stays on the screen until you close it or the next thing works.
+- Stop works within seconds while a film is being made, also on a busy computer, and a preview that fails leaves nothing running.
+- Smaller things: the Kodi message says that kept lines are skipped there too, and `Matinee.exe --help` shows its text.
+
 **New in 1.0.0**
 
 Choosing

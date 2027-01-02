@@ -1,4 +1,5 @@
 """Talks to ffmpeg. Every picture position is a frame number on one fixed grid, so nothing can drift."""
+import contextvars
 import json
 import os
 import platform
@@ -6,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
@@ -99,15 +101,86 @@ def memory():
         return 8.0
 
 
+class Stopped(Exception):
+    """The person pressed Stop."""
+
+
+KIN = contextvars.ContextVar("kin", default=None)   # the piece of work that new programs belong to
+
+
+class kin:
+    """One piece of work and the programs it starts. None of them outlives it, however it ends. Once `stop` says so they are
+    ended at once, which also wakes up whoever waits for them, and the work ends as Stopped."""
+    def __init__(self, stop=None):
+        self.stop, self.all, self.lock, self.over, self.halted = stop, [], threading.Lock(), threading.Event(), False
+
+    def __enter__(self):
+        self.mark = KIN.set(self)
+        if self.stop:
+            threading.Thread(target=self._watch, daemon=True).start()
+        return self
+
+    def _watch(self):
+        while not self.over.wait(0.2):
+            if self.stop():
+                self.halted = True
+                return self._end()
+
+    def add(self, p):
+        with self.lock:
+            self.all = [x for x in self.all if x.poll() is None] + [p]
+            if self.halted or self.over.is_set():
+                p.kill()
+
+    def _end(self):
+        with self.lock:
+            for p in self.all:
+                if p.poll() is None:
+                    p.kill()
+
+    def __exit__(self, kind, e, _):
+        KIN.reset(self.mark)
+        self.over.set()
+        self._end()
+        for p in self.all:
+            p.wait()
+        if self.halted and isinstance(e, Exception) and not isinstance(e, Stopped):
+            raise Stopped() from e
+
+
+def along(f):
+    """`f` for another thread, whose programs then belong to the same piece of work as this one's."""
+    here = contextvars.copy_context()
+    return lambda *a: here.run(f, *a)
+
+
 def run(args, **k):
-    r = subprocess.run([str(a) for a in args], capture_output=True, stdin=subprocess.DEVNULL, **HIDE, **k)
-    if r.returncode:
-        raise RuntimeError(r.stderr.decode("utf8", "replace").strip()[-600:] or f"{args[0]} failed")
-    return r.stdout
+    p = popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **k)
+    try:
+        out, err = p.communicate()
+    except BaseException:
+        p.kill()
+        p.wait()
+        raise
+    if p.returncode:
+        raise RuntimeError(err.decode("utf8", "replace").strip()[-600:] or f"{args[0]} failed")
+    return out
 
 
-def popen(args, **k):
-    return subprocess.Popen([str(a) for a in args], **{"stdin": subprocess.DEVNULL, **HIDE, **k})
+def popen(args, pipesize=0, **k):
+    """Starts a program. Wide pipes are quicker, but Linux refuses them to someone whose programs hold many; then the usual ones do."""
+    p = subprocess.Popen([str(a) for a in args], **{"stdin": subprocess.DEVNULL, **HIDE, **k})
+    if pipesize and sys.platform == "linux":
+        import fcntl
+        for x in (p.stdin, p.stdout):
+            try:
+                if x:
+                    fcntl.fcntl(x, fcntl.F_SETPIPE_SZ, pipesize)
+            except OSError:
+                pass
+    if KIN.get():
+        KIN.get().add(p)
+    return p
 
 
 def _long(s):

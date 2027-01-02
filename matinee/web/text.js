@@ -40,7 +40,7 @@ const T = {
   side: { checked: "How this film was checked", more: "More to do with this film" },
   kodi: {
     save: "Save Kodi skip list", what: "A skip list Kodi can use with your original, so no copy is made", saved: "Skip list saved", again: "Replace the skip list?",
-    fits: "Kodi uses it by itself when it plays the original film. It skips and silences, but it can’t soften bangs or make scenes calmer. Scenes you chose to blur and flashing lights you chose to soften are skipped, and words known only from the subtitles are silenced at a guessed moment.",
+    fits: "Kodi uses it by itself when it plays the original film. It skips and silences, but it can’t soften bangs or make scenes calmer. Scenes you chose to blur, flashing lights you chose to soften and lines you kept from a cut are skipped, and words known only from the subtitles are silenced at a guessed moment.",
   },
   captions: {
     show: "Subtitles", save: "Save subtitles", what: "The film’s own subtitles, without the removed words and timed for the edited film",

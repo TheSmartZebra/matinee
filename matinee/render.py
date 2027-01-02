@@ -17,8 +17,7 @@ from . import flash, halves, joins as finer, lines, media, models, plan as plann
 from .media import RATE
 
 
-class Stopped(Exception):
-    pass
+Stopped = media.Stopped
 
 
 # --- sound ---
@@ -109,10 +108,13 @@ def clean_words(audio, lifts, words, settings, cues=(), language="en", stop=lamb
     `audio` starts at second `offset` of the film."""
     report, own, long = [], settings.get("own_words", []), len(audio) / RATE
     shifted = [[w[0] - offset, w[1] - offset, *w[2:]] for w in words if offset - 5 < w[1] and w[0] < offset + long + 5]
-    for x in lifts:
-        a, b = x["a"] - offset, x["b"] - offset
+
+    def check():
         if stop():
             raise Stopped()
+    for x in lifts:
+        a, b = x["a"] - offset, x["b"] - offset
+        check()
         if b <= 0 or a >= long:
             continue
         tiers = {h["what"] for way in {"en", language} for h in scan.match([[0, 0, w, 1] for w in x["text"].split()], own, language=way)} if x["text"] else None
@@ -123,6 +125,7 @@ def clean_words(audio, lifts, words, settings, cues=(), language="en", stop=lamb
             """Where the word is heard between two moments. Listening to the stretch alone, with nothing hinted, is the fairest test."""
             p, q = max(0, p), min(long, q)
             with LISTEN:
+                check()
                 got = models.words(mono16(np.array(audio[int(p * RATE):int(q * RATE)])), language, offset=p)
             if tiers is None:   # a stretch the person marked: any word in it counts, but not its neighbours
                 return [(w[0], w[1], plain(w[2]), w[3]) for w in got if a < (w[0] + w[1]) / 2 < b and plain(w[2])]
@@ -141,6 +144,7 @@ def clean_words(audio, lifts, words, settings, cues=(), language="en", stop=lamb
             near = [(a < (w[0] + w[1]) / 2 < b, plain(w[2])) for w in shifted if w[1] > a - 2 and w[0] < b + 2]
             beside = {w for here, w in near if not here} - {w for here, w in near if here}   # it likes to stretch a neighbour into the gap
             said = {h[2] for h in heard(a - 0.9, b + 0.9) if h[3] >= 0.2} - beside
+        check()
         used = voice.lift(audio, [(a, b)], shifted)[0]
 
         def still_there():
@@ -151,6 +155,7 @@ def clean_words(audio, lifts, words, settings, cues=(), language="en", stop=lamb
             return said != set() and any(h[0] < used[1] + 0.1 and h[1] > used[0] - 0.1 and (said is None or h[2] in said) for h in heard(used[0] - 0.9, used[1] + 0.9))
         if still_there():
             audio[i:j] = before
+            check()
             used = voice.lift(audio, [(max(0, a - 0.05), b + 0.08)], shifted, strength=2)[0]
             state = "check this one" if still_there() else "removed on the second try"
         if guess and state.startswith("removed"):
@@ -185,7 +190,7 @@ class Lifts:
         self.args = data["words"], settings, scan.lines(data), data["language"]
         self.info, self.softs, self.count = info, softer(plan), max(1, len(plan["lifts"]) + len(kept))
         self.crew = ThreadPoolExecutor(min(4, models.CORES))
-        self.t = threading.Thread(target=self._read, daemon=True)
+        self.t = threading.Thread(target=media.along(self._read), daemon=True)
         if self.spans:
             self.t.start()
 
@@ -193,10 +198,14 @@ class Lifts:
         return [(a * RATE, self._next) for a, _, _ in self.spans]
 
     def _next(self):
+        job = None
         while True:
             try:
-                return self.ready.get(timeout=0.5).result()
-            except queue.Empty:
+                job = job or self.ready.get(timeout=0.5)
+                return job.result(0.5)
+            except (queue.Empty, TimeoutError):
+                if job and job.done():
+                    return job.result()
                 if self.stop():
                     raise Stopped() from None
 
@@ -225,7 +234,7 @@ class Lifts:
         words, settings, cues, language = self.args
         self.report += clean_words(x, [l for l in lifts if "voice" not in l], words, settings, cues, language, lambda: self.stop() or self.halt.is_set(), a)
         for l in lifts:
-            if "voice" in l:
+            if "voice" in l and not self.stop():
                 voice.alone(x, l["a"] - a, l["b"] - a, [[w[0] - a, w[1] - a] for w in words])
         self.done += len(lifts)
         self.tick(self.done / self.count)
@@ -233,7 +242,9 @@ class Lifts:
 
     def close(self):
         self.halt.set()
-        self.crew.shutdown(cancel_futures=True)
+        # Under a heavy load one look by a model can take a minute. Nobody needs its answer after a stop, and it only writes to
+        # its own copy of the sound, so it may end by itself.
+        self.crew.shutdown(wait=not self.stop(), cancel_futures=True)
         if self.t.is_alive():
             self.t.join()
 
@@ -327,12 +338,18 @@ SLOW = {"h264": "libx264", "hevc": "libx265"}
 
 def encoders():
     """Which encoders work here, tried for real. The graphics card's are fast; x264 and x265 look best."""
-    names = subprocess.run([media.tool("ffmpeg"), "-hide_banner", "-encoders"], capture_output=True, text=True, **media.HIDE).stdout
+    names = media.run([media.tool("ffmpeg"), "-hide_banner", "-encoders"]).decode("utf8", "replace")
+
+    def works(*args):
+        try:
+            return media.run([media.tool("ffmpeg"), "-v", "error", "-f", "lavfi", "-i", "color=s=1280x720:d=0.2", *args, "-f", "null", "-"]) is not None
+        except RuntimeError:
+            return False
     out = dict(SLOW)
     for codec in ("h264", "hevc"):
         for kind in ("nvenc", "qsv", "amf", "videotoolbox"):
             e = f"{codec}_{kind}"
-            if e in names and subprocess.run([media.tool("ffmpeg"), "-v", "error", "-f", "lavfi", "-i", "color=s=1280x720:d=0.2", "-vf", "format=" + ("yuv420p10le" if codec == "hevc" else "yuv420p"), "-c:v", e, *_fast_args(kind, 20), "-f", "null", "-"], capture_output=True, stdin=subprocess.DEVNULL, **media.HIDE).returncode == 0:
+            if e in names and works("-vf", "format=" + ("yuv420p10le" if codec == "hevc" else "yuv420p"), "-c:v", e, *_fast_args(kind, 20)):
                 out[codec + "_fast"] = e
                 break
     return out
@@ -556,9 +573,9 @@ def free_name(path):
     return p
 
 
-def export(*a, **k):
-    with media.awake():
-        return _export(*a, **k)
+def export(folder, info, data, plan, settings, dest, progress=lambda stage, f: None, stop=lambda: False, have=None):
+    with media.awake(), media.kin(stop):
+        return _export(folder, info, data, plan, settings, dest, progress, stop, have)
 
 
 def sweep(folder):
@@ -575,7 +592,7 @@ def sweep(folder):
         pass
 
 
-def _export(folder, info, data, plan, settings, dest, progress=lambda stage, f: None, stop=lambda: False, have=None):
+def _export(folder, info, data, plan, settings, dest, progress, stop, have):
     f, n = float(media.fps(info)), data["frames"]
     if info["dolby5"]:
         raise RuntimeError("This film uses a Dolby Vision kind (profile 5) that would come out with wrong colours. Use an HDR10 or standard version.")
@@ -663,6 +680,8 @@ def _export(folder, info, data, plan, settings, dest, progress=lambda stage, f: 
                 pass   # it had already given up; the next lines say why
             bad = enc.wait()
             log.close()
+            if stop():
+                raise Stopped()
             if not bad:
                 break
             if args[1] in SLOW.values():   # a graphics card's encoder that refuses this film gets a second try without it
@@ -676,6 +695,8 @@ def _export(folder, info, data, plan, settings, dest, progress=lambda stage, f: 
                 evened.append([round(a, 2), round(b, 2)])
         if evened:   # the finished film itself is measured, not what was meant
             report["evened"] = [{"at": a, "still": bad} for (a, _), bad in zip(evened, flash.again(part, evened, f))]
+        if stop():   # the last moment: what a stop cut short must not count
+            raise Stopped()
         dest = free_name(dest)   # something may have taken the name meanwhile
         part.replace(dest)
         progress("check", 1)
@@ -727,6 +748,15 @@ def nearby(plan, first, last):
 
 def preview(folder, info, data, plan, settings, at, dest, edited=True, side=4.0):
     """A few seconds around one edit, made by the same code as the finished film, from the light copy."""
+    try:
+        with media.kin():
+            _preview(folder, info, data, plan, settings, at, dest, edited, side)
+    except BaseException:
+        Path(dest).unlink(missing_ok=True)
+        raise
+
+
+def _preview(folder, info, data, plan, settings, at, dest, edited, side):
     f, n = float(media.fps(info)), data["frames"]
     lo, hi = at
     first, last = max(0, int(lo - side * f)), min(n, int(hi + side * f))

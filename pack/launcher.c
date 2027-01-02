@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <wchar.h>
 #include "WebView2.h"
+#include <v.h>
 
 #define NAME L"Matinee"
 #define CLASS L"MatineeWindow"
@@ -667,6 +668,26 @@ static BOOL already_open(void) {
     return FALSE;
 }
 
+/* Help for whoever starts this from a terminal: into a pipe or the terminal if there is one, else in a box. */
+static int help(void) {
+    static const char say[] = "Matinee " VERSION_TEXT "\r\n"
+        "  Matinee.exe [FILM]     open the window, with this film if one is named\r\n"
+        "  Matinee.exe --version\r\n"
+        "Without a window, from the folder Matinee is in:\r\n"
+        "  python\\python.exe -m matinee cli --help\r\n";
+    BOOL all = !wcsstr(GetCommandLineW(), L"--version");
+    DWORD n = (DWORD)(all ? sizeof say - 1 : strchr(say, '\n') + 1 - say);
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (!out || out == INVALID_HANDLE_VALUE || GetFileType(out) == FILE_TYPE_UNKNOWN)
+        out = AttachConsole(ATTACH_PARENT_PROCESS) ? CreateFileW(L"CONOUT$", GENERIC_WRITE | GENERIC_READ, FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL) : INVALID_HANDLE_VALUE;
+    if (out != INVALID_HANDLE_VALUE && WriteFile(out, say, n, &n, NULL)) return 0;
+    wchar_t w[sizeof say];
+    MultiByteToWideChar(CP_UTF8, 0, say, -1, w, sizeof say);
+    if (!all) *wcschr(w, L'\r') = 0;
+    MessageBoxW(NULL, w, NAME, MB_OK);
+    return 0;
+}
+
 int WINAPI wWinMain(HINSTANCE me, HINSTANCE none, PWSTR args, int show) {
     DWORD n = GetModuleFileNameW(NULL, dir, 32000);
     if (!n || n >= 32000) return 1;
@@ -681,6 +702,7 @@ int WINAPI wWinMain(HINSTANCE me, HINSTANCE none, PWSTR args, int show) {
     if (*args) {   /* a film dropped on the icon, or "Open with" */
         int c;
         wchar_t **v = CommandLineToArgvW(GetCommandLineW(), &c);
+        if (v && c > 1 && (!wcscmp(v[1], L"--help") || !wcscmp(v[1], L"-h") || !wcscmp(v[1], L"--version"))) return help();
         if (v && c > 1) {
             static wchar_t p[32768];
             n = GetFullPathNameW(v[1], 32768, p, NULL);

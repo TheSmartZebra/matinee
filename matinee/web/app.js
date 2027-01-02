@@ -11,12 +11,15 @@ async function api(path, body) {
 }
 const media = p => `/media/${film ? film.id : ""}/${p}?k=${encodeURIComponent(key)}`;
 // A message stays until the next thing works or it is closed. While a dialog is open it shows there, since the page behind can't be read.
+let said = 0;
 const say = (t, calm) => {
+  said++;
   const d = $("#dlg"), n = $("#notice"), note = () => el("div", { class: "note" + (calm ? " calm" : ""), role: "alert" }, el("span", {}, t), el("button", { class: "plain", "aria-label": "Close this message", onclick: () => say("") }, "✕"));
   for (const x of document.querySelectorAll(".note")) x.remove();
   if (t) d.open ? d.append(note()) : n.append(note());
 };
-const guard = f => async (...a) => { try { const x = await f(...a); say(""); return x; } catch (e) { say(e.message); } };
+// What works clears the message from before, but never one that came up meanwhile.
+const guard = f => async (...a) => { const n = said; try { const x = await f(...a); if (said === n) say(""); return x; } catch (e) { say(e.message); } };
 // A question in the window itself. Gives true or false; Escape is always the harmless answer. Without "no" it only tells something.
 function ask(title, text, yes = "OK", no = null) {
   const d = $("#ask"), was = document.activeElement;
@@ -156,7 +159,7 @@ function editor() {
     el("div", { class: "strip", id: "strip", tabIndex: 0, role: "slider", "aria-label": "Place in the film", "aria-valuemin": 0, "aria-valuemax": Math.round(film.duration), onpointerdown: scrub, onpointermove: e => e.buttons && scrub(e) }),
     el("div", { class: "key" }, el("span", {}, el("b", { style: { background: "var(--cut)" } }), "Taken out"), el("span", {}, el("b", { style: { background: "var(--word)" } }), LIFT.key), el("span", {}, el("b", { style: { background: "var(--soft)" } }), "Bang softened"), el("span", {}, el("b", { style: { background: "var(--veil)" } }), VEILED), el("span", { class: "num", id: "pos" })),
     el("div", { class: "tabs", id: "tabs" }), el("div", { id: "list" }))));
-  limits(); results(); how(); guard(loadCues)();
+  limits(); results(); how(); loadCues().catch(e => say(e.message));
 }
 let watch = "edited";
 function how() {
@@ -341,7 +344,7 @@ function helperDialog(first) {
   const watchDownload = async () => { if (!$("#dlg").open) return; about = await api("about"); P.splice(0, 9, ...about.providers); const on = about.job && about.job.state === "running";
     // Only the number changes while it runs: a key being typed for another choice must stay
     if (on && $("#dl")) $("#dl").textContent = `Downloading… ${Math.floor(about.job.part * 100)}%`; else if (cur === "local") rebuild($("#dlg"), draw);
-    if (about.job && about.job.state === "running") setTimeout(guard(watchDownload), 1500); else if (about.job && about.job.error) say(about.job.error); };
+    if (about.job && about.job.state === "running") setTimeout(() => watchDownload().catch(e => say(e.message)), 1500); else if (about.job && about.job.error) say(about.job.error); };
   draw(); if (about.job && about.job.kind === "download" && about.job.state === "running") watchDownload();
 }
 $("#dlg").onclose = () => { for (const n of document.querySelectorAll("#dlg .note")) n.remove(); };

@@ -963,6 +963,10 @@ class Handler(Answers):
                 window.PAGES["open"] -= 1
                 window.PAGES["seen"] = time.time()
 
+    def handle_one_request(self):
+        self.policy = type(self).policy   # one line carries many requests; what one of them set is not for the next
+        super().handle_one_request()
+
     def do_GET(self):
         u = urllib.parse.urlsplit(self.path)
         q, path = urllib.parse.parse_qs(u.query), urllib.parse.unquote(u.path)
