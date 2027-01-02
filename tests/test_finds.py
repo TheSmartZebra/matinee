@@ -179,6 +179,21 @@ class Choices(unittest.TestCase):
         found = [self.find("j", 0, 300, parts=parts), self.find("k", 320, 500)]
         self.assertEqual(self.after(found, self.find("o", 0, 500), "keep")[1], {"j": "keep", "k": "keep"})
 
+    def test_all_that_was_removed_stays_removed(self):
+        for new in ([self.find("n", 100, 400)], [self.find("n", 50, 200), self.find("p", 300, 450)], [self.find("n", 40, 90)], []):
+            found, picks, marks = self.after(new, self.find("o", 0, 500), "remove")
+            cut = [(x["a"], x["b"]) for x in found if picks.get(x["id"]) == "remove"]
+            self.assertEqual(finds.uncovered(0, 500, cut), 0)
+            self.assertEqual(plan.carry([dict(x) for x in new], picks, marks, 24), (found, picks, marks))   # and the next time the film is opened
+
+    def test_two_choices_that_overlap_both_count(self):
+        old = {"c": self.find("c", 0, 500), "b": self.find("b", 200, 500)}
+        for one, two in (("calm", "blur"), ("mute", "blur"), ("calm", "remove"), ("remove", "keep"), ("remove", "calm")):
+            found, picks, marks = plan.carry([self.find("n", 200, 500)], {"c": one, "b": two}, old, 24, True)
+            self.assertEqual(finds.uncovered(0, 500, [(x["a"], x["b"]) for x in found if picks.get(x["id"]) in (one, "remove")]), 0, (one, two))
+            if two != "keep":
+                self.assertEqual(finds.uncovered(200, 500, [(x["a"], x["b"]) for x in found if picks.get(x["id"]) in (two, "remove")]), 0, (one, two))
+
     def test_what_is_gone(self):
         self.assertEqual(self.after([], self.find("o", 0, 100), "remove")[0][0]["by"], "you")
         self.assertEqual(self.after([], self.find("o", 0, 100), "keep")[:2], ([], {"o": "keep"}))

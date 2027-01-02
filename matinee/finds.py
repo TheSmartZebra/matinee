@@ -127,6 +127,7 @@ def carve(found, picks, marks, f):
     """A new judgement may find a much longer scene around something the person kept or made milder. That stretch then stays
     what they made it, under the id they chose it by, and only the rest of the scene is decided anew."""
     here = {x["id"] for x in found}
+    count = len(found)
     for id, way in picks.items():
         m = marks.get(id)
         if id in here or way == "remove" or not m or m["kind"] != "scene":
@@ -142,4 +143,24 @@ def carve(found, picks, marks, f):
                 found = [y for y in found if y is not x] + [{**whole, **at(a, b), "id": id}] + rest
                 here.add(id)
                 break
-    return sorted(found, key=lambda x: x["a"])
+    return sorted(found, key=lambda x: x["a"]) if len(found) != count else found
+
+
+def uncovered(a, b, spans):
+    """How many frames of a to b lie in none of the spans."""
+    bare = 0
+    for p, q in sorted(spans):
+        bare += max(0, min(p, b) - a)
+        a = max(a, min(q, b))
+    return bare + max(0, b - a)
+
+
+def stretch(found, a, b):
+    """These finds, in order, made long enough to fill a to b without a gap."""
+    order = sorted(found, key=lambda x: x["a"])
+    out = {}
+    for k, x in enumerate(order):
+        p = min(x["a"], a) if k == 0 else x["a"]
+        q = max(x["b"], order[k + 1]["a"] if k + 1 < len(order) else b)
+        out[id(x)] = {**x, "a": p, "b": q}
+    return [out[id(x)] for x in found]

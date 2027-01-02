@@ -162,12 +162,30 @@ def carry(found, picks, marks, f, anew=False):
             else:   # a kept moment must not keep a much longer scene around it
                 same = [x for x in same if shared(x) >= 0.5 * (x["b"] - x["a"] if way != "remove" else min(x["b"] - x["a"], m["b"] - m["a"]))]
             for x in same:
-                new[x["id"]] = stricter(way, new.get(x["id"]))
+                if x["id"] not in picks:   # what they said about this very find comes first
+                    new[x["id"]] = stricter(way, new.get(x["id"]))
             if not same:
                 new[id] = way
                 if way != "keep":
                     extra.append({**m, "by": "you"})
-    found = sorted(found + extra, key=lambda x: x["a"]) if extra else found
+    count, found = len(found), found + extra
+    for id, way in picks.items():   # all of what they chose to change stays changed, where the finds are shorter now or two choices met
+        m = marks.get(id)
+        if not m or m["kind"] == "word" or way == "keep":
+            continue
+        near = [x for x in found if x["kind"] == m["kind"] and x["what"] == m["what"] and x["a"] < m["b"] and x["b"] > m["a"]]
+        bare = finds.uncovered(m["a"], m["b"], [(x["a"], x["b"]) for x in near if new.get(x["id"]) in (way, "remove")])
+        if bare <= f / 4:
+            continue
+        mine = [x for x in near if new.get(x["id"]) == way]
+        if mine:
+            for x, y in zip(mine, [dict(x) for x in finds.stretch(mine, m["a"], m["b"])]):
+                found[next(i for i, z in enumerate(found) if z is x)] = y
+        elif id not in {x["id"] for x in found}:
+            new[id] = way
+            found.append({**m, "by": "you"})
+    if len(found) != count:
+        found.sort(key=lambda x: x["a"])
     here = {x["id"]: x for x in found}
     return found, new, {id: {k: here[id][k] for k in MARK if k in here[id]} if id in here else marks[id] for id in new if id in here or id in marks}
 
