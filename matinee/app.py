@@ -83,7 +83,32 @@ def load_key(kind):
 
 def fresh_settings():
     p = catalog.PRESETS["little"]
-    return {"preset": "little", "scenes": dict(p["scenes"]), "words": dict(p["words"]), "own_words": [], "own_scenes": [], "fears": [], "picks": {}, "mine": [], "boxes": [], "lines": [], "word_way": "lift", "phrase_way": "all", "flash_way": "cut", "quality": "good"}
+    return {"preset": "little", "base": "little", "scenes": dict(p["scenes"]), "words": dict(p["words"]), "said": {}, "extras": [], "own_words": [], "own_scenes": [], "fears": [], "picks": {}, "mine": [], "boxes": [], "lines": [], "word_way": "lift", "phrase_way": "all", "flash_way": "cut", "quality": "good"}
+
+
+USUAL = ("preset", "base", "scenes", "words", "said", "own_words", "own_scenes", "fears", "word_way", "phrase_way", "flash_way")
+
+
+def first_settings():
+    """What a new film begins with: what the person saved as their usual settings, and what they agreed to before."""
+    s = fresh_settings()
+    if isinstance(APP.get("usual"), dict):
+        s = check_settings({**s, **{k: v for k, v in APP["usual"].items() if k in USUAL}})
+    return LEARN.start(s)
+
+
+def earlier_settings(folder):
+    """What a film from before 1.1.0 was edited with. Its edit must not change because Matinee begins gentler now."""
+    had, own = folder.read("settings.json"), None
+    if had is None:
+        if not any(p.name != "info.json" for p in (folder / "info.json").parent.iterdir()):
+            return None   # only opened so far
+        own = LEARN.start({**fresh_settings(), "words": dict(catalog.LITTLE_1_0)})
+    elif "extras" not in had:
+        own = {**fresh_settings(), "base": had.get("preset") if had.get("preset") in catalog.PRESETS else "little", **had}
+    else:
+        return {**fresh_settings(), **had}
+    return {**own, "extras": [k for k in ("flashing", "loud") if own["scenes"].get(k)] + ["fears"] * bool(own.get("fears"))}
 
 
 def merged(old, b):
@@ -110,6 +135,9 @@ def check_settings(s):
     d["preset"] = s.get("preset") if s.get("preset") in catalog.PRESETS else "custom"
     d["scenes"] = {c: int(num(int(s.get("scenes", {}).get(c, 0)), 0, 4)) for c in catalog.SCENES}
     d["words"] = {w: bool(s.get("words", {}).get(w)) for w in catalog.WORDS}
+    d["base"] = s.get("base") if s.get("base") in catalog.PRESETS else d["preset"] if d["preset"] != "custom" else "little"
+    d["said"] = {str(k)[:80]: bool(v) for k, v in list((s.get("said") or {}).items())[:2000]}
+    d["extras"] = [k for k in plan.EXTRAS if k in s.get("extras", [])]
     for k in ("own_words", "own_scenes"):
         d[k] = list(dict.fromkeys(re.sub(r"\s+", " ", str(x)).strip().lower()[:60] for x in s.get(k, []) if str(x).strip()))[:60]
     d["fears"] = [x for x in fears.FEARS if x in s.get("fears", [])]
@@ -138,13 +166,13 @@ class Movie:
     def __init__(self, id):
         self.id, self.folder, self.lock = id, scan.Folder(LIB / id), threading.RLock()
         self.info = self.folder.read("info.json")
-        self.settings = {**fresh_settings(), **(self.folder.read("settings.json") or LEARN.start(fresh_settings()))}   # older ones know fewer things
+        self.settings = earlier_settings(self.folder) or first_settings()
         self._load()
         render.sweep(self.folder)
 
     def _load(self):
         self.data, self.quick = self.folder.read("scan.json"), self.folder.read("quick.json")
-        self.found = self.plan = self.story = None
+        self.all = self.found = self.plan = self.story = self.seams = None
         if self.data and "strobes" not in self.data:   # a scan from before 1.0.0: measured now, on the small pictures it kept
             try:
                 self.data["strobes"] = flash.measure(np.load(self.folder / "keep.npy"), float(media.fps(self.info)), flash.transfer(self.info))
@@ -222,22 +250,36 @@ class Movie:
         with self.lock:
             if self.data and self.plan is None:
                 if self.found is None:
-                    self.found = plan.findings(self.folder, self.info, self.data, self.quick, afraid=self.settings.get("fears", []))
+                    self.all = plan.findings(self.folder, self.info, self.data, self.quick, afraid=self.settings.get("fears", []))
                 marks = had = self.folder.read("marks.json")
                 if marks is None:   # choices from version 0.1.0, which didn't note what they were about
                     marks = plan.notes(plan.findings(self.folder, self.info, self.data, self.quick, first=True), self.settings["picks"]) if self.settings["picks"] else {}
-                self.found, picks, now = plan.carry(self.found, self.settings["picks"], marks, float(media.fps(self.info)))
+                self.all, picks, now = plan.carry(self.all, self.settings["picks"], marks, float(media.fps(self.info)))
                 if picks != self.settings["picks"]:
                     self.settings = {**self.settings, "picks": picks}
                     self.folder.write("settings.json", self.settings)
+                on = self.extras()
+                self.found = [x for x in self.all if (plan.extra(x) or "") in on]
                 if now != had:   # also when they were only worked out just now
                     self.folder.write("marks.json", now)
-                self.plan = plan.make(self.folder, self.info, self.data, self.found, self.settings)
+                if self.seams is None:
+                    for m in list(MOVIES.values()):   # some 100 MB for a long film: only for the one that is open
+                        m.seams = None
+                    self.seams = plan.Seams(self.folder, self.info, self.data)
+                self.plan = plan.make(self.folder, self.info, self.data, self.found, self.used(), self.seams)
                 name = catalog.PRESETS.get(self.settings["preset"], {"name": ""})["name"]
-                self.story = story.about(self.data, self.found, self.plan, float(media.fps(self.info)), plan.wanted, self.settings, name if name.startswith("Age") else "")
+                self.story = story.about(self.data, self.found, self.plan, float(media.fps(self.info)), plan.wanted, self.used(), name if name.startswith("Age") else "")
                 if "of" in self.info:   # ten minutes say nothing about a whole film
                     self.story.update(level=0, head="", text=[])
             return self.plan
+
+    def extras(self):
+        """What is looked at besides the usual: switched on in Settings, or used in this film before there were switches."""
+        return {"", *(k for k in plan.EXTRAS if APP["extras"].get(k, k in self.settings["extras"]))}
+
+    def used(self):
+        """The settings as they count now: fears that are switched off change nothing."""
+        return self.settings if "fears" in self.extras() or not self.settings.get("fears") else {**self.settings, "fears": []}
 
     def change(self, s):
         with self.lock:
@@ -257,6 +299,8 @@ class Movie:
                 self.folder.write("quick.json", self.quick)
             if words or scenes or afraid:
                 self.found = None
+            if words:
+                self.seams = None
             self.plan = None
             self.edit()
 
@@ -281,14 +325,14 @@ class Movie:
         p = self.edit()
         at = self.file(self.info.get("of") or self.id, self.info["path"])
         d = {"id": self.id, "of": self.info.get("of"), "can_try": self.info["duration"] >= tryout.WORTH and "of" not in self.info, "name": self.info["name"], "path": self.info["path"], "here": at == "here", "changed": at == "changed", "duration": self.info["duration"], "left_behind": self.left_behind(), "width": self.info["width"], "height": self.info["height"],
-             "fps": float(media.fps(self.info)), "hdr": self.info["hdr"], "settings": self.settings, "scanned": bool(self.data), "track": self.info["aindex"], "tracks": track_names(self.info["audio"]), "job": JOBS.view(self.id), "result": self.folder.read("result.json"),
+             "fps": float(media.fps(self.info)), "hdr": self.info["hdr"], "settings": self.settings, "extras": sorted(self.extras() - {""}), "scanned": bool(self.data), "track": self.info["aindex"], "tracks": track_names(self.info["audio"]), "job": JOBS.view(self.id), "result": self.folder.read("result.json"),
              "begun": scan.begun(self.folder, self.info), "tried": "of" not in self.info and (LIB / tryout.id_of(self.id) / "scan.json").exists()}
         if self.data:
             f, on = float(media.fps(self.info)), set(p["gone"])
             rev = self.folder.read("review.json", {})
             asked = sum(str(i) in rev or judge.worth_asking(q, self.data["found_words"], f, APP["depth"]) for i, q in enumerate(self.quick))
             d.update(plan=p, story=self.story, suggest=LEARN.suggest(self.settings), short=self.data.get("short"), old=look.old(self.data) or self.data["language"] in tongues.SPOKEN and "cues_in" not in self.data, every=self.data["every"], stills=self.data["stills"], reviewed=len(rev), beats=asked, subtitles=bool(scan.lines(self.data)), own_words_known=self.data["language"] in tongues.SPOKEN and "cues_in" in self.data, own_subtitles=any(t == self.data["language"] for _, t in scan.tracks(self.data)), language=self.data["language"],
-                     found=[{**{k: x[k] for k in ("id", "kind", "what", "name", "note", "by", "sure")}, "text": x.get("text", ""), "strength": x.get("strength", 0), "start": round(x["a"] / f, 2), "end": round(x["b"] / f, 2), "on": x["id"] in on, "way": plan.way(x, self.settings)} for x in self.found])
+                     found=[{**{k: x[k] for k in ("id", "kind", "what", "name", "note", "by", "sure")}, "text": x.get("text", ""), **({"key": plan.said(x["text"])} if x["kind"] == "word" else {}), "strength": x.get("strength", 0), "start": round(x["a"] / f, 2), "end": round(x["b"] / f, 2), "on": x["id"] in on, "way": plan.way(x, self.used())} for x in self.found])
         return d
 
 
@@ -381,15 +425,20 @@ def plain(e):
     return "Something went wrong inside Matinee. Try again; the details are in its log."
 
 
-SWITCHES = {"captions": False, "learn": True, "updates": True}   # what the page may switch on and off
+SWITCHES = {"captions": False, "learn": False, "updates": True, "keys": True}   # what the page may switch on and off
+
+LEAD = {"picture": 3, "sound": 5, "after": 2}   # seconds played before and after a finding
 
 
 def load_app():
-    first = {"provider": "local" if judge.local_files() else "none", "models": {}, "url": "", "home_http": "", "depth": "balanced", "seen_note": False, "text": 100, "language": "", **SWITCHES}
+    first = {"provider": "local" if judge.local_files() else "none", "models": {}, "url": "", "home_http": "", "depth": "balanced", "seen_note": False, "text": 100, "language": "", "extras": {}, "usual": None, "lead": dict(LEAD), **SWITCHES}
     try:
-        return {**first, **json.loads((media.ROOT / "app.json").read_text("utf8"))}
+        had = json.loads((media.ROOT / "app.json").read_text("utf8"))
+        if "extras" not in had:   # from before 1.1.0, when this was on for everyone: it stays on where a question was answered
+            had["learn"] = bool(had.get("learn", True)) and learn.Learn().answered()
+        return {**first, **had}
     except (OSError, ValueError, TypeError):
-        return first
+        return {**first, "learn": learn.Learn().answered()}
 
 
 APP = load_app()
@@ -497,6 +546,8 @@ def start_scan(m, only_review=False, track=None):
                 job["note"] = ""
             with m.lock:
                 m.found = m.plan = None
+    if not (m.folder / "settings.json").exists():   # what it begins with stays, whatever becomes usual later
+        m.folder.write("settings.json", m.settings)
     JOBS.start(m.id, "review" if only_review else "scan", stages, work)
 
 
@@ -778,6 +829,23 @@ def post(path, b):
         APP[b["name"]] = b.get("on") is True
         save_app()
         return {"app": APP}
+    if path == "lead":
+        APP["lead"] = {k: min(10, max(0, int(b.get(k, APP["lead"].get(k, v))))) for k, v in LEAD.items()}
+        save_app()
+        return {"app": APP}
+    if path == "extra":
+        if b.get("name") not in plan.EXTRAS:
+            raise KeyError(path)
+        APP["extras"] = {**APP["extras"], b["name"]: b.get("on") is True}
+        save_app()
+        for m in list(MOVIES.values()):
+            with m.lock:
+                m.plan = None
+        return {"app": APP}
+    if path == "usual":   # what new films begin with; nothing given: Matinee's own again
+        APP["usual"] = {k: v for k, v in movie(b["id"]).settings.items() if k in USUAL} if b.get("id") else None
+        save_app()
+        return {"app": APP}
     if path == "test":
         k = b.get("provider")   # what is on the screen, saved or not
         if k not in judge.PROVIDERS:
@@ -885,7 +953,7 @@ def mine_alone(peer):
     return False
 
 
-PAGE = ("/", "/base.js", "/text.js", "/access.js", "/player.js", "/review.js", "/picture.js", "/care.js", "/more.js", "/app.js", "/style.css", "/icon.svg")
+PAGE = ("/", "/base.js", "/text.js", "/access.js", "/edit.js", "/player.js", "/review.js", "/picture.js", "/limits.js", "/scenes.js", "/care.js", "/more.js", "/app.js", "/style.css", "/icon.svg")
 HERE = ("127.0.0.1", "localhost", window.NAME)   # names that only ever mean this computer
 
 

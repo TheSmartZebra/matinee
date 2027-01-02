@@ -4,7 +4,10 @@ Picture: a cut lands on the film's own camera cuts, where the eye already expect
 Sound: the join may sit a little before or after the picture cut, in a gap between words, with a fade as long as the
 moment allows. That is how film editors hide a join.
 """
+import bisect
+import functools
 import hashlib
+import re
 
 import numpy as np
 
@@ -12,6 +15,7 @@ from . import catalog, fears, flash, halves, joins, judge, lines, look, media, v
 
 REACH = 6.0      # how far (s) a cut may stretch to reach a camera cut
 OWN_REACH = 1.0  # the same for a cut the user timed by hand
+OFFSETS, FADES = np.arange(-0.7, 0.701, 0.05), np.array([0.03, 0.08, 0.2, 0.45, 0.9, 1.4])   # where the sound may join, and how softly (s)
 SCRAP = 1.6      # a leftover shorter than this between two cuts goes too
 GRAVE = {"blood", "killing", "fighting", "weapons", "monsters", "torture", "sex", "nudity"}   # where the fast look is sure of these, a second look that saw nothing only makes them mild
 MUSIC = 137      # its place in the list of sounds the sound model knows
@@ -147,12 +151,27 @@ def carry(found, picks, marks, f):
     return found, new, {id: {k: here[id][k] for k in MARK if k in here[id]} if id in here else marks[id] for id in new if id in here or id in marks}
 
 
+EXTRAS = ("flashing", "loud", "fears")   # looked at only when switched on
+
+
+def extra(x):
+    return "fears" if x["what"].startswith("fear:") else x["what"] if x["what"] in EXTRAS else None
+
+
+def said(text):
+    """A word as it stands in the list of words that are said in the film."""
+    return re.sub(r"[^\w']+", " ", text.lower().replace("’", "'")).strip()
+
+
 def wanted(x, settings):
     """Should this finding go, by the user's limits and their own choices?"""
     pick = settings.get("picks", {}).get(x["id"])
     if pick is not None:
         return pick == "remove"
     if x["kind"] == "word":
+        own = settings.get("said") and settings["said"].get(said(x["text"]))
+        if isinstance(own, bool):   # one word's tick counts more than its group
+            return own
         return x["what"] == "custom" or bool(settings["words"].get(x["what"]))
     if x["what"].startswith("custom:"):
         return x["what"][7:] in settings.get("own_scenes", [])
@@ -176,11 +195,20 @@ def way(x, settings):
 # --- choosing where to cut ---
 
 class Seams:
+    """Everything here depends on the scan alone, not on the limits, so what was worked out for one join is kept: after a change
+    of the limits only the joins that are new have to be looked at."""
     def __init__(self, folder, info, data):
         self.f, self.n = float(media.fps(info)), data["frames"]
-        self.keep = np.load(folder / "keep.npy", mmap_mode="r")
+        self.keep = np.load(folder / "keep.npy")   # read whole: an open file could not be replaced by the next scan on Windows
         self.bounds = np.array([s[0] for s in data["shots"]] + [self.n])
         self.words = np.array([[w[0], w[1]] for w in data["words"]] + [[w["start"], w["end"]] for w in data["found_words"] if w.get("by") == "subtitles"]).reshape(-1, 2)
+        by_start = self.words[np.argsort(self.words[:, 0], kind="stable")]
+        self.starts, self.stops = by_start[:, 0].tolist(), by_start[:, 1].tolist()
+        self.reach = np.maximum.accumulate(by_start[:, 1]).tolist() if len(by_start) else []   # the latest end so far
+        self.marks = set(self.bounds.tolist())
+        for name in ("join", "music", "own_edges", "finer", "sound", "soft", "tone_of"):   # the same question gets the same answer
+            setattr(self, name, functools.lru_cache(20000 if name != "tone_of" else 3000)(getattr(self, name)))
+        self.near = {}
         z = np.load(folder / "scores.npz")
         self.env = z["env"].astype(np.float32)
         ev = z["sounds"] if "sounds" in z.files else np.zeros((0, 0))
@@ -195,20 +223,48 @@ class Seams:
         e = self.env[max(0, int(a * 100)):int(b * 100) + 1]
         return float(e.max()) if len(e) else -90.0
 
+    def peaks(self, a, to):
+        """peak() from a to each of the times in `to`, all on one side of it."""
+        i, k = int(a * 100), np.maximum(0, (to * 100).astype(int))
+        if i >= len(self.env):   # as peak(): nothing there
+            return np.array([[self.peak(min(a, t), max(a, t)) for t in row] for row in to])
+        e_up = np.maximum.accumulate(self.env[i:i + 400])
+        e_down = np.maximum.accumulate(self.env[max(0, i - 400):i + 1][::-1])
+        return np.where(k >= i, e_up[np.clip(k - i, 0, len(e_up) - 1)], e_down[np.clip(i - k, 0, len(e_down) - 1)])
+
     def talking(self, a, b):
         """Seconds of talking in [a, b]."""
-        if not len(self.words) or b <= a:
+        if b <= a:
             return 0.0
-        return float(np.clip(np.minimum(self.words[:, 1], b) - np.maximum(self.words[:, 0], a), 0, None).sum())
+        t, i = 0.0, bisect.bisect_right(self.reach, a)
+        while i < len(self.starts) and self.starts[i] < b:
+            t += max(0.0, min(self.stops[i], b) - max(self.starts[i], a))
+            i += 1
+        return t
+
+    def talks(self, a, b):
+        """talking() for many pairs at once."""
+        lo, hi = float(a.min()), float(b.max())
+        i, j = bisect.bisect_right(self.reach, lo), bisect.bisect_left(self.starts, hi)
+        if i >= j:
+            return np.zeros(a.shape)
+        p, q = (np.array(x[i:j]).reshape(-1, *[1] * a.ndim) for x in (self.starts, self.stops))
+        return np.where(b > a, np.clip(np.minimum(q, b) - np.maximum(p, a), 0, None).sum(0), 0.0)
+
+    def tone_of(self, i):
+        """One small picture without its brightness: (picture, size, brightness)."""
+        a = self.keep[i].astype(np.float32)
+        m = a.mean()
+        x = a - m
+        return x, (x * x).sum(), float(m)
 
     def alike(self, i, j):
         """0 = different pictures, 1 = same view."""
         if not (0 <= i < self.n and 0 <= j < self.n):
             return 0.0
-        a, b = self.keep[i].astype(np.float32), self.keep[j].astype(np.float32)
-        x, y = a - a.mean(), b - b.mean()
-        c = float((x * y).sum() / (np.sqrt((x * x).sum() * (y * y).sum()) + 1e-3))
-        return max(0.0, c) * max(0.0, 1 - abs(float(a.mean() - b.mean())) / 60)
+        (x, xx, a), (y, yy, b) = self.tone_of(i), self.tone_of(j)
+        c = float((x * y).sum() / (np.sqrt(xx * yy) + 1e-3))
+        return max(0.0, c) * max(0.0, 1 - abs(a - b) / 60)
 
     def still(self, i, j):
         """Nearly the same frame: a join here can't be seen at all."""
@@ -218,7 +274,7 @@ class Seams:
         """How well frame a-1 can be followed by frame b. Returns (cost, on camera cuts?, jump 0-1)."""
         if a <= 0 or b >= self.n:
             return 0.0, True, 0.0
-        clean = (a in self.bounds) + (b in self.bounds)
+        clean = (a in self.marks) + (b in self.marks)
         jump = 0.0 if self.still(a - 1, b) else max(0.0, (self.alike(a - 1, b) - 0.75) / 0.25)
         return (2 - clean) * 2.0 + jump * 3.0, clean == 2, jump
 
@@ -227,19 +283,20 @@ class Seams:
         v = [x for i, x in enumerate(self.tune) if i * 2.5 < t - 1.5 and i * 2.5 + 5 > t - 2]
         return float(max(v)) if v else 0.0
 
+    def soft(self, x):
+        """A dissolve or fade at the camera cut x, and where the shot before it begins."""
+        shots = self.bounds
+        i = int(np.searchsorted(shots, x))
+        if not 0 < x < self.n or shots[i] != x:
+            return None, 0
+        return joins.soft(self.keep, x, self.f, int(shots[i - 1]), int(shots[i + 1]) if i + 1 < len(shots) else self.n), int(shots[i - 1])
+
     def own_edges(self, a, b, must=None):
         """The film's own dissolve or fade is never cut in half. Returns (a, b, picture blend, fade out, fade in), in frames.
         Where a fade to or from black has frames of `must` (first, end) in it, all of it goes, and the picture dims by itself."""
-        f, K, shots = self.f, self.keep, self.bounds
+        f, K = self.f, self.keep
         out = blend = dim_out = dim_in = 0
-
-        def soft(x):
-            i = int(np.searchsorted(shots, x))
-            if not 0 < x < self.n or shots[i] != x:
-                return None, 0
-            return joins.soft(K, x, f, int(shots[i - 1]), int(shots[i + 1]) if i + 1 < len(shots) else self.n), int(shots[i - 1])
-
-        (s, left), (t, _) = soft(a), soft(b)
+        (s, left), (t, _) = self.soft(a), self.soft(b)
         if s and joins.black(K, s[1]):
             a, out = min(b - 1, s[1] + 3), 1          # let it finish its fade to black
             while not joins.black(K, a) and a > s[1]:
@@ -283,31 +340,35 @@ class Seams:
         ta, tb = a / self.f, b / self.f
         if a <= 0 or b >= self.n:
             return 0.0, 0.03, 0.0
-        best = (0.0, 0.03, 99.0)
         calm = max(self.peak(ta - 0.5, ta - 0.05), self.peak(tb + 0.05, tb + 0.5)) + 3
-        for d in np.arange(-0.7, 0.701, 0.05):
-            # Sound taken from the removed part must hold no talking; talking that stays must not be lost
-            lost = (self.talking(ta, ta + d) + self.talking(tb, tb + d)) if d > 0 else (self.talking(ta + d, ta) + self.talking(tb + d, tb)) if d < 0 else 0
-            base = lost * 40 + abs(d) * 0.8
-            la, lb = self.loud(ta + d), self.loud(tb + d)
-            if d > 0:
-                base += max(0, self.loud(ta + d / 2, d / 2) - self.loud(ta - 0.3, 0.3) - 5) * 0.4
-            elif d < 0:
-                base += max(0, self.loud(tb + d / 2, -d / 2) - self.loud(tb + 0.3, 0.3) - 5) * 0.4
-            for fade in (0.03, 0.08, 0.2, 0.45, 0.9, 1.4):
-                h = fade / 2
-                cut = self.talking(ta + d - h, ta + d + h) + self.talking(tb + d - h, tb + d + h)
-                step = abs(la - lb) / (1 + 5 * fade)
-                # A scream from the removed part must not leak into a long fade
-                leak = max(0, (self.peak(ta, ta + d + h) if d + h > 0 else -90) - calm) + max(0, (self.peak(tb + d - h, tb) if d - h < 0 else -90) - calm)
-                cost = base + cut * 30 + step * 0.12 + (0.9 - min(fade, 0.9)) * 0.5 + leak * (0.02 + 0.2 * min(1, h + abs(d)))
-                if cost < best[2]:
-                    best = (round(float(d), 3), fade, cost)
-        return best
+        d, h = OFFSETS, FADES / 2
+        # Sound taken from the removed part must hold no talking; talking that stays must not be lost
+        lost = np.where(d > 0, self.talks(np.full(d.shape, ta), ta + d) + self.talks(np.full(d.shape, tb), tb + d), self.talks(ta + d, np.full(d.shape, ta)) + self.talks(tb + d, np.full(d.shape, tb)))
+        base = lost * 40 + np.abs(d) * 0.8
+        before, after = self.loud(ta - 0.3, 0.3) + 5, self.loud(tb + 0.3, 0.3) + 5
+        for i, x in enumerate(d):
+            if x > 0:
+                base[i] += max(0, self.loud(ta + x / 2, x / 2) - before) * 0.4
+            elif x < 0:
+                base[i] += max(0, self.loud(tb + x / 2, -x / 2) - after) * 0.4
+        step = np.array([abs(self.loud(ta + x) - self.loud(tb + x)) for x in d])[:, None] / (1 + 5 * FADES)
+        D = d[:, None]
+        cut = self.talks(ta + D - h, ta + D + h) + self.talks(tb + D - h, tb + D + h)
+        # A scream from the removed part must not leak into a long fade
+        leak = np.maximum(0, np.where(D + h > 0, self.peaks(ta, ta + D + h), -90) - calm) + np.maximum(0, np.where(D - h < 0, self.peaks(tb, tb + D - h), -90) - calm)
+        cost = base[:, None] + cut * 30 + step * 0.12 + (0.9 - np.minimum(FADES, 0.9)) * 0.5 + leak * (0.02 + 0.2 * np.minimum(1, h + np.abs(D)))
+        i, j = divmod(int(np.argmin(cost)), len(FADES))
+        return (round(float(d[i]), 3), float(FADES[j]), float(cost[i, j])) if cost[i, j] < 99 else (0.0, 0.03, 99.0)
 
 
 def edges(seams, a, b, reach=REACH):
     """The least noticeable way to remove at least frames [a, b)."""
+    if (a, b, reach) not in seams.near:
+        seams.near[a, b, reach] = _edges(seams, a, b, reach)
+    return seams.near[a, b, reach]
+
+
+def _edges(seams, a, b, reach):
     f, reach = seams.f, int(reach * seams.f)
     near = seams.bounds if reach == REACH else seams.bounds[(seams.bounds > 0) & (seams.bounds < seams.n)]   # a short cut by hand never swallows the start
     ins = sorted({a, max(0, a - int(0.25 * f)), *near[(near <= a) & (near >= a - reach)].tolist()})
@@ -325,10 +386,10 @@ def edges(seams, a, b, reach=REACH):
     return best[1:]
 
 
-def make(folder, info, data, found, settings):
+def make(folder, info, data, found, settings, seams=None):
     """The edit: cuts (picture and sound), silenced words, softened bangs, and how good each join is."""
     f, n = float(media.fps(info)), data["frames"]
-    seams = Seams(folder, info, data)
+    seams = seams or Seams(folder, info, data)
     gone = [x for x in found if way(x, settings) == "cut"]
     how = settings.get("word_way", "lift")
     spans = []
@@ -394,7 +455,11 @@ def make(folder, info, data, found, settings):
     hide = [(x["a"], x["b"], [x["id"]], way(x, settings)[5:]) for x in found if way(x, settings).startswith("blur")]
     veils += veil.blur(seams, hide + [(*x, w[5:]) for w in ("blur", "blur-low", "blur-off") for x in hand(w)], folder, data, settings.get("boxes", []))
     cuts, covers = lines.keep(seams, cuts, lines.hidden({"veils": veils, "evened": evened}), settings, found, lambda x: wanted(x, settings), _id)
-    inside = lambda t0, t1: any(c["a"] / f <= t0 and t1 <= c["b"] / f + 0.05 for c in cuts)
+    begins = [c["a"] / f for c in cuts]   # in order and apart, so only the last one that begins before can hold it
+
+    def inside(t0, t1):
+        i = bisect.bisect_right(begins, t0) - 1
+        return i >= 0 and t1 <= cuts[i]["b"] / f + 0.05
     lifts = [{"a": x["start"], "b": x["end"], "ids": [x["id"]], "text": x["text"], "what": [x["what"]], "sure": x["sure"]} for x in gone if x["kind"] == "word" and how != "cut" and not inside(x["start"], x["end"])]
     lifts += [{"a": m["a"], "b": m["b"], "ids": [m["id"]], "text": "", "what": [], "sure": 1} for m in settings.get("mine", []) if m["way"] == "mute" and m["a"] * f < n]
     lifts += [{"a": x["a"] / f, "b": x["b"] / f, "ids": [x["id"]], "text": "", "what": [], "sure": 1} for x in found if x["kind"] == "scene" and way(x, settings) == "mute" and not inside(x["a"] / f, x["b"] / f)]

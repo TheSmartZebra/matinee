@@ -19,6 +19,22 @@ const T = {
     keys: "Keys: C cut, K keep, B blur, M no voices, L calmer, S even out flashing, U undo, left and right arrow, space plays.",
     noPreview: "The preview couldn’t be shown. You can still choose.", making: "Getting the preview…", failed: "That choice wasn’t saved. Try again.",
   },
+  scenes: {
+    head: "Scenes", limits: "What goes", part: "Picture or sound", all: "All", picture: "Picture", sound: "Sound", both: "Picture and sound", mix: "Your own mix", which: "Which scenes", yours: "Yours", noYours: "What you cut, keep or change by hand is listed here.",
+    back: "Leave it to the limits", peek: "This scene as it is in the film, whatever you chose", add: "Add your own cut",
+  },
+  goes: {   // what goes, in six rows
+    rows: { words: "Language", Romance: "Romance and nudity", Violence: "Violence", Scary: "Scary", Substances: "Alcohol and drugs", More: "More" },
+    levels: { 0: "Keep", 2: "Only the strongest", 3: "Most", 4: "All" }, extreme: "Only the most extreme", mixed: "Mixed", as: age => `As for ${age}`, how: what => `How much of ${what} goes`,
+    none: "None in this film", count: (n, go) => `${n} found, ${go} ${go === 1 ? "goes" : "go"}`, times: n => `${n}×`, not: n => `Not in this film (${n})`, own: "Your own words", second: " · needs a second look",
+    sound: "Sound", picture: "Picture", changed: age => `${age}, with your own changes.`, back: age => `Back to ${age}`,
+    save: "Save as my usual settings", saving: "New films begin with these. Films you already opened stay as they are.", saved: "Saved. New films begin with these settings.",
+  },
+  lead: { open: "Lead time", picture: "Before a picture", sound: "Before a sound", after: "Goes on after", sec: n => `${n} s` },
+  film: {
+    open: "More", head: "About this film", todo: "More to do with this film", summary: "One page to print, with what goes and what stays", second: "Second look", off: "Off", settings: "Text size, language, phone and TV, and more",
+    flash: n => `${n} ${n === 1 ? "place flashes" : "places flash"} strongly`, foreign: "Words were not all checked", asks: "Matinee has a question", some: n => `${n} ${n === 1 ? "join" : "joins"} may show a little`,
+  },
   half: { ask: "Phrases like “oh my God”", all: "Take out the whole phrase", half: "Keep “oh my”, take out “God”" },
   ways: {   // what else can happen to a scene
     blur: "Blur", blurNote: "It stays, with the picture hidden behind a heavy blur", blurred: "Blurred now",
@@ -37,7 +53,7 @@ const T = {
     film: "The edited film", full: "Full screen", altered: "This film is altered from what its director or copyright holder intended.",
     failed: "The film can’t be shown right now.", cant: "This browser can’t play the film. Try another one, such as Chrome, Firefox or Safari.", lost: "Lost the connection to Matinee. Trying again…",
   },
-  side: { checked: "How this film was checked", more: "More to do with this film" },
+  side: { checked: "How this film was checked" },
   kodi: {
     save: "Save Kodi skip list", what: "A skip list Kodi can use with your original, so no copy is made", saved: "Skip list saved", again: "Replace the skip list?",
     fits: "Kodi uses it by itself when it plays the original film. It skips and silences, but it can’t soften bangs or make scenes calmer. Scenes you chose to blur, flashing lights you chose to soften and lines you kept from a cut are skipped, and words known only from the subtitles are silenced at a guessed moment.",

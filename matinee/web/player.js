@@ -4,7 +4,7 @@
 let deck = [], live = 0, cross = null, beat = null, tone = null, held = -1, told = false;
 const vid = () => deck[live];
 const spare = () => deck[1 - live];
-const filtering = () => !!(film && film.plan && !clipMode && watch === "edited");
+const filtering = () => !!(film && film.plan && !clipMode && !peek && watch === "edited");
 const alone = () => deck.length < 2 || document.pictureInPictureElement || deck.includes(document.fullscreenElement || document.webkitFullscreenElement);   // only one player can be seen then
 const UNSEEN = .01;   // behind the other player
 const TWO = !!window.chrome || /^Mac/.test(navigator.platform);   // tried in Chromium's family and in the Mac's window; WebKitGTK lets the second player show old pictures for a moment

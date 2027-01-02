@@ -3,6 +3,7 @@
 Nothing here changes an edit. It only reads what the scan already knows (words with times, shots, findings, the plan)
 and says what a parent may want to know before making the film. Every claim it makes can be checked: it quotes the film.
 """
+import functools
 import re
 
 import numpy as np
@@ -20,7 +21,20 @@ i've idea if important in inside instead into is isn't it it'd it'll it's its it
 HARSH = {"killing", "torture", "blood", "fighting", "weapons", "monsters", "peril", "screaming", "war", "sex", "nudity", "selfharm", "drugs"}   # not "horror": a spooky mood alone is no reason to advise against a film
 
 
+_said = (None, None, [])
+
+
 def lines(data, pause=0.9, most=26):
+    global _said   # asked again after every change, and the same until the next scan
+    words, cues, out = _said
+    if words is not data["words"] or cues is not data.get("cues") or (pause, most) != (0.9, 26):
+        out = _lines(data, pause, most)
+        if (pause, most) == (0.9, 26):
+            _said = data["words"], data.get("cues"), out
+    return out
+
+
+def _lines(data, pause, most):
     """What is said, as [start, end, text]. Written subtitles are better than hearing, where the film has them."""
     clean = lambda t: re.sub(r"\s+", " ", re.sub(r"<[^>]+>|\{[^}]+\}|\([^)]*\)|\[[^\]]*\]|♪|^\s*-", " ", t)).strip()
     cues = [[a, b, clean(t)] for a, b, t in data.get("cues", [])]
@@ -111,9 +125,13 @@ MOST = 6         # so many at most; the longest come first
 
 def removed(settings):
     """Is a line free of every word the person doesn't want to meet?"""
+    return _free(frozenset({w for w, on in settings["words"].items() if on} | {"custom"}), tuple(settings.get("own_words", [])))
+
+
+@functools.lru_cache(8)
+def _free(kinds, own):
     from .render import hush
-    kinds = {w for w, on in settings["words"].items() if on} | {"custom"}
-    return lambda text: hush(text, kinds, settings.get("own_words", [])) == text
+    return functools.lru_cache(20000)(lambda text: hush(text, kinds, own) == text)
 
 
 def cards(data, plan, f, clean=lambda text: True, heard=()):
@@ -123,8 +141,11 @@ def cards(data, plan, f, clean=lambda text: True, heard=()):
     for a, b, lost, cuts in gaps(plan, f):
         if lost < min(WORTH, max(20, 0.03 * plan["total"])):
             continue
-        said = [x for x in talk if x[0] < b and x[1] > a and inside(x, gone) >= 0.5]
-        out.append({"a": round(a, 1), "b": round(b, 1), "gone": round(lost, 1), "cuts": [c["id"] for c in cuts], "said": best_line([x for x in said if clean(x[2]) and not any(w["start"] < x[1] and w["end"] > x[0] for w in heard)])})
+        said = [x for x in talk if x[0] < b and x[1] > a]
+        near = [g for g in gone if g[1] > min(x[0] for x in said) and g[0] < max(x[1] for x in said)] if said else []
+        said = [x for x in said if inside(x, near) >= 0.5]
+        loud = [w for w in heard if w["start"] < max(x[1] for x in said) and w["end"] > min(x[0] for x in said)] if said else []
+        out.append({"a": round(a, 1), "b": round(b, 1), "gone": round(lost, 1), "cuts": [c["id"] for c in cuts], "said": best_line([x for x in said if clean(x[2]) and not any(w["start"] < x[1] and w["end"] > x[0] for w in loud)])})
     return sorted(out, key=lambda x: -x["gone"])[:MOST]
 
 
@@ -158,11 +179,12 @@ def measure(data, found, plan, f, wanted, settings, clean=lambda text: True):
         half = x
         if run >= sum(stay) / 2:
             break
-    hours = plan["total"] / 3600
+    hours, goes = plan["total"] / 3600, set(plan.get("gone", ()))
+    lost = {x.get("line") for x in found if x["id"] in goes}
     return {"stays": plan["keep"] / plan["total"], "strong": float(strong.mean()), "parts": sum(strong[int(i * tenth):int((i + 1) * tenth)].mean() > 0.02 for i in range(10)),
             "grim": len(grim), "grim_hour": len(grim) / hours, "grim_parts": len({int(x["start"] * f / tenth) for x in grim}), "cuts": len(plan["cuts"]), "cuts_hour": len(plan["cuts"]) / hours, "piece": half, "pieces": len(stay),
             "examples": [(x["name"], x["a"] / f) for x in sorted(longest.values(), key=lambda x: x["a"] - x["b"])[:3]],
-            "line": next((x["line"] for x in sorted(grim, key=lambda x: abs(len(x["line"].split()) - 9)) if clean(x["line"]) and not any(y["id"] in plan.get("gone", ()) and y.get("line") == x["line"] for y in found)), "")}
+            "line": next((x["line"] for x in sorted(grim, key=lambda x: abs(len(x["line"].split()) - 9)) if x["line"] not in lost and clean(x["line"])), "")}
 
 
 # Set on five films (Big Buck Bunny, Sintel, Tears of Steel, Night of the Living Dead, Spring) and then tried on others.

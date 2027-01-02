@@ -45,7 +45,7 @@ def facts(m):
     cut = lambda x: any(c["a"] <= x["a"] and x["b"] <= c["b"] + 0.05 * f for c in p["cuts"])   # within limits, but it lies in something that goes
     left = [x for x in m.found if x["id"] not in gone and not cut(x)]
     asked = len(m.folder.read("review.json", {}))
-    ways = {x["id"]: plan.way(x, m.settings) for x in m.found}
+    ways = {x["id"]: plan.way(x, m.used()) for x in m.found}
     other = {k: sum(w.startswith(k) for w in ways.values()) + sum(x["way"].startswith(k) for x in m.settings["mine"]) for k in ("mute", "blur", "calm", "soften")}
     low = [x for x in left if x["kind"] != "word" and x.get("strength", 0) == 1]
     about = m.story or {}
