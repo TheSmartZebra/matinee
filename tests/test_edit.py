@@ -259,6 +259,7 @@ class Words(unittest.TestCase):
         self.assertEqual(self.hits("Look a clown and clowns", ["clown*"]), [("custom", "clown"), ("custom", "clowns")])
         self.assertEqual(self.hits("Don't look", ["don’t"]), [("custom", "don't")])
 
+    @unittest.skipUnless((media.models() / "ced.csv").exists(), "needs the sound model's list of sounds (python pack/build.py fetches it)")
     def test_every_setting_exists(self):
         for p in catalog.PRESETS.values():
             self.assertEqual(set(p["scenes"]), set(catalog.SCENES))

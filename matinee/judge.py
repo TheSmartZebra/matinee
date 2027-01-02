@@ -6,6 +6,7 @@ lines being said and the names of sounds are sent; never the film itself.
 import base64
 import concurrent.futures as cf
 import http.client
+import ipaddress
 import io
 import json
 import re
@@ -146,14 +147,68 @@ def parse(text, pick):
 
 # --- ways to ask ---
 
-def _http(url, headers, body, timeout=120):
-    u = urllib.parse.urlsplit(url)
-    if u.scheme != "https" and u.hostname not in ("localhost", "127.0.0.1", "::1") and any(k.lower() in ("authorization", "x-api-key") for k in headers):
+class AtHome(Refused):
+    """An unencrypted address on the home network, which needs the person's yes first."""
+    def __init__(self, url):
+        super().__init__("This address isn't encrypted. Allow it once in the window, or choose another second look.")
+        self.url = url
+
+
+HOME = [ipaddress.ip_network(x) for x in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "fe80::/10")]
+
+
+def reach(url, key=False, allowed=False):
+    """Where an address leads: nothing for https, else the very addresses to connect to. Refuses, before anything is sent,
+    whatever would cross the internet unencrypted, and a key that would cross the home network that way."""
+    try:
+        u = urllib.parse.urlsplit(url)
+        host, port = u.hostname, u.port or 80
+    except ValueError:
+        host = None
+    if not host or u.scheme not in ("http", "https"):
+        raise Refused("Type the whole address, with https:// in front.")
+    if u.scheme == "https":
+        return None
+    try:
+        at = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError):
+        raise RuntimeError(f"Nothing answered at {host}. Check the address and your internet connection.") from None
+    ips = [ipaddress.ip_address(x[4][0].split("%")[0]) for x in at]
+    ips = [getattr(ip, "ipv4_mapped", None) or ip for ip in ips]
+    if all(ip.is_loopback for ip in ips):
+        return at
+    if not all(ip.is_loopback or any(ip in n for n in HOME) for ip in ips):
+        raise Refused("This address needs https. Without it, others on the internet could see the stills and lines.")
+    if key:
         raise Refused("Matinee won't send a key over an unprotected http address.")
-    c = (http.client.HTTPSConnection(u.netloc, timeout=timeout, context=media.trust()) if u.scheme == "https" else http.client.HTTPConnection(u.netloc, timeout=timeout))
+    if not allowed:
+        raise AtHome(url)
+    return at
+
+
+def _line(at, timeout):
+    for family, kind, proto, _, where in at:
+        s = socket.socket(family, kind, proto)
+        try:
+            s.settimeout(timeout)
+            s.connect(where)
+            return s
+        except OSError as e:
+            s.close()
+            fault = e
+    raise fault
+
+
+def _http(url, headers, body, timeout=120, allowed=False):
+    """One question, one answer. A redirect is never followed."""
+    at, u = reach(url, any(k.lower() in ("authorization", "x-api-key") for k in headers), allowed), urllib.parse.urlsplit(url)
+    c = http.client.HTTPSConnection(u.hostname, u.port, timeout=timeout, context=media.trust()) if at is None else http.client.HTTPConnection(u.hostname, u.port, timeout=timeout)
     try:
         try:
-            c.connect()
+            if at is None:
+                c.connect()
+            else:
+                c.sock = _line(at, timeout)   # the addresses that were looked at, not whatever the name leads to a moment later
         except OSError:
             raise RuntimeError(f"Nothing answered at {u.netloc}. Check the address and your internet connection.") from None
         c.request("POST" if body is not None else "GET", u.path + ("?" + u.query if u.query else ""), json.dumps(body) if body is not None else None, {"content-type": "application/json", **headers})
@@ -203,20 +258,21 @@ class OpenAI:
     """OpenAI, Gemini, Ollama, LM Studio, OpenRouter and llama.cpp all speak this."""
     workers, brief = 4, brief()
 
-    def __init__(self, key, model, url, extra=None, workers=4):
+    def __init__(self, key, model, url, extra=None, workers=4, allowed=False):
+        self.allowed = allowed
         self.head, self.model, self.url, self.extra, self.workers = ({"authorization": f"Bearer {key}"} if key else {}), model, url.rstrip("/"), extra or {}, workers
 
     def ask(self, jpeg, text):
         r = _http(self.url + "/chat/completions", self.head, {"model": self.model, **self.extra, "messages": [{"role": "system", "content": self.brief[0]}, {"role": "user", "content": [
             {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()}}, {"type": "text", "text": text}]}],
-            **({} if getattr(self, "short", False) else {"response_format": {"type": "json_schema", "json_schema": {"name": "review", "strict": True, "schema": self.brief[1]}}})}, 300)
+            **({} if getattr(self, "short", False) else {"response_format": {"type": "json_schema", "json_schema": {"name": "review", "strict": True, "schema": self.brief[1]}}})}, 300, self.allowed)
         c = r["choices"][0]
         if c["message"].get("refusal") or c.get("finish_reason") == "content_filter":
             raise Declined
         return c["message"].get("content") or ""
 
     def models(self):
-        return [m["id"].removeprefix("models/") for m in _http(self.url + "/models", self.head, None, 20)["data"]]
+        return [m["id"].removeprefix("models/") for m in _http(self.url + "/models", self.head, None, 20, self.allowed)["data"]]
 
 
 def claude_path():
@@ -308,7 +364,8 @@ class Local(OpenAI):
         self.log.close()
 
 
-def connect(kind, key="", model="", url=""):
+def connect(kind, key="", model="", url="", allowed=""):
+    """`allowed`: the one unencrypted address at home that the person said yes to."""
     p = PROVIDERS[kind]
     if kind == "local":
         return Local()
@@ -319,7 +376,7 @@ def connect(kind, key="", model="", url=""):
     model = model or p["model"]
     if kind == "anthropic":
         return Anthropic(key, model, p["url"])
-    return OpenAI(key, model, (url if kind == "custom" and url else p["url"]))
+    return OpenAI(key, model, (url if kind == "custom" and url else p["url"]), allowed=kind == "custom" and bool(url) and url == allowed)
 
 
 def worth_asking(beat, found, f, depth):

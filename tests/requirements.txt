@@ -1,0 +1,9 @@
+# What the tests need, in the versions Matinee ships. faster-whisper also asks for av and huggingface_hub.
+numpy==2.2.6
+pillow==13.0.0
+tokenizers==0.23.3
+ctranslate2==4.9.5
+faster-whisper==1.2.1
+onnxruntime==1.32.0
+tqdm==4.70.2
+certifi==2026.11.20

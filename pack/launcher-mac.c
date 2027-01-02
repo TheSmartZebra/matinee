@@ -26,6 +26,7 @@ int main(int argc, char **argv) {
     setenv("PYTHONNOUSERSITE", "1", 1);
     setenv("PYTHONDONTWRITEBYTECODE", "1", 1);
     setenv("PYTHONUTF8", "1", 1);
+    setenv("ORT_DISABLE_TELEMETRY", "1", 1);
     snprintf(buf, sizeof buf, "%s/" ARCH "/python/lib/libpython3.12.dylib", res);
     void *lib = dlopen(buf, 10);                                  /* RTLD_NOW | RTLD_GLOBAL */
     int (*run)(int, char **) = lib ? (int (*)(int, char **))dlsym(lib, "Py_BytesMain") : 0;

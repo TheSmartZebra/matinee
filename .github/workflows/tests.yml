@@ -1,0 +1,27 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1   # v6
+        with:
+          python-version: "3.12"
+      - run: pip install -r tests/requirements.txt
+      - name: ffmpeg, the one Matinee ships
+        run: |
+          python -c "import sys; sys.path.insert(0, 'pack'); import build; build.fetch(*build.TUX_PARTS['ffmpeg.txz'], build.CACHE / 'ffmpeg.txz')"
+          mkdir ~/ffmpeg
+          tar -xf pack/cache/ffmpeg.txz -C ~/ffmpeg --strip-components=1
+          echo ~/ffmpeg/bin >> "$GITHUB_PATH"
+      # the big models aren't here, so tests that need them are skipped and say why
+      - run: python -m unittest discover -v -s tests -t .

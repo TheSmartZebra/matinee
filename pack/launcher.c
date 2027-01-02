@@ -689,6 +689,7 @@ static int help(void) {
 }
 
 int WINAPI wWinMain(HINSTANCE me, HINSTANCE none, PWSTR args, int show) {
+    SetEnvironmentVariableW(L"ORT_DISABLE_TELEMETRY", L"1");
     DWORD n = GetModuleFileNameW(NULL, dir, 32000);
     if (!n || n >= 32000) return 1;
     *wcsrchr(dir, L'\\') = 0;

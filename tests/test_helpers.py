@@ -7,10 +7,11 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 
-from matinee import judge, plan
+from matinee import app, judge, plan
 
 ANSWER = json.dumps({"about": "Two people fight", "found": [{"what": "fighting", "strength": 3, "stills": [1, 2], "why": "punches"}]})
 
@@ -74,9 +75,83 @@ class Helpers(unittest.TestCase):
             judge.OpenAI("k", "m", self.url).ask(b"x", "t")
         self.assertNotIsInstance(e.exception, judge.Refused)
 
+    def leads(self, *ips):
+        """As if every name led to these addresses."""
+        return mock.patch.object(judge.socket, "getaddrinfo", lambda host, port, **k: [(10 if ":" in i else 2, 1, 6, "", (i, port)) for i in ips])
+
+    def test_where_an_address_leads(self):
+        for url in ("http://localhost:1/v1", "http://LOCALHOST:1", "http://127.0.0.1:1", "http://127.8.9.1:1", "http://[::1]:1"):
+            self.assertTrue(judge.reach(url, key=True), url)
+        self.assertIsNone(judge.reach("HTTPS://example.com/v1", key=True))
+        for ip in ("10.1.2.3", "172.16.0.1", "172.31.255.1", "192.168.1.5", "fd00::5", "fe80::1%eth0", "::ffff:192.168.1.5"):
+            with self.leads(ip):
+                with self.assertRaises(judge.AtHome):
+                    judge.reach("http://pc:11434/v1")
+                with self.assertRaisesRegex(judge.Refused, "send a key"):
+                    judge.reach("http://pc:11434/v1", key=True, allowed=True)
+                self.assertTrue(judge.reach("http://pc:11434/v1", allowed=True))
+        tricks = ["http://localhost.example.com/v1", "http://localhost@example.com/v1", "http://127.0.0.1@example.com", "HTTP://EXAMPLE.COM", "http://192.168.1.5.example.com"]
+        for ips in (("93.184.216.34",), ("192.168.1.5", "93.184.216.34"), ("172.32.0.1",), ("192.169.0.1",), ("2606:2800::1",), ("::ffff:93.184.216.34",), ("0.0.0.0",)):
+            for url in tricks:
+                with self.leads(*ips), self.assertRaisesRegex(judge.Refused, "needs https"):
+                    judge.reach(url, allowed=True)
+        for url in ("", "localhost:11434/v1", "ftp://localhost", "http://", "http://[::1", "http://localhost:99999"):
+            with self.assertRaisesRegex(judge.Refused, "whole address"):
+                judge.reach(url)
+
+    def test_nothing_is_sent_before_the_yes(self):
+        """The pretend provider stands for a computer at home: it is counted as one for this test."""
+        home = self.url.replace("127.0.0.1", "pc")
+        real = judge.socket.getaddrinfo
+        with mock.patch.object(judge.socket, "getaddrinfo", lambda host, *a, **k: real("127.0.0.1", *a, **k)), mock.patch.object(judge.ipaddress.IPv4Address, "is_loopback", False), \
+                mock.patch.object(judge, "HOME", [judge.ipaddress.ip_network("127.0.0.0/8")]):
+            with self.assertRaises(judge.AtHome):
+                judge.connect("custom", "", "m", home, "http://another").ask(b"x", "t")
+            with self.assertRaisesRegex(judge.Refused, "send a key"):
+                judge.connect("custom", "k", "m", home, home).ask(b"x", "t")
+            self.assertEqual(Fake.seen, [])
+            _, head, _ = self.check(judge.connect("custom", "", "m", home, home))
+            self.assertEqual(head["Host"], home.removeprefix("http://"))
+
+    def test_a_redirect_is_not_followed(self):
+        Fake.reply = (307, {"error": "elsewhere"})
+        with self.assertRaises(RuntimeError):
+            judge.OpenAI("", "m", self.url).ask(b"x", "t")
+        self.assertEqual(len(Fake.seen), 1)
+
+    def test_settings_ask_and_an_old_setting_asks_once(self):
+        was = dict(app.APP)
+        try:
+            with tempfile.TemporaryDirectory() as t, mock.patch.object(app.media, "ROOT", Path(t)), mock.patch.object(app, "load_key", lambda k: ""), mock.patch.object(app, "about", dict), self.leads("192.168.1.5"):
+                mine = {"provider": "custom", "model": "m", "url": "http://pc:1/v1"}
+                with self.assertRaises(judge.AtHome):
+                    app.post("app", mine)
+                with self.assertRaises(judge.AtHome) as e:   # "Try it"
+                    app.post("test", mine)
+                self.assertEqual(e.exception.url, mine["url"])
+                self.assertNotEqual(app.APP["url"], mine["url"])
+                app.post("home-http", {"url": mine["url"]})
+                app.post("app", mine)
+                self.assertEqual(app.APP["url"], mine["url"])
+                with self.assertRaises(judge.AtHome):
+                    app.post("app", {**mine, "url": "http://other:1/v1"})
+                app.APP.update(home_http="")   # as 1.0.0 left it
+                m = mock.Mock(info={"aindex": None, "audio": []}, id="x")
+                with mock.patch.object(app.JOBS, "start") as start:
+                    with self.assertRaises(judge.AtHome) as e:
+                        app.start_scan(m, only_review=True)
+                    start.assert_not_called()
+                    app.post("home-http", {"url": e.exception.url})
+                    app.start_scan(m, only_review=True)
+                    start.assert_called_once()
+        finally:
+            app.APP.clear()
+            app.APP.update(was)
+
     def test_no_key_over_plain_http(self):
-        with self.assertRaisesRegex(judge.Refused, "unprotected"):
-            judge.OpenAI("k", "m", "http://example.com/v1").ask(b"x", "t")
+        for key in ("k", ""):
+            with self.leads("93.184.216.34"), self.assertRaisesRegex(judge.Refused, "needs https"):
+                judge.OpenAI(key, "m", "http://example.com/v1").ask(b"x", "t")
 
 
 class Client:

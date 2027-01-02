@@ -13,7 +13,7 @@ Makes a family version of a film you own. Matinee watches and listens to the who
 - **Ten minutes first**: try your limits on a short stretch before the whole film.
 - **For parents**: a one-page summary to print, subtitles without the removed words, and a skip list for Kodi.
 - **Rough guides**: says when so much would go that the film is probably not for that age, and lists the biggest gaps. Both can be wrong, and saying nothing is no approval.
-- **Private**: it all runs on your computer. A more careful second look can use a free model on your computer, your Claude Code sign-in, or an Anthropic, OpenAI, Gemini or compatible key. Only an online second look sends anything about your films: small still pictures and lines of dialogue. Apart from that, Matinee goes online only to ask for the number of the newest version, and to fetch the optional on-device second look if you choose it.
+- **Private**: it all runs on your computer. A more careful second look can use a free model on your computer, your Claude Code sign-in, or an Anthropic, OpenAI, Gemini or compatible key. Only an online second look sends anything about your films: small still pictures and lines of dialogue. Apart from that, Matinee itself goes online only to ask for the number of the newest version, and to fetch the optional on-device second look if you choose it. Its window is a browser part: Microsoft WebView2 on Windows, and on Linux the Chromium-type browser you have. These may contact their makers (Microsoft, Google) by themselves, for updates or settings for example. Matinee switches off what it can and gives them nothing about your films.
 
 ## Install
 
@@ -24,6 +24,8 @@ Makes a family version of a film you own. Matinee watches and listens to the who
 | Linux, 64-bit | [Matinee-linux.run](https://github.com/TheSmartZebra/matinee/releases/latest/download/Matinee-linux.run) | Run `sh Matinee-linux.run`; no root needed. `--uninstall` removes it |
 
 Both warnings appear because the files aren't signed with a paid certificate. Everything needed is inside the file, and it takes about 5 GB of space in all. Matinee opens in its own window. On Windows that uses WebView2, which is part of Windows 11 and nearly every Windows 10; on Linux, an installed Chromium-type browser or WebKitGTK. The on-device second look is a separate 3.4 GB download, offered in the app.
+
+To check a download, compare it with `SHA256SUMS` from the [same page](https://github.com/TheSmartZebra/matinee/releases/latest): `certutil -hashfile MatineeSetup.exe SHA256` on Windows, `shasum -a 256 Matinee.dmg` on a Mac, `sha256sum -c --ignore-missing SHA256SUMS` on Linux.
 
 ## Good to know
 
@@ -46,4 +48,11 @@ Both warnings appear because the files aren't signed with a paid certificate. Ev
     python pack/build.py linux
     python pack/build.py mac      # then pack/stage-mac/make-dmg.sh on a Mac
 
-Tests: `python -m unittest discover -s tests -t .`. MIT licence; parts by others are listed in `THIRD-PARTY.md`.
+Tests, as tried on Ubuntu 24.04 with Python 3.12:
+
+    pip install -r tests/requirements.txt
+    python -m unittest discover -s tests -t .
+
+They also need `ffmpeg` 8 (with Ubuntu's own 6.1 some sound and colour checks fail) and, for a few, `node`. Tests for which something is missing say so and are skipped.
+
+MIT licence; parts by others are listed in `THIRD-PARTY.md`.

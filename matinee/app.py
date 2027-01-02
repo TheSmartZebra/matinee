@@ -366,7 +366,7 @@ JOBS = Jobs()
 
 def plain(e):
     """Words a parent can use, in place of an operating system's error."""
-    if isinstance(e, RuntimeError):
+    if isinstance(e, (RuntimeError, judge.Refused)):
         return str(e)
     if isinstance(e, PermissionError):
         return "You don't have permission to do that there."
@@ -385,7 +385,7 @@ SWITCHES = {"captions": False, "learn": True, "updates": True}   # what the page
 
 
 def load_app():
-    first = {"provider": "local" if judge.local_files() else "none", "models": {}, "url": "", "depth": "balanced", "seen_note": False, "text": 100, "language": "", **SWITCHES}
+    first = {"provider": "local" if judge.local_files() else "none", "models": {}, "url": "", "home_http": "", "depth": "balanced", "seen_note": False, "text": 100, "language": "", **SWITCHES}
     try:
         return {**first, **json.loads((media.ROOT / "app.json").read_text("utf8"))}
     except (OSError, ValueError, TypeError):
@@ -409,7 +409,17 @@ def needs_model(k, model):
 def client():
     k = APP["provider"]
     needs_model(k, APP["models"].get(k, ""))
-    return judge.connect(k, load_key(k), APP["models"].get(k, ""), APP["url"])
+    return judge.connect(k, load_key(k), APP["models"].get(k, ""), APP["url"], APP["home_http"])
+
+
+def address(url, key):
+    """Refuses an address nothing may be sent to. One that doesn't answer now may be right later."""
+    try:
+        judge.reach(url or judge.PROVIDERS["custom"]["url"], bool(key), url == APP["home_http"])
+    except judge.Refused:
+        raise
+    except RuntimeError:
+        pass
 
 
 def go_through(m, track, tick, stop):
@@ -452,6 +462,9 @@ def start_scan(m, only_review=False, track=None):
     stages = ([] if only_review else list(scan.STAGES)) + ([("review", "A careful second look", 1.0)] if using else [])
     if only_review and not using:
         raise RuntimeError("Choose who does the second look first.")
+
+    if APP["provider"] == "custom":
+        address(APP["url"], load_key("custom"))   # a question to the person belongs before an hour of work, not after it
 
     def work(job):
         m.edit()   # notes down what each Keep and Remove is about, before the findings change
@@ -726,6 +739,8 @@ def post(path, b):
     if path == "app":
         k = b.get("provider")
         needs_model(k, str(b.get("model", APP["models"].get(k, ""))).strip())   # before anything is saved
+        if k == "custom" and "url" in b:
+            address(str(b["url"]).strip()[:300], b.get("key") or load_key(k))
         if b.get("provider") in (*judge.PROVIDERS, "none"):
             APP["provider"] = b["provider"]
         if b.get("depth") in ("balanced", "thorough"):
@@ -739,6 +754,10 @@ def post(path, b):
         APP["seen_note"] = bool(b.get("seen_note", APP.get("seen_note")))
         save_app()
         return about()
+    if path == "home-http":   # the person's yes to this one address
+        APP["home_http"] = str(b["url"]).strip()[:300]
+        save_app()
+        return {}
     if path == "unlearn":
         LEARN.forget()
         return about()
@@ -765,7 +784,10 @@ def post(path, b):
             raise RuntimeError("Choose one first.")
         if k == "local":
             return {"ok": bool(judge.local_files())}
-        c = judge.connect(k, str(b.get("key") or "").strip() or load_key(k), str(b.get("model") or "").strip(), str(b.get("url") or "").strip())
+        secret, url = str(b.get("key") or "").strip() or load_key(k), str(b.get("url") or "").strip()[:300]
+        if k == "custom":
+            address(url, secret)   # asks about the address as it was typed, not about a page below it
+        c = judge.connect(k, secret, str(b.get("model") or "").strip(), url, APP["home_http"])
         names = c.models()
         if k == "claude-code":
             from PIL import Image
@@ -1021,7 +1043,7 @@ class Handler(Answers):
                 except Exception as e:
                     if not isinstance(e, (RuntimeError, judge.Refused, KeyError, OSError)):
                         traceback.print_exc()
-                    got[:] = {"error": plain(e), "failed": True}, 400
+                    got[:] = {"error": plain(e), "failed": True, **({"home": e.url} if isinstance(e, judge.AtHome) else {})}, 400
             if path not in ("pick", "clip", "box", "lost"):
                 work()
                 return self._json(*got)

@@ -3,6 +3,7 @@
 #   sh Matinee-linux.run              install or update
 #   sh Matinee-linux.run --uninstall  remove the program (films and choices stay)
 set -eu
+export ORT_DISABLE_TELEMETRY=1 DO_NOT_TRACK=1   # a bundled library would report to its maker when the new copy is tried
 usage() {
     echo "Matinee @VERSION@ for Linux"
     echo "  sh Matinee-linux.run              install or update, in $HOME/.local/opt/matinee"

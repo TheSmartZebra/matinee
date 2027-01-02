@@ -65,6 +65,7 @@ const T = {
     again: "See on a short stretch how your limits work out. The result you have stays.", from: "From (hours:minutes:seconds)", start: "Try ten minutes", go: "Go through these ten minutes",
     only: "A try of ten minutes", comes: "Change what you like. Your limits and choices are used for the whole film.", whole: "Go on to the whole film", tried: "You have tried ten minutes of this film. What you chose there comes along.",
   },
+  plainHome: ["Use this address?", "This connection isn’t encrypted. Others on your home network could see the stills and lines it sends.", "Use it", "Cancel"],   // asked once for each such address
   home: {   // the page on a paired phone or TV
     pair: "Pair this device", how: "On the computer, open Matinee, choose Settings, then “Phone and TV at home”, and add a device. Type the six digits it shows.",
     code: "Code", go: "Pair", wrong: "That code doesn’t fit, or it is too old. Ask for a new one on the computer.",

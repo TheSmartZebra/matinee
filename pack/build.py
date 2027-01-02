@@ -21,6 +21,7 @@ from pathlib import Path
 
 import pack
 
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"   # for the tools this starts as well
 HERE = Path(__file__).resolve().parent
 APP, CACHE, STAGE, TUX, DIST = HERE.parent, HERE / "cache", HERE / "stage", HERE / "stage-linux", HERE.parent / "dist"
 HF, GH = "https://huggingface.co", "https://github.com"
@@ -296,11 +297,11 @@ def linux():
     slim(TUX / "python", *(TUX / "python/lib").glob("libpython*"))   # the program itself has all of Python in it
     libraries(TUX / "lib", [*WHEELS, *TUX_WHEELS], "--python", python, "--python-platform", "x86_64-manylinux_2_28")
     launcher = TUX / "matinee.sh"
-    launcher.write_text('#!/bin/sh\n# Starts Matinee with its own Python and libraries.\nhere=$(dirname "$(readlink -f "$0")")\nPYTHONPATH="$here:$here/lib" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 exec "$here/python/bin/python3.12" -P -X utf8 -m matinee "$@"\n')
+    launcher.write_text('#!/bin/sh\n# Starts Matinee with its own Python and libraries.\nhere=$(dirname "$(readlink -f "$0")")\nORT_DISABLE_TELEMETRY=1 PYTHONPATH="$here:$here/lib" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 exec "$here/python/bin/python3.12" -P -X utf8 -m matinee "$@"\n')
     launcher.chmod(0o755)
     env = {"PYTHONPATH": str(TUX / "lib"), "PATH": "/usr/bin", "PYTHONDONTWRITEBYTECODE": "1"}
     wrapper = CACHE / "run-python"
-    wrapper.write_text(f'#!/bin/sh\nPYTHONPATH="{env["PYTHONPATH"]}" PYTHONDONTWRITEBYTECODE=1 exec "{python}" "$@"\n')
+    wrapper.write_text(f'#!/bin/sh\nORT_DISABLE_TELEMETRY=1 PYTHONPATH="{env["PYTHONPATH"]}" PYTHONDONTWRITEBYTECODE=1 exec "{python}" "$@"\n')
     wrapper.chmod(0o755)
     finish(TUX, str(wrapper))
     DIST.mkdir(exist_ok=True)

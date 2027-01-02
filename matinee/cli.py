@@ -41,7 +41,7 @@ def work(o):
         scan.scan(m.folder, m.info, progress=tick)
         m._load()
     if o.review != "none":
-        judge.review(m.folder, m.info, m.data, m.quick, judge.connect(o.review, app.load_key(o.review), app.APP["models"].get(o.review, ""), app.APP["url"]), "thorough" if o.thorough else "balanced", progress=lambda x, n="": tick("review", x))
+        judge.review(m.folder, m.info, m.data, m.quick, judge.connect(o.review, app.load_key(o.review), app.APP["models"].get(o.review, ""), app.APP["url"], app.APP["home_http"]), "thorough" if o.thorough else "balanced", progress=lambda x, n="": tick("review", x))
         m.found = m.plan = None
     m.edit()
     s = {**m.settings, "preset": o.age, "scenes": p["scenes"], "words": p["words"]}   # for this run only: the choices made in the window stay

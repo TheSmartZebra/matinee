@@ -2376,3 +2376,29 @@ fr Recherche…
 = You have tried ten minutes of this film. What you chose there comes along.
 es Ya has probado diez minutos de esta película. Lo que elegiste allí se conserva.
 fr Vous avez essayé dix minutes de ce film. Vos choix y sont repris.
+
+# --- a second look over an address of one's own ---
+= Use this address?
+es ¿Usar esta dirección?
+fr Utiliser cette adresse ?
+= This connection isn’t encrypted. Others on your home network could see the stills and lines it sends.
+es Esta conexión no está cifrada. Otras personas en tu red doméstica podrían ver las imágenes y frases que envía.
+fr Cette connexion n’est pas chiffrée. D’autres personnes sur votre réseau domestique pourraient voir les images et les répliques qu’elle envoie.
+= Use it
+es Usarla
+fr L’utiliser
+= This address isn’t encrypted. Allow it once in the window, or choose another second look.
+es Esta dirección no está cifrada. Permítela una vez en la ventana o elige otra segunda revisión.
+fr Cette adresse n’est pas chiffrée. Autorisez-la une fois dans la fenêtre, ou choisissez un autre second examen.
+= This address needs https. Without it, others on the internet could see the stills and lines.
+es Esta dirección necesita https. Sin él, otras personas en internet podrían ver las imágenes y frases.
+fr Cette adresse a besoin de https. Sans cela, d’autres personnes sur Internet pourraient voir les images et les répliques.
+= Type the whole address, with https:// in front.
+es Escribe la dirección completa, con https:// delante.
+fr Saisissez l’adresse complète, avec https:// devant.
+= Matinee won’t send a key over an unprotected http address.
+es Matinee no envía una clave por una dirección http sin protección.
+fr Matinee n’envoie pas de clé par une adresse http non protégée.
+= Nothing answered at {0}. Check the address and your internet connection.
+es Nada respondió en {0}. Comprueba la dirección y tu conexión a internet.
+fr Rien n’a répondu à {0}. Vérifiez l’adresse et votre connexion Internet.

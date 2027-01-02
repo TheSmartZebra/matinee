@@ -48,8 +48,16 @@ def _agree(cpu, fast, probe, crew):
     return bool(same and times[0] < times[1] / (max(1, CREW * 0.4) if crew else 1))
 
 
-def session(name, threads=None, gpu=True):
+def _ort():
+    """onnxruntime, always loaded through here. It reads the environment set in __init__.py; this asks it once more."""
     import onnxruntime as ort
+    if hasattr(ort, "disable_telemetry_events"):
+        ort.disable_telemetry_events()
+    return ort
+
+
+def session(name, threads=None, gpu=True):
+    ort = _ort()
     with _lock:
         if name not in _live:
             o = ort.SessionOptions()
@@ -231,6 +239,7 @@ def whisper():
     global _whisper
     with _lock:
         if _whisper is None:
+            _ort()
             from faster_whisper import WhisperModel
             _whisper = WhisperModel(str(media.models() / "whisper"), device="cpu", compute_type="int8", cpu_threads=EARS[1], num_workers=EARS[0])
             # Whisper sometimes writes swear words as "f***". Forbidding the star makes it write what was said.
@@ -332,6 +341,7 @@ def tongue(audio, pieces, tag=""):
 
 def listen(audio, tag="", tick=lambda f: None, known=None):
     """Every word of the film: ([[start, end, word, chance]], language). Pieces already in `known` are not heard again."""
+    _ort()
     from faster_whisper.transcribe import restore_speech_timestamps
     from faster_whisper.vad import VadOptions, get_speech_timestamps
     known = {} if known is None else known
@@ -378,6 +388,7 @@ def listen(audio, tag="", tick=lambda f: None, known=None):
 def _missed(audio, heard, language, tick, known, part=None):
     """Words the first listen skipped. After loud music the voice detector can stay deaf for a while, so it is restarted
     every few seconds wherever nothing was heard, and what it finds is listened to again."""
+    _ort()
     from faster_whisper.vad import VadOptions, get_speech_timestamps
     opts, spots, last, looks = VadOptions(threshold=0.35, min_silence_duration_ms=400, speech_pad_ms=200, min_speech_duration_ms=200), [], 0.0, []
     for w in [*heard, [len(audio) / 16000] * 2]:

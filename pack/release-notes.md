@@ -9,6 +9,11 @@ Matinee finds the scary, romantic, violent or sweary parts of a film you own and
 Windows and macOS warn the first time because Matinee isn't signed with a paid certificate. [What to do](https://thesmartzebra.github.io/matinee/#install)
 
 **New in 1.0.1**
+- On Linux, 1.0.0 sent usage data to Microsoft, although we had said that Matinee does no such thing. We are sorry. It came from a Microsoft library inside Matinee (onnxruntime). 1.0.1 switches this off. 0.1.1 has the same version of the library, so it is very likely affected too. We found no sign of it in the Windows and Mac versions.
+- What we saw in the messages we could read, one at installation and one at each start: a lasting id for the computer (hashed), an id for the session, the full path of Matinee's Python, which normally contains your user name, the versions of the system and the library, processor, memory and kind of connection. Microsoft also sees your internet address. No film name or folder was in these three messages. We couldn't read other connections.
+- The library keeps that id in `~/.cache/Microsoft/DeveloperTools/.onnxruntime`. Other programs may use the same file, so Matinee leaves it alone. You can delete it by hand.
+- Matinee's window is made by a browser part from Google or Microsoft, which may contact its maker by itself. 1.0.1 switches off what it can of that, and the README and help now say so.
+- If your second look goes to an address of your own that starts with http://: on this computer nothing changes. For another computer on your home network, Matinee now asks once, because the connection isn't encrypted. Over the internet it needs https.
 - The window no longer comes up empty after you look at the summary and then change the language.
 - On Linux, "Make the film" and "Preview join" work again when your other programs hold many pipes. Before, they said you had no permission.
 - When something fails, the reason stays on the screen until you close it or the next thing works.

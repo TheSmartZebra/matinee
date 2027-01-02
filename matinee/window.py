@@ -211,7 +211,9 @@ def app_window(url):
         named(cmd[-1])
         try:
             w = media.popen([*cmd, f"--app={url}", f"--user-data-dir={profile}", "--class=Matinee", "--no-first-run", "--no-default-browser-check", "--window-size=1360,900", "--autoplay-policy=no-user-gesture-required",
-                             "--disable-background-mode", "--disable-background-networking", "--disable-sync"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                             "--disable-background-mode", "--disable-background-networking", "--disable-sync",
+                             "--disable-component-update", "--disable-features=AutofillServerCommunication,NetworkTimeServiceQuerying"],   # fewer calls home by the browser itself; measured
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except OSError:
             continue
         try:

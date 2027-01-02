@@ -3,9 +3,10 @@ const key = location.hash.slice(1) || sessionStorage.key0 || "";
 sessionStorage.key0 = key;
 let about, film, tab = "going", poll, clipMode = null, limit = 150, dir = "";
 
-async function api(path, body) {
+async function api(path, body, asked) {
   const r = await fetch("/api/" + path, body === undefined ? { headers: { "x-matinee": key } } : { method: "POST", headers: { "x-matinee": key, "content-type": "application/json" }, body: JSON.stringify(body) });
   const d = await r.json();
+  if (d.home && !asked && await ask(...T.plainHome)) { await api("home-http", { url: d.home }); return api(path, body, true); }
   if (!r.ok || d.failed) throw new Error(d.error || "Something went wrong.");
   return d;
 }
