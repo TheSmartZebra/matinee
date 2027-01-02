@@ -2,13 +2,14 @@
 import json
 import shutil
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
 import numpy as np
 
-from matinee import app, catalog, learn, plan, wrong
+from matinee import app, catalog, cli, learn, plan, scan, wrong
 from tests.test_edit import film, ready
 
 OLD_WORDS = {w: w != "gentle" for w in catalog.WORDS}
@@ -139,6 +140,82 @@ class Update(unittest.TestCase):
         self.assertTrue(wrong.page("a & b").endswith("body=a%20%26%20b"))
         wrong.note(m, [x["id"]], False, "1.1.0")
         self.assertEqual(wrong.read(), [])
+
+    def scanned_by_1_0(self):
+        m = self.old(V1_0)
+        m.folder.write("scan.json", {**m.data, "look": scan.MODEL})
+        app.MOVIES.clear()
+        return app.movie(m.id)
+
+    def films_files(self, m):
+        return {n: m.folder.read(n) for n in ("quick.json", "settings.json", "marks.json")}
+
+    def test_judged_again_only_when_asked(self):
+        m = self.scanned_by_1_0()
+        m.edit()
+        x = next(x for x in m.found if x["what"] == "fighting")
+        m.pick({x["id"]: "keep"})
+        was, files, cut = [dict(x) for x in m.found], self.films_files(m), m.plan
+        new = [{"frames": [240, 300], "stills": [], "scores": {"fighting": 0.99, "blood": 0.99}, "where": {"fighting": [61], "blood": [60, 61]}}]
+        with mock.patch.object(scan, "quick_findings", lambda *a: new):
+            app.MOVIES.clear()
+            m = app.movie(m.id)   # opened again: nothing happens by itself
+            self.assertEqual((m.view()["again"], m.found, m.plan["cuts"]), ("ask", was, cut["cuts"]))
+            offer = app.post("again", {"id": m.id})
+            self.assertEqual(offer["finds"], [len(was), len(was) + 1])
+            self.assertEqual((m.found, self.films_files(m)), (was, files))   # an offer changes nothing
+            self.assertEqual(app.post("again", {"id": m.id, "do": "yes"})["again"], "done")
+            self.assertIn("blood", {x["what"] for x in m.found})
+            self.assertEqual(list(m.settings["picks"].values()), ["keep"])
+            m.change(app.merged(m.settings, {"settings": {"own_words": ["late"]}, "picks": {next(x for x in m.found if x["what"] == "flashing")["id"]: "keep"}}))
+            app.MOVIES.clear()
+            m = app.movie(m.id)   # another day
+            self.assertEqual(m.view()["again"], "done")
+            self.assertEqual(app.post("again", {"id": m.id, "do": "back"})["again"], "ask")
+        self.assertEqual([(x["id"], x["a"], x["b"]) for x in m.found], [(x["id"], x["a"], x["b"]) for x in was])
+        self.assertEqual((m.settings["own_words"], len(m.settings["picks"]), m.settings["picks"][x["id"]]), (["late"], 2, "keep"))   # what was chosen since stays
+        self.assertEqual(m.folder.read("quick.json"), files["quick.json"])
+        self.assertFalse((m.folder / scan.WAS).exists())
+
+    def test_judging_again_that_was_broken_off(self):
+        m = self.scanned_by_1_0()
+        m.edit()
+        m.pick({m.found[0]["id"]: "keep"})
+        files = self.films_files(m)
+        with mock.patch.object(scan, "quick_findings", lambda *a: [{"frames": [240, 300], "stills": [], "scores": {}, "where": {}}]):
+            real, n = Path.replace, []
+
+            def dies(a, b):
+                n.append(b)
+                if Path(b).name == "scan.json":
+                    raise KeyboardInterrupt
+                return real(a, b)
+            with mock.patch.object(Path, "replace", dies), self.assertRaises(KeyboardInterrupt):
+                m.renew()
+            self.assertNotEqual(m.folder.read("quick.json"), files["quick.json"])
+            app.MOVIES.clear()
+            m = app.movie(m.id)
+            self.assertEqual(self.films_files(m), files)
+            self.assertEqual(m.view()["again"], "ask")
+
+    def test_a_full_disk_changes_nothing(self):
+        m = self.old(V1_0)
+        m.edit()
+        x, was, cuts, files = m.found[0]["id"], m.settings, m.plan["cuts"], self.films_files(m)
+        for what in ({"picks": {x: "keep"}}, {"settings": {"own_words": ["new"]}}, {"settings": {"own_scenes": ["a dog"]}}):
+            with mock.patch.object(Path, "write_text", side_effect=OSError(28, "full")), mock.patch.object(scan, "quick_findings", lambda *a: [{"scores": {}, "where": {}}]), self.assertRaises(OSError):
+                m.change(app.merged(m.settings, what))
+            self.assertEqual((m.settings, m.edit()["cuts"], self.films_files(m)), (was, cuts, files))
+        with mock.patch.object(Path, "write_text", side_effect=OSError(28, "full")):   # and it can still be opened
+            app.MOVIES.clear()
+            self.assertEqual(app.movie(m.id).view()["plan"]["cuts"], cuts)
+
+    def test_an_age_group_from_the_command_line(self):
+        m = self.old({**V1_0, "said": {"darn": False}, "extras": [], "base": "little"})
+        seen = {}
+        with mock.patch.object(app.Movie, "open", lambda p: m), mock.patch.object(plan, "make", lambda *a: seen.update(a[4]) or {"total": 1, "keep": 1, "cuts": [], "lifts": [], "gone": []}), mock.patch.object(app.story, "about", lambda *a: {}):
+            cli.work(types.SimpleNamespace(film="a", age="kid", review="none", thorough=False, list=True, json=True, out=None))
+        self.assertEqual((seen["said"], seen["base"], seen["words"]), ({}, "kid", catalog.PRESETS["kid"]["words"]))
 
     def test_own_cuts_take_all_that_was_marked(self):
         m = self.old({**V1_0, "mine": []})

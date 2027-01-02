@@ -20,7 +20,7 @@ const wayId = w => !w ? "" : w === "cut" ? "remove" : w.split("-")[0];   // a bl
 function quickReview(root, source) {
   const local = {};   // choices on their way, by finding
   const pickOf = i => i in local ? local[i] : source.picks()[i];
-  let which = "going", list = [], at = 0, undo = [], sending = Promise.resolve(), turn = 0;
+  let which = "going", list = [], at = 0, undo = [], sending = Promise.resolve(), busy = 0, turn = 0;
   const chosen = x => x.ids.map(pickOf).find(Boolean) || "";
   const way = x => wayId(chosen(x) || x.way || (x.on ? "remove" : "keep"));
   const fits = { all: () => true, going: x => x.on, staying: x => !x.on, scenes: x => x.kind !== "word", words: x => x.kind === "word" };
@@ -85,10 +85,10 @@ function quickReview(root, source) {
     play();
   }
   const go = d => { at = Math.max(0, Math.min(list.length, at + d)); draw(); };
-  function send(picks, failed) { sending = sending.then(() => source.choose(picks)).then(() => say(""), e => { say(e.message || T.review.failed); failed(); }); }
+  function send(picks, failed, was) { const asked = source.inOrder ? source.choose(picks, was) : sending.then(() => source.choose(picks, was)); busy++; sending = Promise.all([sending, asked]).then(() => { for (const i in picks) if ((local[i] || null) === (picks[i] || null)) delete local[i]; say(""); }, e => { say(e.message || T.review.failed); for (const i in picks) delete local[i]; failed(); }).finally(() => { busy--; }); }
   function decide(id) {
     const x = list[at]; if (!x || !WAYS.some(c => c.id === id && c.fits(x))) return;
-    const was = Object.fromEntries(x.ids.map(i => [i, pickOf(i) || null])), step = { at, was };
+    const was = Object.fromEntries(x.ids.map(i => [i, pickOf(i) || null])), step = { at, was, to: Object.fromEntries(x.ids.map(i => [i, id])) };
     undo.push(step);
     send(Object.fromEntries(x.ids.map(i => [i, id])), () => { undo = undo.filter(u => u !== step); Object.assign(local, was); at = step.at; draw(); });
     for (const i of x.ids) local[i] = id;   // shown at once; the answer follows
@@ -97,12 +97,13 @@ function quickReview(root, source) {
   function back() {
     const u = undo.pop(); if (!u) return;
     Object.assign(local, u.was);
-    send(u.was, () => {}); at = u.at; draw();
+    send(u.was, () => { undo.push(u); Object.assign(local, u.to); draw(); }, u.to); at = u.at; draw();
   }
   function leave() { stop(); sending.then(source.close); }
+  addEventListener("beforeunload", e => { if (busy && body.isConnected) e.preventDefault(); });
   function stop() { turn++; removeEventListener("keydown", keys); video.pause(); video.removeAttribute("src"); video.load(); }
   function keys(e) {
-    if (!root.querySelector("#quick")) return stop();
+    if (!body.isConnected) return stop();   // left by another way; a later review listens for itself
     if (e.ctrlKey && e.key.toLowerCase() === "z") { e.preventDefault(); return back(); }
     if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]") || /INPUT|SELECT/.test(e.target.tagName)) return;
     const k = e.key.toLowerCase(), c = WAYS.find(c => c.key === k);

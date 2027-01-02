@@ -4,7 +4,7 @@
 let deck = [], live = 0, cross = null, beat = null, tone = null, held = -1, told = false;
 const vid = () => deck[live];
 const spare = () => deck[1 - live];
-const filtering = () => !!(film && film.plan && !clipMode && !peek && !mark && watch === "edited");
+const filtering = () => !!(film && film.plan && !clipMode && !peek && (mark ? mark.edited : watch === "edited"));   // while a cut of one's own is made, the film is shown as it was until one asks for the other
 const alone = () => deck.length < 2 || document.pictureInPictureElement || deck.includes(document.fullscreenElement || document.webkitFullscreenElement);   // only one player can be seen then
 const UNSEEN = .01;   // behind the other player
 const TWO = !!window.chrome || /^Mac/.test(navigator.platform);   // tried in Chromium's family and in the Mac's window; WebKitGTK lets the second player show old pictures for a moment
@@ -90,12 +90,18 @@ const silent = (t, v) => film.plan.veils.some(x => x.sound === "off" && t > x.a 
 document.addEventListener("visibilitychange", () => { if (document.hidden && vid() && filtering()) { drop(); vid().pause(); } });
 
 // --- the cuts ---
+function cutsNow() {   // with the one that is being made, where it would lie
+  const l = film.plan.cuts; if (!mark || mark.way !== "cut") return l;
+  const m = { ids: [mark.id], a: mark.a, b: mark.b, fade: .2, blend: 0 }, out = [];
+  for (const c of l) if (c.ids.every(i => i === mark.id)) continue; else if (c.a <= m.b && c.b >= m.a) { m.a = Math.min(m.a, c.a); m.b = Math.max(m.b, c.b); } else out.push(c);
+  return [...out, m].sort((x, y) => x.a - y.a);
+}
 const into = c => (c.b + .25) / film.fps;                       // the first picture after the cut
 const last = c => c.b / film.fps >= film.plan.total - .1;       // nothing follows it
-const within = t => film.plan.cuts.find(c => t >= (c.a - .1) / film.fps && t < (c.b - .02) / film.fps);
+const within = t => cutsNow().find(c => t >= (c.a - .1) / film.fps && t < (c.b - .02) / film.fps);
 function snap() {   // never stands on a removed picture, playing or not
   const v = vid(); if (v) temper(v); if (!v || !filtering() || v.readyState < 1) return;
-  if (cross && !film.plan.cuts.some(c => c.a === cross.a && c.b === cross.b)) drop();   // the list changed: the other player may show what goes now
+  if (cross && !cutsNow().some(c => c.a === cross.a && c.b === cross.b)) drop();   // the list changed: the other player may show what goes now
   if (stale(v) && were(v).some(within)) { v.dark = true; v.style.opacity = 0; }   // the list changed while it jumps, and the picture still there goes now
   const c = within(v.currentTime); if (!c) { light(); return; }
   v.dark = true; v.style.opacity = 0;   // back once the jump is done
@@ -115,7 +121,7 @@ function started() {
   wake(); lead(v); if (spare()) lead(spare());
   if (tone && tone.state !== "running") tone.resume().catch(() => {});
   if (filtering()) {
-    const c = film.plan.cuts.at(-1);
+    const c = cutsNow().at(-1);
     if (c && last(c) && c.a > 0 && v.currentTime > (c.a - 2.5) / film.fps) { v.currentTime = 0; told = false; }   // at the end: from the top, as any player does
     if (!told || v.currentTime < 1) notice();
   }
@@ -146,7 +152,7 @@ function swap() {
 }
 function glow(t) {   // where the finished film fades to or from black, so does this
   let m = 1, f = film.fps;
-  for (const c of film.plan.cuts) {
+  for (const c of cutsNow()) {
     if (c.dim_out && t * f < c.a) m = Math.min(m, Math.max(0, (c.a - t * f - 1) / c.dim_out));
     if (c.dim_in && t * f >= c.b) m = Math.min(m, (t * f - c.b + 1) / (c.dim_in + 1));
   }
@@ -159,7 +165,7 @@ function tick() {
   if (v.paused && !cross) { clearInterval(beat); beat = null; return; }
   if (!filtering()) { drop(); hush(v, false); v.style.opacity = 1; return; }
   lead(v); if (v.seeking) return;
-  const t = v.currentTime, f = film.fps, rate = v.playbackRate, c = film.plan.cuts.find(c => t < (c.b - .02) / f);
+  const t = v.currentTime, f = film.fps, rate = v.playbackRate, c = cutsNow().find(c => t < (c.b - .02) / f);
   if (cross && (!c || c.b !== cross.b || c.a !== cross.a)) drop();   // the list changed
   if (!c) { hush(v, silent(t, v)); shine(v, t); return; }
   const a = c.a / f, edge = a - 1.3 / f - .012 * rate, mix = (c.blend || 0) / f, go = a - mix;

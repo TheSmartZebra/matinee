@@ -3,7 +3,7 @@
 // strip, the keys and the buttons all move the same two numbers. Nothing is in the film before "Save".
 let mark = null;   // {id, a, b, way, join, from, span}: a is the first picture that goes, b the first that stays; from and span: what the strip shows, in seconds
 const frame = () => Math.round((vid().currentTime - .25 / film.fps) * film.fps);   // the picture that is on the screen
-const onto = n => { const v = vid(); n = Math.min(Math.floor(film.plan.total * film.fps) - 1, Math.max(0, n)); v.goal = (n + .25) / film.fps; if (!v.seeking) v.currentTime = v.goal; else if (!v.waits) { v.waits = true; v.addEventListener("seeked", () => { v.waits = false; v.currentTime = v.goal; }, { once: true }); } };   // never more than one jump waiting
+const onto = n => { const v = vid(); if (mark && mark.edited) { mark.edited = false; how(); drop(); } n = Math.min(Math.floor(film.plan.total * film.fps) - 1, Math.max(0, n)); v.goal = (n + .25) / film.fps; if (!v.seeking) v.currentTime = v.goal; else if (!v.waits) { v.waits = true; v.addEventListener("seeked", () => { v.waits = false; v.currentTime = v.goal; }, { once: true }); } };   // never more than one jump waiting
 const exact = s => clock(s) + "." + String(Math.floor(s % 1 * 100 + 1e-6)).padStart(2, "0");
 
 function nudge(d) {   // one picture or ten, back or on
@@ -16,11 +16,13 @@ function ownCut(m, at) {   // m: one to change; otherwise a new one from here
   const f = film.fps; if (clipMode) leaveClip(); peek = null; vid().pause();
   const now = at ?? frame();
   mark = m ? { id: m.id, a: Math.floor(m.a * f + .02), b: Math.ceil(m.b * f - .02), way: m.way, join: m.join || (m.way === "cut" ? "smooth" : ""), old: true } : { id: "m" + Date.now().toString(36), a: now, b: now + Math.round(3 * f), way: "cut", join: "smooth" };
-  mark.b = Math.min(mark.b, Math.floor(film.plan.total * f)); frameIn(); onto(mark.a); how(); ownDraw();
+  mark.b = Math.min(mark.b, Math.floor(film.plan.total * f)); mark.first = [mark.a, mark.b, mark.way, mark.join]; frameIn(); onto(mark.a); how(); ownDraw();
   const h = $("#ownbox [role=slider]"); if (h) h.focus({ preventScroll: true });
 }
 function frameIn() { const f = film.fps, long_ = (mark.b - mark.a) / f; mark.span = Math.min(film.plan.total, Math.max(12, long_ * 1.8)); mark.from = Math.min(film.plan.total - mark.span, Math.max(0, (mark.a + mark.b) / 2 / f - mark.span / 2)); }
 function zoom(k) { const mid = mark.from + mark.span / 2; mark.span = Math.min(film.plan.total, Math.max(2, mark.span * k)); mark.from = Math.min(film.plan.total - mark.span, Math.max(0, mid - mark.span / 2)); ownDraw(); }
+// Something would be lost if the box were closed now
+const unsaved = () => !mark.old || !equal([mark.a, mark.b, mark.way, mark.join], mark.first);
 function ownEnd() { mark = null; how(); ownDraw(); snap(); }
 function setEnd(which, n, show = true) {
   const end = Math.floor(film.plan.total * film.fps), least = Math.max(1, Math.round(film.fps / 12));

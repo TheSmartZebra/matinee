@@ -41,6 +41,18 @@ class Folder:
         tmp.write_text(json.dumps(data, ensure_ascii=True), "utf8")
         tmp.replace(self.dir / name)
 
+    def write_all(self, files):
+        """Several files, {name: content}: none is touched before all of them have found room on the disk."""
+        try:
+            for n, x in files.items():
+                (self.dir / (n + ".part")).write_text(json.dumps(x, ensure_ascii=True), "utf8")
+        except BaseException:
+            for n in files:
+                (self.dir / (n + ".part")).unlink(missing_ok=True)
+            raise
+        for n in files:
+            (self.dir / (n + ".part")).replace(self.dir / n)
+
 
 # --- reading the file ---
 
@@ -523,7 +535,7 @@ def settle(new, folder):
     """Puts a finished scan in the place of the last one. Until then the last one stays usable. If this is cut short, the
     film counts as not scanned: the list goes first and comes back last, and never points at another scan's pictures.
     The second look's answers are numbered by the old stretches, so they go too."""
-    for x in ("scan.json", "review.json"):
+    for x in ("scan.json", "review.json", WAS):
         (folder / x).unlink(missing_ok=True)
     for x in sorted(new.dir.iterdir(), key=lambda x: x.name == "scan.json"):
         to = folder / x.name
@@ -718,43 +730,47 @@ def _scan(folder, info, custom, progress, stop, done, crew, cutters, over):
     return data
 
 
-def older(data, quick):
+WAS = "before-again.json"   # what a film was like before its scenes were judged again
+
+
+def judged_anew(folder):
+    return (folder / WAS).exists()
+
+
+def older(data):
     """Whether the descriptions have changed since this scan, and it kept what is needed to judge it again."""
-    return bool(data and quick) and data.get("look", 1) == MODEL and data.get("wording", 1) < WORDING
+    return data.get("look", 1) == MODEL and data.get("wording", 1) < WORDING
 
 
-def renew(folder, info, data, quick, custom=()):
-    """The fast look's opinions for a scan from before the descriptions changed. Review answers stay with their stretches,
-    which don't move; where anything needed is missing, the old opinions stay."""
-    if not older(data, quick):
-        return quick
-    if (folder.read("settings.json") or {}).get("picks") and folder.read("marks.json") is None:
-        return quick   # first the choices have to be noted down together with what they were about; next time then
+def renewed(folder, info, data, quick, custom=()):
+    """The fast look's opinions as they would be now. Review answers stay with their stretches, so these may not move."""
     try:
         new = quick_findings(folder, info, data, custom)
-    except Exception:   # whatever it is, such as models that aren't there: the film must still open
-        return quick
+    except (OSError, KeyError, ValueError):
+        raise RuntimeError("What this takes isn’t there any more. “Scan again” does the same, and takes longer.") from None
     models.unload("siglip2/text.onnx")
     if [q["frames"] for q in new] != [q["frames"] for q in quick]:
-        return quick
-    data["wording"] = WORDING
-    try:
-        folder.write("quick.json", new)
-        folder.write("scan.json", data)
-    except OSError:   # a full disk: known for now, and done again next time
-        pass
+        raise RuntimeError("This scan is too old for that. “Scan again” does the same, and takes longer.")
     return new
 
 
-def quick_findings(folder, info, data, custom=()):
-    """What the fast models think, per beat: {beat, frames, scores {what: chance}, stills {what: [n]}, sounds [names]}."""
+def described(folder, info, data, quick, custom):
+    """The same opinions with other descriptions of the person's own. Nothing else of them changes, whatever version they are from."""
+    own = lambda d: {k: v for k, v in d.items() if k.startswith("custom:")}
+    rest = lambda d: {k: v for k, v in d.items() if not k.startswith("custom:")}
+    new = quick_findings(folder, info, data, custom, [q["frames"] for q in quick]) if custom else [{"scores": {}, "where": {}}] * len(quick)
+    return [{**q, **{k: {**rest(q.get(k, {})), **own(n[k])} for k in ("scores", "where")}} for q, n in zip(quick, new)]
+
+
+def quick_findings(folder, info, data, custom=(), at=None):
+    """What the fast models think, per beat (or for the stretches in `at`): {beat, frames, scores {what: chance}, stills {what: [n]}, sounds [names]}."""
     f, z = float(media.fps(info)), np.load(folder / "scores.npz")
     doubts = {}
     pic, ev = picture_scores(z["vecs"].astype(np.float32), custom, doubts), z["sounds"].astype(np.float32)
     names, out, every = models.labels(), [], data["every"]
     # Each label is judged against how often it fires in this film, so a film with constant wind isn't all "scary"
     ear = {c: [names.index(s) for s in v[4] if s in names] for c, v in catalog.SCENES.items()}
-    for a, b in beats(data["shots"], f):
+    for a, b in at or beats(data["shots"], f):
         i0, i1 = -(-a // every), max(-(-a // every) + 1, -(-b // every))
         i1 = min(i1, data["stills"])
         i0 = min(i0, i1 - 1)

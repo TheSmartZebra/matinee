@@ -72,7 +72,7 @@ function limits() {
     el("h2", { class: "part" }, T.goes.picture), sceneRows().map(row),
     film.extras.includes("fears") ? scaredOf(s, set, open) : null,
     el("section", {}, el("h2", {}, "Something else"), el("p", { class: "dim small", style: { margin: "4px 0 0" } }, "Describe anything you can see, like “clowns” or “a dentist”."), own("own_scenes", "Describe something to remove", "Type it and press Enter")),
-    el("section", {}, el("button", { onclick: guard(async () => { about.app = (await api("usual", { id: film.id })).app; later(T.goes.saved); }) }, T.goes.save), el("p", { class: "dim small", style: { marginTop: "6px" } }, T.goes.saving))].flat(3).filter(Boolean)));
+    el("section", {}, el("button", { onclick: guard(async () => { await settled(); about.app = (await api("usual", { id: film.id })).app; later(T.goes.saved); }) }, T.goes.save), el("p", { class: "dim small", style: { marginTop: "6px" } }, T.goes.saving))].flat(3).filter(Boolean)));
 }
 
 // --- how much is played before and after a scene ---

@@ -121,6 +121,69 @@ def merged(old, b):
     return s
 
 
+LISTS = {"own_words": None, "own_scenes": None, "fears": None, "extras": None, "mine": "id", "lines": "id", "boxes": "at"}   # lists, and what their entries are known by
+EACH = ("scenes", "words", "said", "picks")
+
+
+def spots(s):
+    """Every single choice in the settings, by its place: {("scenes", "blood"): 3, ("fears", "snakes"): True, …}"""
+    out = {}
+    for k, v in s.items():
+        if k in EACH:
+            out.update({(k, i): x for i, x in v.items()})
+        elif k in LISTS:
+            out.update({(k, str(x[LISTS[k]]) if LISTS[k] else x): x if LISTS[k] else True for x in v})
+        else:
+            out[k,] = v
+    return out
+
+
+def steps(old, new):
+    """What leads from one state of the settings to another: [{at, was, to}], None where there is nothing."""
+    a, b = spots(old), spots(new)
+    return [{"at": list(k), "was": a.get(k), "to": b.get(k)} for k in {**a, **b} if k[0] in old and k[0] in new and a.get(k) != b.get(k)]
+
+
+def alike(k, x, y):
+    """Whether two values are the same choice; times are rounded on their way."""
+    if isinstance(x, dict) and isinstance(y, dict) and k in LISTS:
+        near = lambda p, q: abs(p - q) < 0.05 if isinstance(p, (int, float)) and isinstance(q, (int, float)) else p == q
+        return all(near(x.get(i), y.get(i)) for i in {**x, **y})
+    return x == y
+
+
+def stepped(old, todo):
+    """The settings after these steps, one after the other, and how many were left out. A step with "was" is an undo: it is
+    only taken where that is still what stands there, so what another window or phone has chosen since stays. "like" comes with
+    an age group: the limits it stands for. Where they came out differently, they are no longer that age group."""
+    s, left, like = copy.deepcopy(old), 0, None
+    for x in todo:
+        k, at, to = x["at"][0], str(x["at"][-1]), x.get("to")
+        if k not in old or (len(x["at"]) == 2) != (k in EACH or k in LISTS):
+            raise RuntimeError("Matinee doesn't know this setting.")
+        if k in ("own_words", "own_scenes"):
+            at = re.sub(r"\s+", " ", at).strip().lower()[:60]
+        if "was" in x and not alike(k, spots({k: s[k]}).get((k, at) if len(x["at"]) == 2 else (k,)), x["was"]):
+            left += 1
+            continue
+        if k in EACH:
+            s[k].pop(at, None)
+            if to is not None:
+                s[k][at] = to
+        elif k in LISTS:
+            name = LISTS[k]
+            # one picture for each line: a new choice takes the place of the last
+            s[k] = [y for y in s[k] if (str(y[name]) if name else y) != at and not (k == "lines" and to and y["a"] < to["b"] and y["b"] > to["a"])]
+            if to:
+                s[k].append(to if name else at)
+        else:
+            s[k] = to
+            like = x.get("like") if k == "preset" else like
+    if like and s["preset"] != "custom" and any(s[k] != like[k] for k in ("scenes", "words", "said")):
+        s["preset"] = "custom"
+    return s, left
+
+
 def check_box(b):
     """The part of the picture to blur in one shot: the frame it was marked on, and left, top, width and height as shares."""
     x, y, w, h = (round(min(1.0, max(0.0, float(v))), 4) for v in b["box"])
@@ -162,9 +225,6 @@ def track_names(audio):
     return [{"index": s["index"], "name": ", ".join(x for x in (f"{n}. {s['language'] or 'language not given'}", s["title"], {1: "mono", 2: "stereo", 6: "5.1", 8: "7.1"}.get(s["channels"], f"{s['channels']} channels")) if x)} for n, s in enumerate(audio, 1)]
 
 
-JUDGING = set()   # films whose older scan is being judged again right now
-
-
 class Movie:
     def __init__(self, id):
         self.id, self.folder, self.lock = id, scan.Folder(LIB / id), threading.RLock()
@@ -176,14 +236,9 @@ class Movie:
 
     def _load(self):
         self.data, self.quick = self.folder.read("scan.json"), self.folder.read("quick.json")
-        before = self.quick
-        if scan.older(self.data, self.quick):
-            JUDGING.add(self.id)
-        try:
-            self.quick = scan.renew(self.folder, self.info, self.data, self.quick, self.settings["own_scenes"])
-        finally:
-            JUDGING.discard(self.id)
-        self.anew = self.quick is not before
+        if self.data and scan.judged_anew(self.folder) and scan.older(self.data):   # judging again, or taking it back, was broken off
+            self._back()
+        self.offer = None
         self.all = self.found = self.plan = self.story = self.seams = None
         if self.data and "strobes" not in self.data:   # a scan from before 1.0.0: measured now, on the small pictures it kept
             try:
@@ -258,83 +313,153 @@ class Movie:
             except (OSError, ValueError, KeyError):
                 continue
 
+    def _work(self, s, data, quick, fresh=True, anew=False):
+        """Everything that follows from these settings, this scan and these opinions, without keeping any of it."""
+        f = float(media.fps(self.info))
+        every = plan.findings(self.folder, self.info, data, quick, afraid=s.get("fears", [])) if fresh or self.found is None else self.all
+        marks = self.folder.read("marks.json")
+        if marks is None:   # choices from version 0.1.0, which didn't note what they were about
+            marks = plan.notes(plan.findings(self.folder, self.info, data, quick, first=True), s["picks"]) if s["picks"] else {}
+        every, picks, now = plan.carry(every, s["picks"], marks, f, anew)
+        finds.scenes(every, plan.CLEARED)   # a choice may have taken a find apart, or brought one back
+        s, on = {**s, "picks": picks}, self.extras(s)
+        found = [x for x in every if (plan.extra(x) or "") in on]
+        if self.seams is None:
+            for m in list(MOVIES.values()):   # some 100 MB for a long film: only for the one that is open
+                m.seams = None
+            self.seams = plan.Seams(self.folder, self.info, data)
+        p = plan.make(self.folder, self.info, data, found, self.used(s), self.seams)
+        name = catalog.PRESETS.get(s["preset"], {"name": ""})["name"]
+        told = story.about(data, found, p, f, plan.wanted, self.used(s), name if name.startswith("Age") else "")
+        if "of" in self.info:   # ten minutes say nothing about a whole film
+            told.update(level=0, head="", text=[])
+        return {"settings": s, "data": data, "quick": quick, "all": every, "found": found, "plan": p, "story": told}, now
+
     def edit(self):
         with self.lock:
             if self.data and self.plan is None:
-                if self.found is None:
-                    self.all = plan.findings(self.folder, self.info, self.data, self.quick, afraid=self.settings.get("fears", []))
-                marks = had = self.folder.read("marks.json")
-                if marks is None:   # choices from version 0.1.0, which didn't note what they were about
-                    marks = plan.notes(plan.findings(self.folder, self.info, self.data, self.quick, first=True), self.settings["picks"]) if self.settings["picks"] else {}
-                self.all, picks, now = plan.carry(self.all, self.settings["picks"], marks, float(media.fps(self.info)), self.anew)
-                self.anew = False
-                if picks != self.settings["picks"]:
-                    self.settings = {**self.settings, "picks": picks}
-                    self.store("settings.json", self.settings)
-                finds.scenes(self.all, plan.CLEARED)   # a choice may have taken a find apart, or brought one back
-                on = self.extras()
-                self.found = [x for x in self.all if (plan.extra(x) or "") in on]
-                if now != had:   # also when they were only worked out just now
-                    self.store("marks.json", now)
-                if self.seams is None:
-                    for m in list(MOVIES.values()):   # some 100 MB for a long film: only for the one that is open
-                        m.seams = None
-                    self.seams = plan.Seams(self.folder, self.info, self.data)
-                self.plan = plan.make(self.folder, self.info, self.data, self.found, self.used(), self.seams)
-                name = catalog.PRESETS.get(self.settings["preset"], {"name": ""})["name"]
-                self.story = story.about(self.data, self.found, self.plan, float(media.fps(self.info)), plan.wanted, self.used(), name if name.startswith("Age") else "")
-                if "of" in self.info:   # ten minutes say nothing about a whole film
-                    self.story.update(level=0, head="", text=[])
+                new, marks = self._work(self.settings, self.data, self.quick, fresh=False)
+                try:
+                    self.store({**({"settings.json": new["settings"]} if new["settings"] != self.settings else {}), **({"marks.json": marks} if marks != self.folder.read("marks.json") else {})})
+                except OSError:   # a full disk: nothing was asked for, so the film still opens, and this is written down next time
+                    pass
+                vars(self).update(new)
             return self.plan
 
-    def extras(self):
+    def extras(self, s=None):
         """What is looked at besides the usual: switched on in Settings, or used in this film before there were switches."""
-        return {"", *(k for k in plan.EXTRAS if APP["extras"].get(k, k in self.settings["extras"]))}
+        return {"", *(k for k in plan.EXTRAS if APP["extras"].get(k, k in (s or self.settings)["extras"]))}
 
-    def store(self, name, data):
-        """Writes the choices. The first time a newer version does, what the older one left is copied first."""
-        if self.made != VERSION:
+    def store(self, files):
+        """Writes the choices, {name: content}: all of them or none. The first time a newer version does, what the older one left is copied first."""
+        if files and self.made != VERSION:
             to = self.folder / "before" / (re.sub(r"[^0-9.]", "", self.made)[:20] or "1.0")
             to.mkdir(parents=True, exist_ok=True)
             for n in ("settings.json", "marks.json", "seen.json"):
                 if (self.folder / n).exists() and not (to / n).exists():
                     shutil.copy2(self.folder / n, to / (n + ".part"))
                     (to / (n + ".part")).replace(to / n)
+        self.folder.write_all({n: {**x, "made": VERSION} if n == "settings.json" else x for n, x in files.items()})
+        if files:
             self.made = VERSION
-        self.folder.write(name, {**data, "made": VERSION} if name == "settings.json" else data)
 
-    def used(self):
+    def used(self, s=None):
         """The settings as they count now: fears that are switched off change nothing."""
-        return self.settings if "fears" in self.extras() or not self.settings.get("fears") else {**self.settings, "fears": []}
+        s = s or self.settings
+        return s if "fears" in self.extras(s) or not s.get("fears") else {**s, "fears": []}
 
     def change(self, s):
+        """Works out what follows, saves it, and only then takes it over: after a failure everything is as it was."""
         with self.lock:
             s = check_settings(s)
             s["mine"] = [{**m, "b": min(m["b"], self.info["duration"])} for m in s["mine"] if m["a"] < self.info["duration"]]
-            words, scenes = s["own_words"] != self.settings["own_words"], s["own_scenes"] != self.settings["own_scenes"]
-            afraid = s["fears"] != self.settings.get("fears", [])
-            self.settings = s
-            self.store("settings.json", s)
-            if self.data and words:
-                keep = [w for w in self.data["found_words"] if w["what"] != "custom"]
-                mine = scan.find_words(self.data["words"], [], s["own_words"], listed=False, more=scan.tracks(self.data)) if s["own_words"] else []
-                self.data["found_words"] = sorted(keep + mine, key=lambda w: w["start"])
-                self.folder.write("scan.json", self.data)
-            if self.data and scenes:
-                self.quick = scan.quick_findings(self.folder, self.info, self.data, s["own_scenes"])
-                self.folder.write("quick.json", self.quick)
-            if words or scenes or afraid:
-                self.found = None
-            if words:
-                self.seams = None
-            self.plan = None
+            if not self.data:
+                self.store({"settings.json": s})
+                self.settings, self.plan = s, None
+                return
             self.edit()
+            words, scenes = s["own_words"] != self.settings["own_words"], s["own_scenes"] != self.settings["own_scenes"]
+            data, quick, files = self.data, self.quick, {}
+            if words:
+                keep = [w for w in data["found_words"] if w["what"] != "custom"]
+                mine = scan.find_words(data["words"], [], s["own_words"], listed=False, more=scan.tracks(data)) if s["own_words"] else []
+                data = files["scan.json"] = {**data, "found_words": sorted(keep + mine, key=lambda w: w["start"])}
+            if scenes:
+                quick = files["quick.json"] = scan.described(self.folder, self.info, data, quick, s["own_scenes"])
+            new, marks = self._work(s, data, quick, words or scenes or s["fears"] != self.settings.get("fears", []))
+            self.store({**files, "marks.json": marks, "settings.json": new["settings"]})
+            vars(self).update(new)
+
+    # --- a film from an older version, judged once more ---
+
+    def again(self):
+        """What judging the scenes again would change: nothing is kept yet."""
+        if not self.data or not scan.older(self.data):
+            raise RuntimeError("This film has already been checked again.")
+        if JOBS.busy():
+            raise RuntimeError(f"Matinee is still working on {JOBS.now['name'] or 'a download'}. Wait for it, or stop it first.")
+        self.edit()
+        if not self.offer:
+            self.offer = scan.renewed(self.folder, self.info, self.data, self.quick, self.settings["own_scenes"]), self.settings["own_scenes"]
+        with self.lock:
+            if self.offer[1] != self.settings["own_scenes"]:
+                self.offer = scan.renewed(self.folder, self.info, self.data, self.quick, self.settings["own_scenes"]), self.settings["own_scenes"]
+            new, marks = self._work(self.settings, {**self.data, "wording": scan.WORDING}, self.offer[0], anew=True)
+            return new, marks, {"finds": [len(self.found), len(new["found"])], "keep": [self.plan["keep"], new["plan"]["keep"]], "cuts": [len(self.plan["cuts"]), len(new["plan"]["cuts"])]}
+
+    def renew(self):
+        """Takes the new opinions over. What was there before is kept beside them, so that all of it can come back."""
+        new, marks, change = self.again()
+        with self.lock:
+            was = {"wording": self.data.get("wording", 1), "quick": self.quick, "settings": self.settings, "marks": self.folder.read("marks.json", {}), "after": new["settings"]["picks"], "change": change}
+            try:
+                self.folder.write_all({scan.WAS: was})
+                self.store({"quick.json": new["quick"], "marks.json": marks, "settings.json": new["settings"], "scan.json": new["data"]})   # the scan last: with it, this counts
+            except OSError:
+                (self.folder / scan.WAS).unlink(missing_ok=True)
+                raise
+            vars(self).update(new)
+            self.offer = None
+
+    def before_that(self):
+        """Takes judging again back. What was chosen since then stays chosen."""
+        with self.lock:
+            self.edit()
+            was = self.folder.read(scan.WAS)
+            if not was:
+                raise RuntimeError("There is nothing to bring back.")
+            marks, picks, now = self.folder.read("marks.json", {}), dict(was["settings"]["picks"]), self.settings["picks"]
+            for i in {**was["after"], **now}:
+                if was["after"].get(i) != now.get(i):
+                    x = marks.get(i) or next((x for x in self.all if x["id"] == i), None)
+                    over = lambda y: x and y["kind"] == x["kind"] and y["what"] == x["what"] and min(x["b"], y["b"]) - max(x["a"], y["a"]) >= 0.5 * min(y["b"] - y["a"], x["b"] - x["a"])
+                    for k in [k for k in picks if k == i or k in was["marks"] and over(was["marks"][k])]:
+                        del picks[k]
+                    if i in now:
+                        picks[i] = now[i]
+            quick = scan.described(self.folder, self.info, self.data, was["quick"], self.settings["own_scenes"])
+            self.folder.write_all({scan.WAS: {**was, "quick": quick, "settings": {**self.settings, "picks": picks}, "marks": {**was["marks"], **{i: marks[i] for i in picks if i in marks and i not in was["marks"]}}}})
+            self.data = {**self.data, "wording": was["wording"]}
+            self.folder.write("scan.json", self.data)   # from here on it is undone, whatever happens
+            self._back()
+            self.all = self.found = self.plan = None
+            self.edit()
+
+    def _back(self):
+        was = self.folder.read(scan.WAS) or {}
+        if was:
+            self.quick, self.settings = was["quick"], {**self.settings, **was["settings"]}
+            try:
+                self.store({"quick.json": self.quick, "marks.json": was["marks"], "settings.json": self.settings})
+            except OSError:   # a full disk: done again when the film is opened next
+                return
+        (self.folder / scan.WAS).unlink(missing_ok=True)
 
     def pick(self, picks):
         """Keep, Remove and the like for some findings; None takes a choice back."""
         with self.lock:
-            LEARN.note(self, picks)
             self.change(merged(self.settings, {"picks": picks}))
+            LEARN.note(self, picks)
 
     def left_behind(self):
         """Tracks of the original that the new film won't have, in one sentence."""
@@ -354,6 +479,11 @@ class Movie:
              "fps": float(media.fps(self.info)), "hdr": self.info["hdr"], "settings": self.settings, "extras": sorted(self.extras() - {""}), "scanned": bool(self.data), "track": self.info["aindex"], "tracks": track_names(self.info["audio"]), "job": JOBS.view(self.id), "result": self.folder.read("result.json"),
              "begun": scan.begun(self.folder, self.info), "tried": "of" not in self.info and (LIB / tryout.id_of(self.id) / "scan.json").exists()}
         if self.data:
+            if scan.older(self.data):
+                d["again"] = "ask"
+            elif scan.judged_anew(self.folder):
+                d.update(again="done", changed_by_it=(self.folder.read(scan.WAS) or {}).get("change"))
+            d["hidden"] = self.folder.read("again.json", "")
             f, on = float(media.fps(self.info)), set(p["gone"])
             rev = self.folder.read("review.json", {})
             asked = sum(str(i) in rev or judge.worth_asking(q, self.data["found_words"], f, APP["depth"]) for i, q in enumerate(self.quick))
@@ -573,7 +703,7 @@ def start_scan(m, only_review=False, track=None):
             with m.lock:
                 m.found = m.plan = None
     if not (m.folder / "settings.json").exists():   # what it begins with stays, whatever becomes usual later
-        m.store("settings.json", m.settings)
+        m.store({"settings.json": m.settings})
     JOBS.start(m.id, "review" if only_review else "scan", stages, work)
 
 
@@ -693,14 +823,16 @@ def browse(d):
 
 
 def about():
-    lib = []
+    lib, used = [], dict.fromkeys(plan.EXTRAS, 0)
     for d in LIB.iterdir() if LIB.is_dir() else []:
         i = scan.Folder(d).read("info.json")
         if i and "of" not in i:
             at = Movie.file(d.name, i["path"])
             lib.append({"id": d.name, "name": i["name"], "duration": i["duration"], "scanned": (d / "scan.json").exists(), "here": at == "here", "changed": at == "changed", "when": d.stat().st_mtime})
+            for k in (earlier_settings(scan.Folder(d)) or {}).get("extras", []):
+                used[k] += 1
     gb = lambda p: sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.is_dir() else 0
-    return {"version": VERSION, "movies": sorted(lib, key=lambda m: -m["when"]), "job": JOBS.view(), "app": APP, "space": gb(LIB),
+    return {"version": VERSION, "movies": sorted(lib, key=lambda m: -m["when"]), "job": JOBS.view(), "app": APP, "used": used, "space": gb(LIB),
             "providers": [{"id": k, "name": v["name"], "note": v["note"], "ready": bool(judge.local_files()) if k == "local" else bool(judge.claude_path()) if k == "claude-code" else bool(load_key(k)) or k == "custom", "model": APP["models"].get(k) or v["model"]} for k, v in judge.PROVIDERS.items()],
             "learned": LEARN.count(), "update": news.newer() if APP["updates"] else None, "ending": media.ENDING, "can_run_local": judge.engine_works(), "picker": bool(window.CHOOSE), "window": window.KIND,
             "catalog": {"blind": [k for k, v in catalog.SCENES.items() if k not in ("flashing", "loud") and not v[3] and not v[4]], "scenes": {k: v[:3] for k, v in catalog.SCENES.items()}, "words": {k: v[:2] for k, v in catalog.WORDS.items()}, "presets": catalog.PRESETS, "fears": fears.listed(), "examples": tongues.EXAMPLES}}
@@ -781,7 +913,9 @@ def mark(m, b):
     if box:
         track.find(m.folder, m.info, m.data, box)
     with m.lock:
+        was = m.settings
         m.change({**m.settings, "boxes": [x for x in m.settings["boxes"] if not here[0] <= x["at"] < here[1]] + ([box] if box else [])})
+        return was
 
 
 def lost(m, b):
@@ -912,26 +1046,45 @@ def post(path, b):
     m = movie(b.get("id"))
     if path == "settings":
         with m.lock:
-            LEARN.note(m, b.get("picks"))
-            m.change(merged(m.settings, b))
+            new, left = stepped(m.settings, b["steps"]) if "steps" in b else (merged(m.settings, b), 0)
+            was = m.settings
+            m.change(new)
+            LEARN.note(m, {x["at"][1]: x["to"] for x in steps(was, new) if x["at"][0] == "picks"})
+            return {**m.view(), "left": left}
     elif path == "learned":   # the person's answer to a suggestion
         with m.lock:
-            new = LEARN.answer(m.settings, b.get("yes") is True)
-            if new:
-                m.change(new)
+            was = m.settings
+            new = LEARN.answer(was, b.get("yes") is True, m.change)
+            return {**m.view(), "did": steps(was, m.settings) if new else []}
+    elif path == "again":   # an older film: what judging its scenes again would change, and then doing or undoing it
+        if b.get("do") == "yes":
+            m.renew()
+        elif b.get("do") == "back":
+            m.before_that()
+        elif b.get("do") == "hide":
+            m.store({"again.json": b.get("what") if b.get("what") in ("ask", "done") else ""})
+        else:
+            return m.again()[2]
     elif path == "lost":
         return lost(m, b)
     elif path == "seen":   # looked at, so that one can stop and go on another day
         with m.lock:
-            m.store("seen.json", list(dict.fromkeys(str(i)[:20] for i in b["ids"]))[:20000])
+            m.store({"seen.json": list(dict.fromkeys(str(i)[:20] for i in b["ids"]))[:20000]})
         return {}
     elif path == "wrong":   # not right: it stays in the film, and is remembered here
         ids, on = [str(i)[:20] for i in b["ids"]], b.get("on") is True
-        wrong.note(m, ids, on, VERSION)
         with m.lock:
-            m.change(merged(m.settings, {"picks": {i: "keep" if on else None for i in ids}}))
+            was = m.settings
+            m.change(merged(was, {"picks": {i: "keep" if on else None for i in ids}}))
+            try:
+                wrong.note(m, ids, on, VERSION)
+            except OSError:
+                m.change(was)
+                raise
+            return {**m.view(), "did": steps(was, m.settings)}
     elif path == "box":
-        mark(m, b)
+        was = mark(m, b)
+        return {**m.view(), "did": steps(was, m.settings)}
     elif path == "scan":
         start_scan(m, bool(b.get("only_review")), b.get("track"))
     elif path == "export":
@@ -1116,8 +1269,6 @@ class Handler(Answers):
                 return self._here()
             if path == "/api/job":
                 return self._json({"job": JOBS.view()})
-            if path == "/api/judging":
-                return self._json({"on": bool(JUDGING)})
             if path == "/api/about":
                 return self._json(about())
             if path == "/api/browse":
@@ -1159,7 +1310,7 @@ class Handler(Answers):
                     if not isinstance(e, (RuntimeError, judge.Refused, KeyError, OSError)):
                         traceback.print_exc()
                     got[:] = {"error": plain(e), "failed": True, **({"home": e.url} if isinstance(e, judge.AtHome) else {})}, 400
-            if path not in ("pick", "clip", "box", "lost"):
+            if path not in ("pick", "clip", "box", "lost", "again"):
                 work()
                 return self._json(*got)
             t = threading.Thread(target=work, daemon=True)
