@@ -2,6 +2,7 @@
 // What the newer pages say, in one place, so that it can be translated. Sentences with a value in them are functions.
 // Other languages: every English sentence on screen is looked up in languages.txt, wherever it was written.
 const T = {
+  now: { line: what => `Now: ${what}…`, doing: "· doing this now", later: "· still to come" },
   strength: ["", "very mild", "mild", "moderate", "severe"],
   review: {
     open: "Quick review", title: "Quick review",

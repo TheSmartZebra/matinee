@@ -2994,3 +2994,12 @@ fr À partir de léger
 = Removed
 es Se quita
 fr Retiré
+= Now: {0}…
+es Ahora: {0}…
+fr En ce moment : {0}…
+= · doing this now
+es · en curso
+fr · en cours
+= · still to come
+es · pendiente
+fr · à venir

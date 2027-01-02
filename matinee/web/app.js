@@ -127,11 +127,15 @@ const TITLES = { scan: "Scanning the film", review: "Checking the scenes again",
 function waiting(j) {
   stopPlayer(); const ending = j.kind === "scan" ? "Stopping. What is done so far is kept, so this can take a minute." : "Stopping at the next safe moment…";
   const left = el("p", { class: "dim num" }), note = el("p", { class: "dim small", style: { minHeight: "20px" } }), stop = el("button", { onclick: guard(async () => { stop.disabled = true; stop.textContent = "Stopping…"; left.textContent = ending; await api("stop", {}); }) }, "Stop");
-  const rows = j.stages.map(s => ({ pc: el("span", { class: "dim num", style: { textAlign: "right" } }), bar: el("i") }));
-  $("#main").replaceChildren(el("div", { class: "wait" }, el("h1", {}, TITLES[j.kind]), el("p", { raw: true }, film.name), left, j.stages.map((s, i) => el("div", { class: "stage" }, el("span", {}, s.name), rows[i].pc, el("div", { class: "bar" }, rows[i].bar))), note, stop));
+  const now = el("p", { class: "now" }), rows = j.stages.map(s => ({ row: el("div", { class: "stage" }), say: el("span", { class: "dim small" }), pc: el("span", { class: "dim num", style: { textAlign: "right" } }), bar: el("i") }));
+  $("#main").replaceChildren(el("div", { class: "wait" }, el("h1", {}, TITLES[j.kind]), el("p", { raw: true }, film.name), now, left, j.stages.map((s, i) => { rows[i].row.append(el("span", {}, s.name, " ", rows[i].say), rows[i].pc, el("div", { class: "bar" }, rows[i].bar)); return rows[i].row; }), note, stop));
   const draw = j => {
     left.textContent = j.stopping || stop.disabled ? ending : j.left == null ? "Working out how long this takes…" : "About " + long(j.left) + " left";
     j.stages.forEach((s, i) => { rows[i].pc.textContent = s.part >= 1 ? "Done" : Math.floor(s.part * 100) + "%"; rows[i].bar.style.transform = `scaleX(${s.part})`; });
+    // Several steps run at once: each says so, and the line above goes from one to the next
+    const on = j.stages.filter(s => s.part > 0 && s.part < 1), busy = on.length ? on : j.stages.filter(s => s.part < 1).slice(0, 1);
+    j.stages.forEach((s, i) => { const is = busy.includes(s); rows[i].row.className = "stage" + (is ? " busy" : s.part >= 1 ? " done" : ""); rows[i].say.textContent = is ? T.now.doing : s.part >= 1 ? "" : T.now.later; });
+    now.textContent = j.stopping || stop.disabled || !busy.length ? "" : T.now.line(busy[Math.floor(Date.now() / 5000) % busy.length].name);
     note.textContent = j.note; if (j.stopping) { stop.disabled = true; stop.textContent = "Stopping…"; }
   };
   draw(j);

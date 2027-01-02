@@ -12,7 +12,7 @@ Windows and macOS warn the first time because Matinee isn't signed with a paid c
 - The parent's summary is laid out anew: what is in the film and what is left after your edit at a glance, what parents should know, and questions to talk about afterwards. It has some color on the screen, and hardly any ink is needed to print it in black and white.
 - **Update now**: when there is a newer version, Matinee can download it, check it, install it and open again by itself. Nothing is downloaded before you say so. To get from an older version to this one, run the installer once more.
 - You choose the language of the window when you install Matinee on Windows, or when you first open it on a Mac or Linux. Matinee still hears by itself which language a film is in.
-- Clearer names, as film guides use them: violence and gore, sex, romance and nudity, bad language, and very mild, mild, moderate or severe. While a film is scanned, each step says what Matinee is looking for.
+- Clearer names, as film guides use them: violence and gore, sex, romance and nudity, bad language, and very mild, mild, moderate or severe. While a film is scanned, Matinee says what it is doing right now.
 - After an update, Matinee shows once what is new. You find it again in Settings.
 
 **New in 1.1.0**

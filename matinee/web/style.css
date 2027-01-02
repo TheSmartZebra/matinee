@@ -46,6 +46,7 @@ main{flex:1;min-height:0;overflow:auto}
 /* scanning */
 .wait{max-width:660px;margin:44px auto;padding:30px 34px 32px;background:var(--card);border:1px solid var(--line);border-radius:12px}.wait h1+p{margin-top:2px}
 .stage{display:grid;grid-template-columns:1fr 60px;gap:4px 12px;margin:14px 0}
+.wait .now{margin:14px 0 2px;font-size:18px;font-weight:600;min-height:27px}.stage{color:var(--dim)}.stage.busy{color:inherit}.stage.busy>span:first-child{font-weight:600}.stage.done .bar{opacity:.55}
 .bar{grid-column:1/3;height:6px;background:var(--line);border-radius:3px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--ink);width:100%;transform-origin:0 0}
 /* editor */
